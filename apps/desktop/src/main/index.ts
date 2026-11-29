@@ -6,6 +6,8 @@ import {
   IPC_CHANNELS,
   type BootstrapResponse,
 } from '@contabcore/shared/contracts/ipc';
+import { registerPortalIpcHandlers } from './ipc/portal-ipc';
+import { PortalViewManager, type ContentViewHostLike } from './windows/portal-view-manager';
 
 const bootStartMs = Date.now();
 const isSmokeMode = process.env.CONTABCORE_SMOKE_EXIT === '1';
@@ -134,6 +136,23 @@ if (!hasSingleInstanceLock && !isSmokeMode) {
   void app.whenReady().then(() => {
     ipcMain.handle(IPC_CHANNELS.APP_GET_BOOTSTRAP, () => buildInitialBootstrap());
     mainWindow = createMainWindow();
+    const portalPreloadPath = path.join(app.getAppPath(), 'out', 'preload', 'preload-portal.js');
+    const downloadsRoot = path.join(app.getPath('documents'), 'Carpeta_Estudio');
+    const portalManager = new PortalViewManager({
+      hostWindow: mainWindow as unknown as ContentViewHostLike,
+      preloadPortalPath: portalPreloadPath,
+      getDownloadsRootPath: () => downloadsRoot,
+      onPushEvent: (payload) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(IPC_CHANNELS.EVENT_PUSH, payload);
+        }
+      },
+    });
+    registerPortalIpcHandlers({
+      ipcMain,
+      portalManager,
+      getDownloadsRootPath: () => downloadsRoot,
+    });
   });
 
   app.on('window-all-closed', () => {

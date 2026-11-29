@@ -82,9 +82,16 @@ export const PortalViewActionRequestSchema = z.object({
   viewId: z.string().min(1),
 });
 
+export const PortalArchiveInlinePdfRequestSchema = z.object({
+  viewId: z.string().min(1),
+  pdfUrl: z.string().url().optional(),
+});
+export type PortalArchiveInlinePdfRequest = z.infer<typeof PortalArchiveInlinePdfRequestSchema>;
+
 export const PortalOpenClientFolderRequestSchema = z.object({
   clientId: z.string().uuid(),
 });
+export type PortalOpenClientFolderRequest = z.infer<typeof PortalOpenClientFolderRequestSchema>;
 
 export const PortalSwitchTabRequestSchema = z.object({
   target: z.union([z.number().int().min(1).max(9), z.string().min(1)]),
@@ -155,5 +162,9 @@ export interface ContabCoreBridgeApi {
   getBootstrap: () => Promise<BootstrapResponse>;
   resizePortalBounds: (payload: PortalResizeBoundsRequest) => Promise<void>;
   setPortalOverlayState: (payload: PortalSetOverlayStateRequest) => Promise<void>;
+  switchPortalTab: (payload: PortalSwitchTabRequest) => Promise<boolean>;
+  closePortalView: (viewId: string) => Promise<boolean>;
+  openClientFolder: (payload: PortalOpenClientFolderRequest) => Promise<string>;
+  archiveInlinePdf: (payload: PortalArchiveInlinePdfRequest) => Promise<string>;
   onEventPush: (listener: (event: IpcEventPushPayload) => void) => () => void;
 }

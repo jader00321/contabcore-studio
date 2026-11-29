@@ -34,6 +34,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           'preload-app': path.resolve(desktopDir, 'src/preload/preload-app.ts'),
+          'preload-portal': path.resolve(desktopDir, 'src/preload/preload-portal.ts'),
         },
       },
     },

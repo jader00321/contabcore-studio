@@ -24,6 +24,7 @@ import { PilotOpenLicenseProvider } from './licensing/pilot-open-provider';
 import { registerAuthPairingRoutes } from './routes/auth-pairing.routes';
 import { registerClientsRoutes } from './routes/clients.routes';
 import { registerImporterRoutes } from './routes/importer.routes';
+import { registerPortalsDownloadsRoutes } from './routes/portals-downloads.routes';
 import { registerStudioUsersRoutes } from './routes/studio-users.routes';
 import { registerVaultBaseRoutes } from './routes/vault-base.routes';
 
@@ -213,6 +214,7 @@ export async function createEmbeddedServer(
     await app.register(async (instance) => registerClientsRoutes(instance, ctx));
     await app.register(async (instance) => registerVaultBaseRoutes(instance, ctx));
     await app.register(async (instance) => registerImporterRoutes(instance, ctx));
+    await app.register(async (instance) => registerPortalsDownloadsRoutes(instance, ctx));
 
     const start = async (): Promise<EmbeddedServerStartResult> => {
       await app.listen({ host, port: requestedPort });
