@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -166,16 +167,19 @@ export function OverlayOcclusionProvider({
 
   const isOverlayReady = useCallback((id: string) => confirmedIds.has(id), [confirmedIds]);
 
+  const contextValue = useMemo<OverlayOcclusionContextValue>(
+    () => ({
+      hasActiveOverlay: confirmedIds.size > 0,
+      isOverlayReady,
+      acquireOcclusion,
+      releaseOcclusion,
+      subscribeShortcuts,
+    }),
+    [acquireOcclusion, confirmedIds.size, isOverlayReady, releaseOcclusion, subscribeShortcuts],
+  );
+
   return (
-    <OverlayOcclusionContext.Provider
-      value={{
-        hasActiveOverlay: confirmedIds.size > 0,
-        isOverlayReady,
-        acquireOcclusion,
-        releaseOcclusion,
-        subscribeShortcuts,
-      }}
-    >
+    <OverlayOcclusionContext.Provider value={contextValue}>
       {children}
     </OverlayOcclusionContext.Provider>
   );

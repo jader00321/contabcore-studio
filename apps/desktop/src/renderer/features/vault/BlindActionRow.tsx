@@ -1,0 +1,105 @@
+import { Clock3, EyeOff, KeyRound, Lock } from 'lucide-react';
+import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
+import { VaultHealthBadge } from './VaultHealthBadge';
+
+export interface BlindActionRowProps {
+  entry: VaultEntryMetadata;
+  pendingPass: ActiveTempPassRecord | null;
+  isContingencyOffline: boolean;
+  onLaunchBlind: (entry: VaultEntryMetadata) => void;
+  onOpenRequestPass: (entry: VaultEntryMetadata) => void;
+}
+
+function maskUsernameForBlind(raw: string | null): string {
+  if (!raw || !raw.trim()) return 'Protegido (Acceso Ciego)';
+  const clean = raw.trim();
+  return clean.length <= 3 ? '***' : `${clean.slice(0, 3)}***`;
+}
+
+/**
+ * Fila exclusiva de Acceso Ciego para Trabajador Contable sin Pase Temporal vigente.
+ * Garantia Zero-Leak DOM: jamas recibe secretos ni renderiza botones Revelar/Copiar.
+ */
+export function BlindActionRow({
+  entry,
+  pendingPass,
+  isContingencyOffline,
+  onLaunchBlind,
+  onOpenRequestPass,
+}: BlindActionRowProps) {
+  const isPending = pendingPass?.status === 'PENDIENTE';
+
+  return (
+    <div
+      data-testid={`vault-blind-row-${entry.portalCode}`}
+      className="space-y-2 rounded-lg border border-slate-300 bg-slate-50 p-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+          <Lock className="h-3.5 w-3.5 text-slate-700" strokeWidth={1.75} />
+          <span>{entry.label}</span>
+          <span className="tabular-fiscal rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+            {entry.portalCode}
+          </span>
+        </span>
+        <VaultHealthBadge status={entry.healthStatus} />
+      </div>
+
+      <div className="grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
+        <div>
+          <span className="font-medium text-slate-500">Usuario: </span>
+          <span className="tabular-fiscal font-semibold text-slate-800">
+            {maskUsernameForBlind(entry.usernameMasked)}
+          </span>
+        </div>
+        <div>
+          <span className="font-medium text-slate-500">Clave: </span>
+          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+            [Protegida - Acceso Ciego]
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <button
+          type="button"
+          disabled={isContingencyOffline}
+          title={
+            isContingencyOffline
+              ? 'No disponible en Modo Contingencia - Solo Lectura'
+              : 'Abrir portal con inyeccion ciega'
+          }
+          data-testid="vault-blind-launch-btn"
+          onClick={() => onLaunchBlind(entry)}
+          className="inline-flex items-center gap-1.5 rounded-md bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span>Abrir en Acceso Ciego</span>
+        </button>
+
+        {isPending ? (
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900">
+            <Clock3 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Pase Temporal Pendiente</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={isContingencyOffline}
+            title={
+              isContingencyOffline
+                ? 'No disponible en Modo Contingencia - Solo Lectura'
+                : 'Solicitar autorizacion temporal al Contador Principal'
+            }
+            data-testid="vault-request-pass-btn"
+            onClick={() => onOpenRequestPass(entry)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-amber-700" strokeWidth={1.75} />
+            <span>Solicitar Pase Temporal</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

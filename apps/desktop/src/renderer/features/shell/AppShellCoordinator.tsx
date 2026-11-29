@@ -11,6 +11,7 @@ import {
   useWorkspaceStore,
 } from '../../hooks/useWorkspaceStore';
 import { DailyBoardCoordinator } from '../board-0-9/DailyBoardCoordinator';
+import { ClientDrawer360Coordinator } from '../clients/ClientDrawer360Coordinator';
 import { MultiSessionCoordinator } from '../portals/MultiSessionCoordinator';
 import { OmniSearchModal } from './OmniSearchModal';
 import { OverlayOcclusionProvider, useOverlayOcclusion } from './OverlayOcclusionProvider';
@@ -40,6 +41,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   const [omniOpen, setOmniOpen] = useState(false);
   const [serverPopoverOpen, setServerPopoverOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<'summary' | 'vault'>('summary');
 
   const currentUser = useAuthSessionStore((s) => s.currentUser) ?? DEFAULT_FALLBACK_USER;
   const transportMode = useAuthSessionStore((s) => s.transportMode);
@@ -146,6 +148,20 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
     });
   }, [activeRoute, handleLockPin, openOmni, subscribeShortcuts, toggleSidebar, toggleToolsRail]);
 
+  const closeDrawer360 = useCallback(
+    () => setSelectedClientIdFor360(null),
+    [setSelectedClientIdFor360],
+  );
+
+  const openDrawer360 = useCallback(
+    (clientId: string, tab: 'summary' | 'vault' = 'summary') => {
+      if (currentUser.role === 'TECH_SUPPORT') return;
+      setDrawerInitialTab(tab);
+      setSelectedClientIdFor360(clientId);
+    },
+    [currentUser.role, setSelectedClientIdFor360],
+  );
+
   const handleLaunchClientPortal = useCallback(
     async (
       client: {
@@ -170,6 +186,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
         keyRejected: client.vaultHealthStatus === 'RECHAZADA',
       });
       updatePortalTab(tab.id, { isLoading: true, errorMessage: null });
+      setSelectedClientIdFor360(null);
       setActiveRoute('workspace');
       try {
         const res = await bridge.launchBlindPortal({
@@ -191,7 +208,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
         });
       }
     },
-    [bridge, openPortalTab, setActiveRoute, updatePortalTab],
+    [bridge, openPortalTab, setActiveRoute, setSelectedClientIdFor360, updatePortalTab],
   );
 
   const handleToggleServerRunning = async () => {
@@ -262,7 +279,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
               currentUser={currentUser}
               isContingencyOffline={isContingencyOffline}
               onLaunchClientPortal={(c, code, dual) => void handleLaunchClientPortal(c, code, dual)}
-              onOpenClient360={(c) => setSelectedClientIdFor360(c.id)}
+              onOpenClient360={(c) => openDrawer360(c.id, 'summary')}
               onNavigateToImporter={() => setActiveRoute('importer')}
             />
           ) : activeRoute === 'workspace' ? (
@@ -272,7 +289,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
               isContingencyOffline={isContingencyOffline}
               onOpenOmniSearch={openOmni}
               onNavigateToBoard={() => setActiveRoute('board')}
-              onOpenClient360={(cid) => setSelectedClientIdFor360(cid)}
+              onOpenClient360={(cid) => openDrawer360(cid, 'vault')}
             />
           ) : (
             <section className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-slate-100 p-8 text-center">
@@ -296,10 +313,22 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
         onSelectRoute={setActiveRoute}
         onSelectClientPortal={(client) => void handleLaunchClientPortal(client)}
         onSelectClient360={(client) => {
-          setSelectedClientIdFor360(client.id);
+          openDrawer360(client.id, 'summary');
           setActiveRoute('board');
         }}
       />
+
+      {selectedClientIdFor360 && currentUser.role !== 'TECH_SUPPORT' && (
+        <ClientDrawer360Coordinator
+          bridge={bridge}
+          clientId={selectedClientIdFor360}
+          currentUser={currentUser}
+          isContingencyOffline={isContingencyOffline}
+          initialTab={drawerInitialTab}
+          onClose={closeDrawer360}
+          onLaunchPortal={(c, code) => void handleLaunchClientPortal(c, code)}
+        />
+      )}
 
       <PinLockScreen
         open={isPinLocked && isOverlayReady('pin-lock')}

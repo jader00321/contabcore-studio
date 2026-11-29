@@ -1,3 +1,4 @@
+import type { ClientLifecycleStatus, TempPassDuration } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type {
   BootstrapResponse,
@@ -59,6 +60,13 @@ export interface ReinjectPortalResult {
   status: 'AUTHENTICATED' | 'CAPTCHA_REQUIRED' | 'CREDENTIALS_REJECTED';
 }
 
+export interface RevealVaultSecretResult {
+  vaultEntryId: string;
+  clientId: string;
+  usernamePlain: string | null;
+  secretPlain: string;
+}
+
 export interface DesktopBridge extends ContabCoreBridgeApi {
   bootstrapServerStudio: (input: ServerBootstrapInput) => Promise<ServerBootstrapResult>;
   discoverMdnsServers: () => Promise<DiscoveredServerEntry[]>;
@@ -75,6 +83,24 @@ export interface DesktopBridge extends ContabCoreBridgeApi {
     payload: PortalLaunchBlindRequest & { ruc?: string | null },
   ) => Promise<LaunchBlindPortalResult>;
   reinjectPortalCredentials: (viewId: string) => Promise<ReinjectPortalResult>;
+  revealVaultSecret: (payload: {
+    clientId: string;
+    vaultEntryId: string;
+    copyToClipboard?: boolean;
+  }) => Promise<RevealVaultSecretResult>;
+  requestTempPass: (payload: {
+    clientId: string;
+    vaultEntryId: string;
+    durationPreset: TempPassDuration;
+    reason: string;
+  }) => Promise<{ id: string; status: 'PENDIENTE' }>;
+  updateClientLifecycle: (payload: {
+    clientId: string;
+    newStatus: ClientLifecycleStatus;
+    posibleRetorno: boolean;
+    reason: string;
+  }) => Promise<{ ok: boolean }>;
+  openDownloadedFile: (fullPath: string) => Promise<void>;
 }
 
 const makeBootstrap = (patch?: Partial<BootstrapResponse>): BootstrapResponse => ({
@@ -187,6 +213,18 @@ export function createDesktopBridge(overrides?: Partial<DesktopBridge>): Desktop
       ok: true,
       status: 'AUTHENTICATED',
     }),
+    revealVaultSecret: async (payload) => ({
+      vaultEntryId: payload.vaultEntryId,
+      clientId: payload.clientId,
+      usernamePlain: null,
+      secretPlain: '',
+    }),
+    requestTempPass: async () => ({
+      id: `pass-${Date.now()}`,
+      status: 'PENDIENTE',
+    }),
+    updateClientLifecycle: async () => ({ ok: true }),
+    openDownloadedFile: async () => undefined,
     ...overrides,
   };
 }
