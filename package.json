@@ -1,0 +1,31 @@
+{
+  "name": "contabcore-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Plataforma Local-First para estudios contables peruanos",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "audit:quality": "node scripts/audit-quality.mjs",
+    "lint": "eslint .",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mjs,cjs,json}\"",
+    "typecheck": "tsc --noEmit",
+    "check:deps": "node scripts/check-deps.mjs",
+    "test": "vitest run",
+    "rebuild:node": "npm rebuild better-sqlite3",
+    "rebuild:electron": "npx @electron/rebuild -f -w better-sqlite3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^22.15.29",
+    "dependency-cruiser": "^16.10.4",
+    "eslint": "^9.39.1",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.32.1",
+    "vitest": "^3.1.3"
+  }
+}

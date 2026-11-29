@@ -1,0 +1,527 @@
+# 07. Plan Maestro Vivo de Implementación por Fases (`F0` a `F4`) — ContabCore Studio
+
+## 1. Metadatos del Plan Maestro Vivo y Línea Base Documental
+
+| Campo | Valor de Especificación |
+| :--- | :--- |
+| **Proyecto** | **ContabCore Studio** — Plataforma de Escritorio Empresarial Local-First para Estudios Contables Peruanos (`$0/mes`) |
+| **Código de Documento** | `DOC-07` (`07_PLAN_MAESTRO_IMPLEMENTACION_FASES.md`) |
+| **Versión Viva Actual** | `v1.1` *(se incrementará a `v1.2`, `v1.3`, ... al cierre verificado de cada sub-lote atómico)* |
+| **Fecha de Emisión** | `2026-11-28` *(última actualización: `2026-11-29`)* |
+| **Estado del Plan** | `1 / 24` sub-lotes completados (`F0-S1` en Checkpoint Git sobre `develop`; `GIT_INITIALIZED = true`) |
+| **Workspace Local** | `C:\Users\vjuli\Documents\ContabCore_Studio` |
+| **Repositorio GitHub Destino** | `https://github.com/jader00321/contabcore-studio` *(rama principal protegida `main` + rama activa de integración `develop`, inicializado en `F0-S1`)* |
+| **Estándar de Archivo** | Codificación `UTF-8` sin BOM (`HAS_UTF8_BOM = false`), saltos de línea `LF` (`\n`), cero emojis crudos (`EMOJI_HITS = 0`), cero marcadores incompletos (`PLACEHOLDER_HITS = 0`) |
+
+### Línea Base Documental Certificada (SOLO LECTURA — Inmutable)
+
+| Código | Documento Maestro | Versión | Hash `SHA-256` Certificado | Alcance Rector |
+| :---: | :--- | :---: | :--- | :--- |
+| **`DOC-01`** | `docs_maestros\01_VISION_Y_REQUERIMIENTOS_PRODUCTO.md` | `v1.1` | `8826EFBAEF78C89F9017F200E0D18A8A423605D7F4F07C3E407973F5EED5991A` | Visión, radiografía del libro Excel piloto, 5 roles, `RF-01`–`RF-49`, `RNF-01`–`RNF-16`, `RN-01`–`RN-18`, Fases 0–4 y riesgos |
+| **`DOC-02`** | `docs_maestros\02_ARQUITECTURA_SISTEMA_Y_RED.md` | `v1.0` | `8B262D013F509586F9914A50858E1F60DE3A08C44B66A135315D774A7244A290` | Binario único dual, `WebContentsView`, Fastify/Socket.IO/`better-sqlite3` WAL, mDNS + Tailscale, TLS Pinning, caché `read-only` y monorepo |
+| **`DOC-03`** | `docs_maestros\03_MODELO_DATOS_Y_SEGURIDAD.md` | `v1.0` | `702FE353142D4C3D4F4924AAE51A0B4A84D47969F7D8E6D3B8FE3666AD1F90C9` | DDL `001_init.sql`, `AES-256-GCM` + AAD, handoff `DPAPI`, `Recovery Key`, RBAC servidor, Pases Temporales, `.ccbak`, `audit_logs` y STRIDE |
+| **`DOC-04`** | `docs_maestros\04_MOTOR_MULTIPORTAL_E_IMPORTADOR_EXCEL.md` | `v1.0` | `329435B8CDE8222144CA5A3B248398FDCC8E92679E6B2959A1E3B0CE40ABE3CC` | Particiones `persist:ruc_<RUC>`, 18 portales, `portals.config.json`, `Blind Auto-Login`, `will-download`, pipeline `ExcelJS` 4 pasos y duplicados |
+| **`DOC-05`** | `docs_maestros\05_DISENO_UX_UI_Y_FLUJOS_INTERACTIVOS.md` | `v1.0` | `B02E5117F4FE2796FD13523CD79CEA9697786D1754DEAE144D6127FD8A69027D` | Sistema visual AA/AAA, catálogo Lucide SVG, solución z-order `WebContentsView`, 8 pantallas clave, `data-testid` y pruebas UI |
+| **`DOC-06`** | `docs_maestros\06_MODO_COMERCIAL_Y_LICENCIAMIENTO.md` | `v1.0` | `E8A3C89D22F4655E00F7C33DE5730720158465D809486EAF3B84BCA754D1920A` | Transición `PILOT_OPEN` → `Ed25519` offline, `.lic`, `TRIAL`, anti-reloj, `EXPIRED_READONLY`, `002_commercial_branding.sql`, planes Perú y SmartScreen |
+
+---
+
+## 2. Mapa Maestro de Dependencias y Ruta Crítica (Fase 0 a Fase 4)
+
+### 2.1 Grafo de Dependencias de los 24 Sub-Lotes y Puntos de Rotación *Cold-Start* (`Diagrama Mermaid 1`)
+
+```mermaid
+flowchart TB
+    subgraph F0["FASE 0: Cimientos, Higiene y Contratos"]
+        F0S1["F0-S1: Git develop, .gitignore, Monorepo, ESLint y audit-quality"] --> F0S2["F0-S2: Capa DRY packages/shared y Tests Fundacionales"]
+        F0S2 --> F0S3["F0-S3: Contratos Zod IPC/API/Socket, Arnes os.tmpdir y Electron Base"]
+    end
+
+    ROT0(["Rotacion Cold-Start #1 recomendada al cerrar F0-S3"])
+    F0S3 --> ROT0
+
+    subgraph F1["FASE 1: MVP Presentable Piloto Piura (PILOT_OPEN)"]
+        ROT0 --> F1S1["F1-S1: SQLite WAL 001_init.sql, 18 Portales y PilotOpenProvider"]
+        F1S1 --> F1S2["F1-S2: Boveda AES-256-GCM AAD, DPAPI Handoff, Recovery Key y Audit SHA"]
+        F1S2 --> F1S3["F1-S3: Fastify :4820 TLS Pinning, Socket.IO, mDNS y CRUD Clientes"]
+        ROT1(["Rotacion Cold-Start #2 recomendada al cerrar F1-S3"])
+        F1S3 --> ROT1
+        ROT1 --> F1S4["F1-S4: Motor Importador Universal ExcelJS + Duplicados + PRE_IMPORT"]
+        ROT1 --> F1S5["F1-S5: WebContentsView, Blind Auto-Login, portals.config y will-download"]
+        ROT2(["Rotacion Cold-Start #3 recomendada al cerrar F1-S5"])
+        F1S4 --> ROT2
+        F1S5 --> ROT2
+        ROT2 --> F1S6["F1-S6: UI Onboarding 1-Clic, Shell, Ctrl+K, Ctrl+L y OverlayOcclusionGuard"]
+        F1S6 --> F1S7["F1-S7: UI Pantallas 1, 2 y 3 (Tablero 0-9, Multi-Sesion y Ficha 360)"]
+        ROT3(["Rotacion Cold-Start #4 recomendada al cerrar F1-S7"])
+        F1S7 --> ROT3
+        ROT3 --> F1S8["F1-S8: UI Pantalla 4 (Wizard Importador 4 Pasos y Consola Duplicados)"]
+        F1S8 --> F1S9["F1-S9: seed:dev Aislado, Build dist:pilot Limpio y Certificacion DoD F1"]
+    end
+
+    ROT4(["Rotacion Cold-Start #5 obligatoria al cerrar Fase 1 (F1-S9)"])
+    F1S9 --> ROT4
+
+    subgraph F2["FASE 2: Control, Remoto ($0/mes), LAN Updater y Triple Respaldo"]
+        ROT4 --> F2S1["F2-S1: Pases Temporales (15m/30m/2h/Fin Turno), Visibilidad y Wipe 30s"]
+        F2S1 --> F2S2["F2-S2: Auto-Switch LAN-Tailscale y Cache Offline Read-Only TTL 72h"]
+        F2S2 --> F2S3["F2-S3: Auto-Updater LAN + boot_canary + Hot-Reload portals.config"]
+        ROT5(["Rotacion Cold-Start #6 recomendada al cerrar F2-S3"])
+        F2S3 --> ROT5
+        ROT5 --> F2S4["F2-S4: Triple Respaldo .ccbak (Local PC Principal, USB Auto y Drive OAuth)"]
+        F2S4 --> F2S5["F2-S5: UI Pantallas 7 y 8 (Admin, Auditoria SHA-256 y Consola SQLite)"]
+    end
+
+    ROT6(["Rotacion Cold-Start #7 obligatoria al cerrar Fase 2 (F2-S5)"])
+    F2S5 --> ROT6
+
+    subgraph F3["FASE 3: Gestion Contable Avanzada y Cadena Jerarquica"]
+        ROT6 --> F3S1["F3-S1: Cronogramas SUNAT, Semaforo 6 Estados y Campanas"]
+        F3S1 --> F3S2["F3-S2: Presencia Anti-Colision, Hallazgos Trabajador-CPA-Jefe y Ordenes"]
+        F3S2 --> F3S3["F3-S3: UI Pantalla 5 (Matriz Campanas, Semaforo Daltonic y Cronograma)"]
+        F3S3 --> F3S4["F3-S4: UI Pantalla 6 (Centro Jerarquico) y Certificacion DoD F3"]
+    end
+
+    ROT7(["Rotacion Cold-Start #8 obligatoria al cerrar Fase 3 (F3-S4)"])
+    F3S4 --> ROT7
+
+    subgraph F4["FASE 4: Empaquetado Comercial Multi-Estudio (Ed25519 Offline)"]
+        ROT7 --> F4S1["F4-S1: Migracion 002, Ed25519Provider, TRIAL, Anti-Reloj y EXPIRED_READONLY"]
+        F4S1 --> F4S2["F4-S2: tools/license-keygen, Portabilidad .cctpl/.ccsched y Marca Blanca"]
+        F4S2 --> F4S3["F4-S3: Perfiles dist:pilot/commercial, Auditoria Final y Playbook <30 min"]
+    end
+```
+
+### 2.2 Reconciliación Técnica de Dependencias Cruzadas (`DOC-01` a `DOC-06`)
+
+Las siguientes integraciones entre documentos quedan formalmente reconciliadas aquí sin alterar ningún archivo sellado (`DOC-01` a `DOC-06`):
+
+| Conflicto / Brecha Detectada entre Documentos | Documentos Involucrados | Resolución Ejecutable en Implementación | Sub-Lote Responsable |
+| :--- | :--- | :--- | :---: |
+| **Canales IPC nuevos de z-order y portal no listados en tabla inicial de `DOC-02`** | `DOC-02 §4.2` vs `DOC-05 §2.4` y `§5.2` | El contrato IPC único `packages/shared/src/contracts/ipc.ts` integra desde el inicio los 12 grupos de `DOC-02` más los canales dedicados de `DOC-05`: `portal:resize-bounds`, `portal:set-overlay-state`, `portal:reinject-credentials`, `portal:archive-inline-pdf`, `portal:open-client-folder`, `portal:switch-tab`, y los eventos `event:push` (`shortcut:triggered`, `portal:captcha-detected`, `portal:inline-pdf-detected`, `portal:download-completed`). | `F0-S3`, `F1-S5`, `F1-S6` |
+| **Compilación nativa dual ABI de `better-sqlite3` (Node.js 22 para Vitest vs Electron 33 para App)** | `DOC-02 §3` vs suites Vitest `DOC-03`/`DOC-04` | En Windows, los binarios nativos `.node` de `better-sqlite3` fallan con `ERR_DLOPEN_FAILED` si se mezclan ABIs. El `package.json` raíz define `rebuild:node` (`npm rebuild better-sqlite3`) para ejecutar Vitest bajo Node.js y `rebuild:electron` (`npx @electron/rebuild -f -w better-sqlite3`) antes de empaquetar o lanzar Electron (`predev:desktop` y `beforePack` de `electron-builder.yml`). En CI/verificación final de código con UI + SQLite se encadenan explícitamente ambos comandos. | `F0-S3`, `F1-S1`, `F1-S9` |
+| **Carpetas de `renderer/features/` entre `DOC-02` (8 módulos) y `DOC-05` (11 módulos)** | `DOC-02 §9.3` vs `DOC-05 §9.1` | Se oficializan las `11` carpetas de `DOC-05 §9.1` (`onboarding`, `shell`, `board-0-9`, `portals`, `clients`, `vault`, `importer`, `campaigns`, `hierarchy`, `admin`, `diagnostics`) manteniendo la regla DAG unidireccional en `dependency-cruiser.cjs`. | `F0-S1`, `F1-S6`–`F3-S4` |
+| **Columnas comerciales en `studio_settings` y `license_state`** | `DOC-03 §3.2` vs `DOC-05 §2.1` y `DOC-06 §6.1` | `001_init.sql` (`F1-S1`) respeta bit a bit el DDL de `DOC-03`. La extensión comercial (`brand_accent_hex`, `commercial_lifecycle_state`, `plan_tier`, `billing_cycle`, `grace_days`, `grace_started_at`, `last_seen_monotonic_utc`, `trial_started_at`, `trial_expires_at`, `server_hardware_fingerprint`, `raw_license_payload_json`) entra mediante la migración aditiva `002_commercial_branding.sql` precedida por respaldo `PRE_MIGRATION`. | `F1-S1`, `F4-S1` |
+| **Terminación de línea en scripts Windows vs código/documentación** | `DOC-01 RNF-13` vs PowerShell 5.1 | `.gitattributes` fija `* text=auto eol=lf` para `.ts`, `.tsx`, `.mjs`, `.cjs`, `.sql`, `.json`, `.yml` y `.md` (`CRLF_COUNT = 0`). Si llegase a agregarse algún script `.ps1`, `.gitattributes` puede asignarle explícitamente `eol=crlf` sin contaminar el resto del repositorio. | `F0-S1` |
+
+---
+
+## 3. Gobernanza Git, Bucle Cerrado de Ejecución y Protocolo Anti-Regresión
+
+### 3.1 Estrategia de Ramas y Política Estricta de Checkpoints Git
+
+1. **Ramas del Repositorio (`https://github.com/jader00321/contabcore-studio.git`):**
+   - **`main`:** Rama protegida de lanzamientos certificados. **Queda estrictamente prohibido** ejecutar `git merge` hacia `main`, `git push origin main` o crear etiquetas `git tag` sin instrucción explícita del propietario del proyecto.
+   - **`develop`:** Rama activa de integración diaria donde aterrizan exclusivamente los **24 Checkpoints atómicos** tras aprobar el 100 % del bucle cerrado de calidad.
+2. **Reglas de Staging y Commits:**
+   - **Prohibido** usar `git add .` o `git add -A`. Cada Checkpoint hace `git add -- <lista_explicita_de_archivos_del_sublote> docs_maestros/07_PLAN_MAESTRO_IMPLEMENTACION_FASES.md`.
+   - **Barrera `FORBIDDEN_STAGED_COUNT = 0`:** Antes de ejecutar `git commit`, el flujo valida en PowerShell que el índice (`git diff --cached --name-only`) contenga `0` archivos con extensión `.xlsx`, `.xls`, `.sqlite`, `.sqlite-wal`, `.sqlite-shm`, `.db`, `.env`, `.key`, `.pem`, `.lic`, `.ccbak`, o rutas dentro de `datos_prueba_anonimizados/`, `dist/`, `release/` o `node_modules/`.
+   - **Prefijos Convencionales:** `chore(init):`, `feat(shared):`, `feat(db):`, `feat(vault):`, `feat(server):`, `feat(importer):`, `feat(portals):`, `feat(ui):`, `feat(backup):`, `feat(hierarchy):`, `feat(license):`, `test(...):`, `fix(...):`, `docs(plan):`.
+   - **Sincronización Remota Verificada:** Tras cada push a `origin develop`, comprobar `LOCAL_HEAD == REMOTE_HEAD` (`git rev-parse HEAD` vs `git rev-parse origin/develop`) y `git status --short` limpio.
+
+### 3.2 Bucle Cerrado de Ejecución (*Closed Execution Loop*) por Sub-Lote (`Diagrama Mermaid 2`)
+
+```mermaid
+flowchart TD
+    START["Inicio Sub-Lote Fx-Sy: Leer DOC-07 y Specs Aplicables"] --> CODE["1. Implementar 1 modulo cohesivo (<400-550 coord / <600 submod)"]
+    CODE --> FMT["2. Formatear archivos del sub-lote + ejecutar audit-quality.mjs"]
+    FMT --> STATIC["3. Ejecutar tsc --noEmit + ESLint (0 warn) + dependency-cruiser (0 ciclos)"]
+    STATIC --> TESTS["4. Crear y correr suite Vitest nueva en os.tmpdir() aislado"]
+    TESTS --> PASS_NEW{"Paso 100% de checks?"}
+    PASS_NEW -- "No" --> FIX["Corregir causa raiz sin debilitar aserciones ni saltar reglas"]
+    FIX --> FMT
+    PASS_NEW -- "Si" --> REGRESS["5. Ejecutar suite completa de regresion tras ultima edicion (0 omitidas)"]
+    REGRESS --> PASS_REG{"Regresion 100% verde?"}
+    PASS_REG -- "No" --> FIX
+    PASS_REG -- "Si" --> UPDATE_DOC["6. Actualizar DOC-07 (Estado, Commit previsto, Tests, Version v1.x)"]
+    UPDATE_DOC --> STAGE["7. git add explicito + verificar FORBIDDEN_STAGED_COUNT = 0"]
+    STAGE --> COMMIT["8. git commit convencional + push develop + validar LOCAL_HEAD == REMOTE_HEAD"]
+    COMMIT --> ROT{"Fin de bloque grande?"}
+    ROT -- "Si" --> COLD["Recomendar nueva conversacion Cold-Start"]
+    ROT -- "No" --> NEXT["Listo para siguiente sub-lote"]
+```
+
+### 3.3 Protocolo Anti-Regresión y Archivos Protegidos
+
+1. **Inmutabilidad de Documentos Base y Migraciones Aplicadas:**
+   - `DOC-01 v1.1` a `DOC-06 v1.0` permanecen en solo lectura salvo instrucción explícita del propietario.
+   - Una vez sellada `001_init.sql` (`F1-S1`) con su `checksum_sha256`, jamás se edita retroactivamente; cambios posteriores de esquema entran únicamente como migraciones incrementales (`002_commercial_branding.sql` en `F4-S1`).
+   - Los triggers `trg_audit_logs_prevent_update` y `trg_audit_logs_prevent_delete` jamás se desactivan en rutas operativas ni en pruebas unitarias.
+2. **Prohibición de Atajos Destructivos en Calidad y Pruebas:**
+   - Prohibido suavizar reglas ESLint, omitir pruebas (`it.skip`, `describe.skip`), usar `@ts-ignore` o comentarios abreviados de truncamiento.
+   - Prohibido modificar archivos fuera del sub-lote en curso salvo arreglos reales de regresión documentados en la tabla viva del `DOC-07`.
+   - Ante autoformateo no solicitado fuera del alcance o discrepancia entre contratos, aplicar **Protocolo "Detenerse y Consultar"**: reportar evidencia literal antes de alterar especificaciones base.
+3. **Rotación *Cold-Start* en Antigravity:**
+   - Al concluir los hitos marcados en la Sección 2 (`F0-S3`, `F1-S3`, `F1-S5`, `F1-S7`, `F1-S9`, `F2-S3`, `F2-S5`, `F3-S4`), el agente emite recomendación explícita de abrir una nueva conversación limpia indicando leer `DOC-07` actualizado y únicamente los documentos maestros relevantes al siguiente bloque, evitando pérdida de contexto por compactación.
+
+---
+
+## 4. Fase 0 — Cimientos, Higiene, Git, Linters y Contratos (`F0-S1` a `F0-S3`)
+
+### `F0-S1` — Inicialización Git, `.gitignore` Blindado, `.gitattributes`, Monorepo y Toolchain
+- **Objetivo:** Inicializar el repositorio local en rama `develop` enlazado a `origin` (`https://github.com/jader00321/contabcore-studio.git`) con blindaje anti-fugas, configuración de monorepo workspaces y verificadores automáticos de higiene (`RNF-10`, `RNF-11`, `RNF-13`, `RNF-15`, `RN-17`).
+- **Archivos Exactos a Crear / Modificar:**
+  - `.gitignore` (excluye `.xlsx`, `.xls`, `.sqlite*`, `.db`, `.env*`, `*.key`, `*.pem`, `*.lic`, `*.ccbak`, `datos_prueba_anonimizados/`, `dist/`, `release/`, `node_modules/`)
+  - `.gitattributes` (`eol=lf` determinístico para código/SQL/Markdown)
+  - `package.json` (workspaces `packages/*`, `apps/*`, scripts `audit:quality`, `lint`, `typecheck`, `check:deps`, `test`, `rebuild:node`, `rebuild:electron`)
+  - `tsconfig.base.json`, `eslint.config.mjs` (con `max-lines`: 550 coordinadores / 600 submódulos y regla anti-emojis), `.prettierrc.json`, `dependency-cruiser.cjs`
+  - `scripts/audit-quality.mjs` (verificador BOM, LF, límites de línea, marcadores pendientes y emojis en `apps/desktop/src/renderer/` y `docs_maestros/`)
+- **Pruebas Vitest Obligatorias:** Prueba de humo sobre `scripts/audit-quality.mjs` en `tests/shared/audit-quality.test.ts` usando archivos temporales en `os.tmpdir()` (detecta BOM, CRLF, emoji crudo, marcador prohibido y exceso de líneas).
+- **Criterio de Salida / DoD:** `git branch` en `develop`, remoto configurado, `npm run audit:quality`, `npm run lint` y `npm run check:deps` en verde (`0` errores, `0` warnings), `FORBIDDEN_STAGED_COUNT=0` incluyendo los 7 documentos de `docs_maestros/`.
+- **Mensaje de Commit Checkpoint:** `chore(init): initialize monorepo toolchain, shielded gitignore and quality auditors`
+- **Rotación *Cold-Start*:** No requerida aún; continuar en la misma sesión hacia `F0-S2`.
+
+### `F0-S2` — Capa Compartida DRY (`packages/shared`) y Pruebas Fundacionales
+- **Objetivo:** Implementar la capa compartida única libre de dependencias Electron/Node FS (`RNF-12`) con todas las reglas puras contables peruanas, matriz de roles y sanitización de rutas Windows.
+- **Archivos Exactos a Crear / Modificar:**
+  - `packages/shared/package.json` y `packages/shared/tsconfig.json`
+  - `packages/shared/src/tax/ruc-validator.ts` (validación 11 dígitos Módulo 11 SUNAT y derivación inmutable `ultimo_digito` `0–9`)
+  - `packages/shared/src/tax/constants.ts` (regímenes `RMT`/`RE`/`RG`/`RUS`/`1RA`/`4TA`, 5 estados ciclo de vida, variantes `PLAME`, catálogo completo de los `18` portales y equivalencia `credential_kind ↔ portal_code` incluyendo `SUNAFIL` fallback y selector dual `#16`)
+  - `packages/shared/src/security/roles-matrix.ts` (5 roles, capacidades RBAC, duraciones cerradas `15_MIN`/`30_MIN`/`2_HOURS`/`END_OF_SHIFT`, políticas caché offline `FULL_READONLY`/`DIRECTORY_ONLY`/`DISABLED`)
+  - `packages/shared/src/utils/path-sanitizer.ts` (construcción canónica `Carpeta_Estudio/[RUC] - [RAZON SOCIAL]/[AÑO]/[MM-Mes]/[archivo]`, limpieza Windows `\ / : * ? " < > |`, dispositivos reservados `CON`/`NUL`, límite `MAX_PATH < 240`, anti *path-traversal* y limpieza de espacios/NBSP `\u00A0` / `\u200B`)
+  - `packages/shared/src/utils/lima-date-currency.ts` (zona `America/Lima`, períodos `AAAA-MM`, `MM-Mes`, formato `PEN` `S/`)
+- **Pruebas Vitest Obligatorias:** `tests/shared/ruc-validator.test.ts`, `tests/shared/portals-equivalence.test.ts`, `tests/shared/path-sanitizer.test.ts`.
+- **Criterio de Salida / DoD:** `100 %` de cobertura en casos borde de Módulo 11, 18 portales y saneamiento NTFS; `0` dependencias circulares; `0` warnings.
+- **Mensaje de Commit Checkpoint:** `feat(shared): implement DRY domain rules for RUC mod-11, 18 portals, roles and path sanitizer`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F0-S3`.
+
+### `F0-S3` — Contratos Zod/TS Compartidos (`packages/shared/src/contracts`), Arnés Temporal y Electron Base
+- **Objetivo:** Definir los contratos de punta a punta (REST, IPC reconciliados con `DOC-05`, Socket.IO, `ILicenseManager`, `studio_settings`, `portals.config.json`), el helper de directorios temporales en `os.tmpdir()` y el esqueleto compilable de `apps/desktop` validando `@electron/rebuild` de `better-sqlite3`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `packages/shared/src/contracts/ipc.ts` (todos los canales de `DOC-02` + `portal:resize-bounds`, `portal:set-overlay-state`, `portal:reinject-credentials`, `portal:archive-inline-pdf`, `portal:open-client-folder`, `portal:switch-tab` y eventos `shortcut:triggered`)
+  - `packages/shared/src/contracts/api.ts` y `packages/shared/src/contracts/realtime.ts` (esquemas Zod REST v1 y Socket.IO)
+  - `packages/shared/src/contracts/license.ts` y `packages/shared/src/contracts/portals.ts` (`ILicenseManager` + esquema `portals.config.json`)
+  - `tests/helpers/temp-workspace.ts` (fábrica aislada `createTempWorkspace` sobre `os.tmpdir()` con limpieza garantizada en `afterEach`)
+  - `apps/desktop/package.json`, `apps/desktop/tsconfig.json`, `apps/desktop/electron.vite.config.ts`, `apps/desktop/src/main/index.ts`, `apps/desktop/src/preload/preload-app.ts` y `apps/desktop/src/renderer/App.tsx` (arranque mínimo funcional Tailwind + Lucide SVG)
+- **Pruebas Vitest Obligatorias:** `tests/shared/contracts-and-tmpdir.test.ts` (validación Zod positiva/negativa de contratos IPC/REST/portals y limpieza limpia de `os.tmpdir()`).
+- **Criterio de Salida / DoD:** Arranque de humo Electron en frío `< 3 s` (`RNF-06`), `better-sqlite3` validado contra Electron ABI y Node ABI, `0` errores `tsc`/ESLint/`dependency-cruiser`.
+- **Mensaje de Commit Checkpoint:** `feat(contracts): add shared Zod IPC/API/license contracts, temp test harness and desktop shell`
+- **Rotación *Cold-Start*:** **RECOMENDADA (`Rotación #1`)** al cerrar Fase 0 antes de iniciar el núcleo SQLite/Cripto de Fase 1.
+
+---
+
+## 5. Fase 1 — MVP Presentable de Producción Real (`F1-S1` a `F1-S9`)
+
+### `F1-S1` — Motor SQLite WAL, Migración `001_init.sql`, Semilla de 18 Portales y `PilotOpenLicenseProvider`
+- **Objetivo:** Construir el motor de persistencia `better-sqlite3` en modo `WAL`, el runner determinístico de migraciones con verificación `SHA-256`, la migración inicial completa `001_init.sql`, la semilla inicial de `portal_definitions` (18 portales) y la implementación `PILOT_OPEN` de `ILicenseManager`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/db/connection.ts` (PRAGMAs `WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, helper `runImmediateTransaction`, soporte `?mode=ro` para inspección externa)
+  - `apps/desktop/src/server/db/migrations/001_init.sql` (DDL íntegro de `DOC-03`: 29 tablas, constraints Módulo 11, `ultimo_digito STORED`, `posible_retorno`, triggers `audit_logs`, índices)
+  - `apps/desktop/src/server/db/migrator.ts` y `apps/desktop/src/server/db/portal-seed.ts` (siembra 18 `portal_definitions` sin datos ficticios de clientes)
+  - `apps/desktop/src/server/licensing/pilot-open-provider.ts` (`ILicenseManager` en modo `PILOT_OPEN`)
+- **Pruebas Vitest Obligatorias:** `tests/server/schema-constraints.test.ts` y `tests/server/sqlite-wal-concurrency.test.ts` (`20` lectores paralelos + `200` escrituras transaccionales + `db.backup()` en caliente con `0` errores `SQLITE_BUSY` no manejados).
+- **Criterio de Salida / DoD:** `PRAGMA integrity_check` retorna `ok`; constraints Módulo 11, `posible_retorno` y triggers `append-only` verificados.
+- **Mensaje de Commit Checkpoint:** `feat(db): implement SQLite WAL engine, 001_init migration, 18 portals seed and PILOT_OPEN provider`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F1-S2`.
+
+### `F1-S2` — Criptografía de Bóveda (`AES-256-GCM` + AAD), Handoff `DPAPI`, `Recovery Key` y Auditoría `append-only`
+- **Objetivo:** Implementar la custodia criptográfica de `VMK` (`Main Process DPAPI → MessageChannelMain → UtilityProcess` con borrado de buffer), cifrado por fila con `AAD`, hashing `scrypt`, generación de `Recovery Key` física y servicio encadenado `SHA-256` en `audit_logs`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/main/security/dpapi-vmk-store.ts` (envoltura/desenvoltura `safeStorage` + `MessageChannelMain` + `vmkTemp.fill(0)`)
+  - `apps/desktop/src/server/crypto/vault-cipher.ts` (`HKDF-SHA256`, `AES-256-GCM` IV 96-bit + AuthTag 128-bit + `AAD` `client_id|portal_code|vault_entry_id|v<key_version>`)
+  - `apps/desktop/src/server/crypto/password-hasher.ts` (`scrypt` + `timingSafeEqual` + control 5 intentos PIN)
+  - `apps/desktop/src/server/crypto/recovery-key.ts` (generación 256-bit formateada y envoltura `wrapped_vmk_recovery` PBKDF2 `600,000` iteraciones)
+  - `apps/desktop/src/server/audit/audit-service.ts` (inserción transaccional encadenada `prev_hash → entry_hash` + verificador íntegro de cadena)
+- **Pruebas Vitest Obligatorias:** `tests/server/vault-crypto.test.ts`, `tests/server/vault-aad-swap.test.ts`, `tests/server/audit-tamper.test.ts`.
+- **Criterio de Salida / DoD:** Inspección binaria de `.sqlite` confirma `0` secretos en texto plano; intercambio de blobs entre empresas falla AuthTag; cadena `audit_logs` detecta alteración de 1 bit.
+- **Mensaje de Commit Checkpoint:** `feat(vault): implement AES-256-GCM AAD vault, DPAPI handoff, recovery key and SHA-256 audit log`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F1-S3`.
+
+### `F1-S3` — Servidor Embebido Fastify + Socket.IO + TLS Local + Emparejamiento 6 Dígitos + CRUD Clientes
+- **Objetivo:** Levantar el `UtilityProcess` servidor 1-clic sin consolas negras en puerto `:4820` (`graceful shutdown` con `wal_checkpoint(TRUNCATE)`), certificado TLS auto-generado + `Ed25519`, descubrimiento mDNS (`bonjour-service`), emparejamiento 6 dígitos (`TTL 5 min`), login/RBAC y rutas REST de `studio_settings`, `clients` (ciclo de vida, `posible_retorno`, notas, etiquetas, campos dinámicos) y bóveda base.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/index.ts` (arranque `UtilityProcess`, recepción `VMK` por `MessagePort`, Fastify + Socket.IO, mDNS, `graceful shutdown`)
+  - `apps/desktop/src/server/crypto/tls-identity.ts` y `apps/desktop/src/main/security/tls-pinning-agent.ts` (cert `ECDSA P-256`, `pinnedCertSha256`, `setCertificateVerifyProc`)
+  - `apps/desktop/src/server/routes/auth-pairing.routes.ts` y `apps/desktop/src/server/routes/studio-users.routes.ts`
+  - `apps/desktop/src/server/routes/clients.routes.ts` y `apps/desktop/src/server/routes/vault-base.routes.ts`
+- **Pruebas Vitest Obligatorias:** `tests/security/tls-pinning.test.ts` y `tests/server/clients-rbac-api.test.ts` (búsqueda multicriterio `< 50 ms`, unicidad parcial RUC, `posible_retorno`, bloqueo `ACCOUNTANT_WORKER` fuera de su cartera).
+- **Criterio de Salida / DoD:** Emparejamiento 6 dígitos funcional, TLS Pinning rechaza certificados suplantados sin `rejectUnauthorized: false`, API responde `< 50 ms` sobre 2,000 empresas simuladas.
+- **Mensaje de Commit Checkpoint:** `feat(server): add Fastify TLS utility server, 6-digit pairing, mDNS and RBAC client/vault APIs`
+- **Rotación *Cold-Start*:** **RECOMENDADA (`Rotación #2`)** tras cerrar `F1-S3`.
+
+### `F1-S4` — Motor Importador Universal de Excel (`ExcelJS`) — Saneamiento, Duplicados y Commit Atómico
+- **Objetivo:** Implementar el pipeline completo de 4 pasos de `ExcelJS` (`DOC-04 §§7–9`) resolviendo los 7 defectos forenses del Excel real piloto, detección `.xls` (`D0 CF 11 E0`), consola de duplicados, plantillas `import_templates` y commit atómico precedido por backup `PRE_IMPORT` (`RN-18`).
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/importer/excel-inspector.ts` (magic bytes `.xls`, lectura multi-hoja, detección encabezados filas `2–3` y fusión 2 niveles, paleta colores relleno + divisores textuales)
+  - `apps/desktop/src/server/importer/forensic-sanitizer.ts` (rescate 60 `cell.note` texto/`RichText`, trim espacios invisibles, fórmulas/`#REF!`, recálculo Módulo 11, alerta DNI 7 dígitos, tokenizador columnas sobrecargadas)
+  - `apps/desktop/src/server/importer/duplicates-resolver.ts` (`CONSERVAR_A`, `CONSERVAR_B`, `FUSIONAR_INTELIGENTE`, `UPSERT_ACTUALIZAR_EXISTENTE`, `OMITIR_AMBAS`)
+  - `apps/desktop/src/server/importer/import-committer.ts` (`PRE_IMPORT` `db.backup()` obligatorio + `IMMEDIATE` transaction + `import_batches` + `ROLLBACK` total en error)
+  - `apps/desktop/src/server/routes/importer.routes.ts` y `apps/desktop/src/main/importer/local-excel-ipc.ts`
+- **Pruebas Vitest Obligatorias:** `tests/server/importer-pilot-replica.test.ts` (fixture sintético equivalente a ~435 filas: `60` comentarios, `7` espacios, `20` duplicados, `18` sin RUC, `5` errores dígito, `24` fórmulas/`#REF!`, `RTA 4TA` filas 2–3, `< 5 s` para 500 filas) y `tests/server/importer-duplicates-upsert.test.ts` (incluyendo rollback forzado y `.xls` OLE2).
+- **Criterio de Salida / DoD:** `60/60` comentarios rescatados con hoja/celda, `0` `#REF!` persistidos, `PRE_IMPORT` creado antes de mutar DB, rollback `100 %` limpio ante fallo simulado.
+- **Mensaje de Commit Checkpoint:** `feat(importer): implement ExcelJS universal importer, forensic sanitizer, duplicates engine and PRE_IMPORT commit`
+- **Rotación *Cold-Start*:** No requerida aún; continuar hacia `F1-S5`.
+
+### `F1-S5` — Motor Multi-Portal `WebContentsView`, `Blind Auto-Login`, `portals.config.json` y `will-download`
+- **Objetivo:** Construir el gestor nativo `WebContentsView` aislado por `persist:ruc_<RUC>` (`DOC-04 §§2–6`), endurecimiento `preload-portal.ts`, `Blind Auto-Login` con `framesInSubtree`, soporte z-order (`portal:resize-bounds`, `portal:set-overlay-state`, `before-input-event`), manifiesto firmado `portals.config.json` y organizador determinístico `will-download` hacia `Carpeta_Estudio`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/main/windows/portal-view-manager.ts` (particiones aisladas, 1–6 activas + hibernación 7–8, `setWindowOpenHandler`, bounds, `setOverlayState`, `before-input-event`)
+  - `apps/desktop/src/preload/preload-portal.ts` (anti-DevTools/F12/context-menu/copy, `MutationObserver` anti-cambio `type="password"`)
+  - `apps/desktop/src/main/security/blind-login-injector.ts` (inyección React/Angular/jQuery `nativeInputValueSetter`, wipe `buffer.fill(0)`, detección CAPTCHA y `RECHAZADA`)
+  - `apps/desktop/src/main/downloads/download-organizer.ts` (`will-download`, escritura `.ccpart` + rename atómico, `SHA-256`, `Archivar PDF en Expediente`, indexación `client_downloads`)
+  - `apps/desktop/src/server/portals/default-portals-config.ts` y `apps/desktop/src/server/routes/portals-downloads.routes.ts`
+- **Pruebas Vitest Obligatorias:** `tests/security/blind-login-payload.test.ts`, `tests/security/blind-login-hardening.test.ts`, `tests/main/downloads-organizer.test.ts`.
+- **Criterio de Salida / DoD:** `0` contraseñas en respuesta al Renderer en Acceso Ciego; firma `Ed25519` validada en `portals.config.json`; `100 %` descargas enrutadas a `Carpeta_Estudio/[RUC] - [RAZON SOCIAL]/[AÑO]/[MM-Mes]/[archivo]` sin *path-traversal* ni sobrescritura.
+- **Mensaje de Commit Checkpoint:** `feat(portals): add isolated WebContentsView manager, Blind Auto-Login, z-order IPC and will-download organizer`
+- **Rotación *Cold-Start*:** **RECOMENDADA (`Rotación #3`)** tras cerrar `F1-S5` antes de entrar en la capa UI React.
+
+### `F1-S6` — UI Onboarding 1-Clic, Shell Persistente y Bloqueo PIN (`Ctrl+K`, `Ctrl+L`, `OverlayOcclusionProvider`)
+- **Objetivo:** Implementar la arquitectura visual AA/AAA de `DOC-05` (`lucide-react` 100 % vectorial), el Asistente de Primer Arranque PC Principal vs Cliente (incluyendo ceremonia `Recovery Key`), la Top Bar con control 1-clic de servidor y el `OverlayOcclusionProvider` protegiendo el z-order de `WebContentsView`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/renderer/styles/tokens.css` (paleta AA/AAA, tokens Marca Blanca y tipografía tabular)
+  - `apps/desktop/src/renderer/features/onboarding/OnboardingWizardCoordinator.tsx` + subcomponentes (`RoleSelectStep.tsx`, `ServerSetupSteps.tsx`, `RecoveryKeyCeremonyStep.tsx`, `ClientPairingSteps.tsx`)
+  - `apps/desktop/src/renderer/features/shell/AppShellCoordinator.tsx` + subcomponentes (`TopBar.tsx`, `SidebarNav.tsx`, `OmniSearchModal.tsx`, `PinLockScreen.tsx`, `OverlayOcclusionProvider.tsx`)
+  - `apps/desktop/src/renderer/hooks/useAuthSessionStore.ts`
+- **Pruebas Vitest Obligatorias:** `tests/renderer/webcontents-zorder-guard.test.tsx` (confirma disparo de `portal.setOverlayState({ occluded: true })` previo al montaje de `Ctrl+K`, `Ctrl+L` y popovers, y restauración al `Esc`).
+- **Criterio de Salida / DoD:** Todos los archivos `< 450` / `< 600` líneas (`RNF-10`), `0` emojis (`audit-quality.mjs`), z-order verificado.
+- **Mensaje de Commit Checkpoint:** `feat(ui): implement 1-click onboarding, Recovery Key ceremony, persistent shell and z-order occlusion guard`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F1-S7`.
+
+### `F1-S7` — UI Pantalla 1 (Tablero `0–9`), Pantalla 2 (Multi-Sesión) y Pantalla 3 (Ficha 360°)
+- **Objetivo:** Construir las 3 pantallas operativas diarias (`DOC-05 §5`), asegurando la curva de aprendizaje `< 5 minutos` (`RNF-08`), densidad compacta `34 px`, selector dual `#16` (`RNP/OSCE | SENCICO`), chip `Posible Retorno` en suspendidos y aislamiento estricto de controles de Bóveda en `ACCOUNTANT_WORKER`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/renderer/features/board-0-9/DailyBoardCoordinator.tsx` + `BoardFiltersBar.tsx`, `DigitGroupedList.tsx`, `DynamicClientsTable.tsx`, `ClientRowActions.tsx`
+  - `apps/desktop/src/renderer/features/portals/MultiSessionCoordinator.tsx` + `CompanyTabsBar.tsx`, `PortalViewportAnchor.tsx`, `PortalContextBanner.tsx`, `PortalToolsRail.tsx`, `DualPortalSelector16.tsx`
+  - `apps/desktop/src/renderer/features/clients/ClientDrawer360Coordinator.tsx` + `ClientHeaderControls.tsx`, `TabTaxSummary.tsx`, `TabVaultEntries.tsx`, `TabNotesTimeline.tsx`, `TabObligationsEvidences.tsx`, `TabDynamicFields.tsx`
+  - `apps/desktop/src/renderer/features/vault/BlindActionRow.tsx` y `MemorySecretRevealRow.tsx`
+- **Pruebas Vitest Obligatorias:** `tests/renderer/role-visibility-matrix.test.tsx` (verifica que `ACCOUNTANT_WORKER` nunca monta `vault-reveal-secret-btn` ni `vault-copy-secret-btn` en el DOM).
+- **Criterio de Salida / DoD:** `data-testid` completos presentes, `0` emojis, límites de línea `< 450` / `< 600`, doble clic / `Enter` lanza portal en `< 10 s` (`OBJ-03`).
+- **Mensaje de Commit Checkpoint:** `feat(ui): implement 0-9 daily board, multi-session WebContentsView workspace and 360 client drawer`
+- **Rotación *Cold-Start*:** **RECOMENDADA (`Rotación #4`)** tras cerrar `F1-S7`.
+
+### `F1-S8` — UI Pantalla 4 (Asistente Universal Importador Excel 4 Pasos y Consola de Duplicados)
+- **Objetivo:** Implementar la interfaz interactiva completa de Pantalla 4 (`DOC-05 §6`) con selector `.xlsx`/aviso `.xls`, mapeo de columnas y campos dinámicos, Consola Lado a Lado de Duplicados (resaltado ámbar y `Fusionar Inteligente`), sub-bandeja de Pendientes RUC / DNI 7 dígitos / `#REF!` y confirmación `Dry-Run`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/renderer/features/importer/ImportWizardCoordinator.tsx` + `XlsConversionNotice.tsx`
+  - `apps/desktop/src/renderer/features/importer/Step1SheetsHeaders.tsx` + `Step2ColorsDividers.tsx` + `Step3ColumnsTemplates.tsx`
+  - `apps/desktop/src/renderer/features/importer/Step4DryRunSummary.tsx` + `DuplicateConsoleSideBySide.tsx` + `MissingRucAndDniTray.tsx`
+- **Pruebas Vitest Obligatorias:** `tests/renderer/importer-duplicates-ui.test.tsx` (bloqueo de commit hasta resolver duplicados y RUCs inválidos, y visibilidad restringida a roles `SUPERADMIN`/`OPERATIONAL_ADMIN`).
+- **Criterio de Salida / DoD:** `0` errores de linter/líneas, todos los `data-testid` de Pantalla 4 cubiertos.
+- **Mensaje de Commit Checkpoint:** `feat(ui): implement 4-step Excel importer wizard and side-by-side duplicates console`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F1-S9`.
+
+### `F1-S9` — Script `seed:dev` Aislado, Build Piloto Limpio (`dist:pilot`) y Certificación MVP Fase 1
+- **Objetivo:** Crear el generador aislado `scripts/seed-dev.ts` exclusivamente para desarrollo (excluido del instalador), configurar `electron-builder.yml` para el perfil `dist:pilot` y certificar integralmente los 5 criterios DoD de Fase 1 (`DOC-01 §9.2`).
+- **Archivos Exactos a Crear / Modificar:**
+  - `scripts/seed-dev.ts` (genera datos 100 % sintéticos con RUCs válidos Módulo 11 y libro Excel sintético en `datos_prueba_anonimizados/` solo bajo invocación manual dev)
+  - `electron-builder.yml` y `scripts/verify-build-hygiene.mjs` (pre-pack gate verificando exclusión de `seed-dev.ts`, `datos_prueba_anonimizados`, `.xlsx`, `.sqlite`, `.env`, `.key`)
+- **Pruebas Vitest Obligatorias:** `tests/build/package-hygiene.test.ts` + ejecución completa de la batería de regresión Fase 0 + Fase 1 (`0` fallos, `0` omitidas).
+- **Criterio de Salida / DoD:** Instalador piloto limpio compilado, arranca en `< 3 s` en PC limpia sin datos de prueba, importa libro equivalente al piloto (~435 filas) con `60/60` comentarios, concurrencia `15` clientes WAL sin `SQLITE_BUSY` y `Blind Auto-Login` + `will-download` verificado.
+- **Mensaje de Commit Checkpoint:** `chore(release): add isolated seed:dev, clean pilot installer config and certify Phase 1 MVP`
+- **Rotación *Cold-Start*:** **OBLIGATORIA (`Rotación #5`)** al completar **Fase 1** antes de iniciar Fase 2.
+
+---
+
+## 6. Fase 2 — Control, Remoto (`$0/mes`), Auto-Actualización y Triple Respaldo (`F2-S1` a `F2-S5`)
+
+### `F2-S1` — Pases Temporales End-to-End, Visibilidad Controlada en Memoria y Autolimpieza Portapapeles (`30 s`)
+- **Objetivo:** Completar el ciclo completo de `temp_access_passes` (`15_MIN`, `30_MIN`, `2_HOURS`, `END_OF_SHIFT` a las `19:00 America/Lima`), notificaciones Socket.IO (`pass:requested`/`resolved`/`revoked`), ocultamiento en `< 1 s`, descifrado directo en memoria para `SUPERADMIN` / `OPERATIONAL_ADMIN` / `TRUSTED_REMOTE_ADMIN` (en su `secret_scope`) y autolimpieza segura del portapapeles a los `30 s`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/vault/temp-pass-service.ts` (máquina de estados, temporizador preciso en servidor, revocación instantánea)
+  - `apps/desktop/src/server/routes/passes.routes.ts` y ampliación de `apps/desktop/src/server/realtime/socket-hub.ts`
+  - `apps/desktop/src/main/security/clipboard-guard.ts` (copia y limpieza a `30 s` verificando coincidencia exacta del secreto antes de vaciar portapapeles)
+  - `apps/desktop/src/renderer/features/vault/TempPassRequestModal.tsx` y `TempPassCountdownBadge.tsx`
+- **Pruebas Vitest Obligatorias:** `tests/security/passes-and-rbac.test.ts` y `tests/security/pass-ttl.test.ts`.
+- **Criterio de Salida / DoD:** Ocultamiento `< 1 s` tras expiración/revocación, autolimpieza a `30 s` verificada y `0` fugas fuera de `secret_scope`.
+- **Mensaje de Commit Checkpoint:** `feat(vault): implement temp access passes lifecycle, real-time revocation and 30s clipboard wipe`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F2-S2`.
+
+### `F2-S2` — Conmutación Automática `LAN ↔ Tailscale` (`2,000 ms`) y Caché Offline Seguro (`read-only`, `TTL 72 h`)
+- **Objetivo:** Habilitar conectividad híbrida `$0/mes` para trabajadores remotos y laptop del Jefe (`50 %` oficina / `50 %` externa) con sondeo paralelo de `2,000 ms`, protocolo diferencial unidireccional `sync_seq` (`Servidor → Cliente`), cifrado local `DPAPI + PIN/sesión`, `DIRECTORY_ONLY` sin secretos para `ACCOUNTANT_WORKER`, purga por revocación (`sync:device_revoked`) y banner UI `ContingencyReadOnlyBanner`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/main/network/transport-switcher.ts` (`Promise.any` LAN vs Tailscale 2,000 ms + re-sondeo cada 15 s)
+  - `apps/desktop/src/server/routes/sync.routes.ts` (`GET /api/v1/sync/snapshot`, `delta?cursor=`, `revocation-check` filtrado estricto por rol)
+  - `apps/desktop/src/main/offline/offline-cache-store.ts` (`AES-256-GCM` DPAPI + PBKDF2, monitor monotónico `TTL 72 h` y purga segura)
+  - `apps/desktop/src/renderer/features/shell/ContingencyReadOnlyBanner.tsx` y `apps/desktop/src/renderer/services/contingency-guard.ts`
+- **Pruebas Vitest Obligatorias:** `tests/security/offline-cache.test.ts`, `tests/security/revocation-purge.test.ts`, `tests/renderer/contingency-readonly.test.tsx`.
+- **Criterio de Salida / DoD:** Cero escrituras permitidas offline, cero secretos descifrables en caché de `ACCOUNTANT_WORKER` y purga instantánea ante revocación.
+- **Mensaje de Commit Checkpoint:** `feat(network): add LAN/Tailscale auto-switcher and encrypted read-only offline cache with TTL purge`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F2-S3`.
+
+### `F2-S3` — Auto-Actualización 100 % en Red Local (`electron-updater`) y Hot-Reload de `portals.config.json`
+- **Objetivo:** Implementar la distribución de instaladores `.exe` y `latest.yml` (`SHA-512`) desde `/updates/` de la PC Principal con `boot_canary.json` (rollback tras 2 fallos en `< 30 s`) y la actualización en caliente firmada `Ed25519` de `portals.config.json` sin reiniciar pestañas activas.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/routes/updates.routes.ts` (servido estático seguro `/updates/` + `PUT /api/v1/portals/config` firmado `Ed25519`)
+  - `apps/desktop/src/main/updater/lan-updater.ts` (`electron-updater` modo `generic` bajo TLS Pinning + `boot_canary.json` rollback)
+  - `apps/desktop/src/main/windows/portal-hot-reload.ts` (verificación firma `Ed25519` + reemplazo en caliente en memoria)
+  - `apps/desktop/src/renderer/features/shell/NotificationPopover.tsx` (aviso de actualización LAN + botón reiniciar)
+- **Pruebas Vitest Obligatorias:** `tests/server/lan-updater-hotreload.test.ts` (validación `SHA-512`, simulación rollback tras 2 fallos de arranque y rechazo de `portals.config.json` con firma inválida).
+- **Criterio de Salida / DoD:** Actualización LAN propagada sin descarga externa repetida; hot-reload de selectores aplicado sin perder sesiones activas.
+- **Mensaje de Commit Checkpoint:** `feat(updater): implement LAN binary auto-updater with canary rollback and signed portals hot-reload`
+- **Rotación *Cold-Start*:** **RECOMENDADA (`Rotación #6`)** tras cerrar `F2-S3`.
+
+### `F2-S4` — Triple Respaldo `.ccbak` (Local Exclusivo PC Principal, USB Autorizada y Google Drive OAuth) y Restauración
+- **Objetivo:** Construir el motor unificado `.ccbak` (`db.backup()` en caliente + `gzip` + `AES-256-GCM` con `Recovery Key` + `SHA-256`), exclusividad local en PC Principal (`HTTP 403` fuera de ella sin autorización `SUPERADMIN`), watcher Windows no privilegiado de USB autorizadas en segundo plano, integración Google Drive API v3 (`OAuth 2.0 PKCE` scope `drive.file`) y asistente de restauración `< 15 minutos` (`OBJ-06`).
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/backups/ccbak-packager.ts` (empaquetado `db.backup()`, `wrapped_vmk_recovery`, cabecera `CCBAK1`, cálculo `SHA-256`, retención 14 copias)
+  - `apps/desktop/src/main/usb/authorized-usb-watcher.ts` (detección montaje `DriveType = 2`, consulta `Win32_DiskDrive.SerialNumber` + `VolumeSerialNumber`, copia `.tmp` → `.ccbak` en segundo plano y validación `SHA-256` de lectura)
+  - `apps/desktop/src/server/backups/google-drive-client.ts` (OAuth loopback `127.0.0.1` PKCE + carga resumible en carpeta `ContabCore_Backups`)
+  - `apps/desktop/src/server/backups/disaster-restore.ts` y `apps/desktop/src/server/routes/backups.routes.ts` (bloqueo `403` en clientes + restauración con `Recovery Key` y re-envoltura `DPAPI`)
+- **Pruebas Vitest Obligatorias:** `tests/server/backup-restore-e2e.test.ts` y `tests/server/backup-rbac.test.ts`.
+- **Criterio de Salida / DoD:** `100 %` recuperación verificada en nuevo directorio temporal descifrando bóveda tras restaurar; bloqueo `403` en terminales cliente confirmado; sync USB en segundo plano con `SHA-256` verificado.
+- **Mensaje de Commit Checkpoint:** `feat(backup): implement encrypted .ccbak triple backup (PC Main, auto-USB, Drive OAuth) and restore`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F2-S5`.
+
+### `F2-S5` — UI Pantallas 7 y 8 (Administración, Red, Respaldos, Auditoría SHA-256 y Consola SQLite `TECH_SUPPORT`)
+- **Objetivo:** Implementar los módulos visuales de Pantalla 7 (`admin/`) y Pantalla 8 (`diagnostics/`), incluyendo botón 1-clic de estado del servidor, revocación 1-clic de dispositivos, configuración `studio_settings`, panel de Triple Respaldo, verificador visual de cadena `audit_logs` y Consola SQLite protegida por clave técnica con acceso externo controlado `?mode=ro`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/routes/diagnostics.routes.ts` (whitelist `quick_check`, `integrity_check`, `wal_checkpoint(TRUNCATE)`, `VACUUM` con backup previo, exportador de logs sanitizados y ruta `.sqlite`)
+  - `apps/desktop/src/renderer/features/admin/AdminCenterCoordinator.tsx` + `ServerOneClickCard.tsx`, `PairingAndDevicesPanel.tsx`, `UsersPermissionsPanel.tsx`, `WhiteLabelSettingsForm.tsx`, `TripleBackupPanel.tsx`, `UpdatesAndPortalsPanel.tsx`
+  - `apps/desktop/src/renderer/features/diagnostics/DiagnosticsCoordinator.tsx` + `AuditChainViewer.tsx`, `TechSupportLoginGate.tsx`, `SqliteMaintenanceConsole.tsx`, `ExternalSqlitePathCard.tsx`
+- **Pruebas Vitest Obligatorias:** `tests/server/tech-console-whitelist.test.ts` + validación completa de regresión DoD Fase 2.
+- **Criterio de Salida / DoD:** Rechazo de SQL libre en consola técnica, verificación de cadena `SHA-256` al `100 %`, apertura externa `.sqlite?mode=ro` validada con secretos cifrados `AES-256-GCM`.
+- **Mensaje de Commit Checkpoint:** `feat(ui): implement Admin Center, Triple Backup UI, Audit SHA-256 viewer and TECH_SUPPORT SQLite console`
+- **Rotación *Cold-Start*:** **OBLIGATORIA (`Rotación #7`)** al cerrar **Fase 2** antes de iniciar Fase 3.
+
+---
+
+## 7. Fase 3 — Gestión Contable Avanzada y Cadena Jerárquica (`F3-S1` a `F3-S4`)
+
+### `F3-S1` — Cronogramas SUNAT (`sunat_schedules`), Semáforo Tributario y Motor de Campañas
+- **Objetivo:** Implementar el cálculo determinístico del Semáforo Tributario (`PRESENTADO`, `NO_APLICA`, `PENDIENTE_LEJANO`, `POR_VENCER`, `CRITICO_HOY`, `VENCIDO`) en zona `America/Lima`, el editor e importador anual de `sunat_schedules` y la gestión de campañas (`PDT_621_SIRE`, `PLAME_AFP_ONP`, `RENTA_ANUAL`, `BENEFICIARIO_FINAL`, `BUZON_SUNAT_SUNAFIL`, `PERSONALIZADA`) ligadas a `client_downloads`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/operations/semaphore-calculator.ts` (reglas `America/Lima` y priorización por riesgo)
+  - `apps/desktop/src/server/operations/campaigns-service.ts` (generación de universo por atributos de ficha, cierre por constancia descargada)
+  - `apps/desktop/src/server/routes/operations-campaigns.routes.ts` (tablero `0-9`, `schedules/:year`, `campaigns/*`)
+- **Pruebas Vitest Obligatorias:** `tests/server/schedules-campaigns-semaphore.test.ts` (cálculo exacto de los 6 estados en fechas límite `America/Lima` y transición automática a `PRESENTADO` al vincular `client_downloads`).
+- **Criterio de Salida / DoD:** `100 %` precisión en fechas límite de cronogramas `GENERAL`, `PLAME`, `SIRE`, `RENTA_ANUAL` y `BUENOS_CONTRIBUYENTES`.
+- **Mensaje de Commit Checkpoint:** `feat(operations): add SUNAT schedules, 6-state tax semaphore and campaigns evidence engine`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F3-S2`.
+
+### `F3-S2` — Presencia en Vivo Anti-Colisión (`Socket.IO`) y Flujo Jerárquico (`findings` + `direct_orders`)
+- **Objetivo:** Implementar la presencia en vivo por RUC/portal con alerta anti-colisión (`presence:join`/`leave`/`collision_warn`), el flujo jerárquico Trabajador → Contador Principal (triaje + nota `BOSS_ESCALATION_NOTE`) → Jefe, la emisión de Órdenes Directas prioritarias (`NORMAL`/`URGENTE`/`CRITICA`) con acuse/evidencia, y alertas automáticas `EN_TRAMITE > umbral`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/realtime/presence-tracker.ts` (registro en RAM de sesiones activas por `clientId + portalCode` y limpieza al desconectar socket)
+  - `apps/desktop/src/server/hierarchy/findings-orders-service.ts` (triaje filtrado, escalamiento, órdenes directas y métricas ejecutivas por trabajador/dígito)
+  - `apps/desktop/src/server/routes/hierarchy.routes.ts` (`/api/v1/findings/*`, `/api/v1/orders/*`, `/api/v1/reports/executive`)
+- **Pruebas Vitest Obligatorias:** `tests/server/presence-findings-orders.test.ts` (colisión entre dos usuarios, bloqueo de escalamiento directo saltando al Contador Principal cuando no corresponde y cierre obligatorio con evidencia en `direct_orders`).
+- **Criterio de Salida / DoD:** Advertencia anti-colisión disparada en tiempo real y flujo jerárquico completo auditado en `audit_logs`.
+- **Mensaje de Commit Checkpoint:** `feat(hierarchy): implement live anti-collision presence, findings triage and boss direct orders`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F3-S3`.
+
+### `F3-S3` — UI Pantalla 5 (Tablero de Campañas, Semáforo Daltónico y Editor Anual SUNAT)
+- **Objetivo:** Implementar la Pantalla 5 (`campaigns/`) con triple codificación accesible (color + icono SVG Lucide + texto), popover 1-clic de vinculación de constancias de `client_downloads` y editor anual tabular de cronogramas SUNAT (`DOC-05 §7.2`).
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/renderer/features/campaigns/CampaignsBoardCoordinator.tsx`
+  - `apps/desktop/src/renderer/features/campaigns/CampaignSelectorHeader.tsx`, `ClientCampaignMatrix.tsx`, `SemaphoreBadge.tsx`
+  - `apps/desktop/src/renderer/features/campaigns/LinkEvidencePopover.tsx` y `SunatScheduleEditorModal.tsx`
+  - `apps/desktop/src/renderer/features/board-0-9/CollisionWarningDialog.tsx` (conexión visual con presencia anti-colisión)
+- **Pruebas Vitest Obligatorias:** `tests/renderer/campaigns-ui.test.tsx` (renderizado de los 6 estados accesibles y restricción de edición de cronogramas a `OPERATIONAL_ADMIN` / `SUPERADMIN`).
+- **Criterio de Salida / DoD:** Cero emojis, `data-testid` verificados y flujo completo descarga → vinculación en `< 30 s`.
+- **Mensaje de Commit Checkpoint:** `feat(ui): implement Campaigns board, colorblind-safe semaphore and SUNAT schedule editor`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F3-S4`.
+
+### `F3-S4` — UI Pantalla 6 (Centro Jerárquico Adaptativo) y Certificación Fase 3
+- **Objetivo:** Implementar la Pantalla 6 adaptativa para Trabajador Contable, Contador Principal (aprobación 1-clic de Pases Temporales, triaje y asignación masiva de carteras por dígito/etiqueta `OMNILIFE`) y Jefe (Centro de Decisiones Finales filtrado + `+ Emitir Orden Directa`), cerrando la Fase 3 con pruebas responsivas multiresolución.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/renderer/features/hierarchy/HierarchyHubCoordinator.tsx`
+  - `apps/desktop/src/renderer/features/hierarchy/WorkerOrdersAndFindingsView.tsx`, `TempPassApprovalQueue.tsx`, `FindingsTriageSplitView.tsx`
+  - `apps/desktop/src/renderer/features/hierarchy/BulkPortfolioAssignModal.tsx`, `BossExecutiveDashboard.tsx`, `EmitDirectOrderModal.tsx`
+- **Pruebas Vitest Obligatorias:** `tests/renderer/hierarchy-ui.test.tsx`, `tests/renderer/responsive-anti-overflow.test.tsx` (`1280x720`, `1366x768`, `1920x1080`) y regresión completa Fases 0–3.
+- **Criterio de Salida / DoD:** Cero scroll horizontal en resoluciones objetivo, `100 %` DoD de Fase 3 certificado.
+- **Mensaje de Commit Checkpoint:** `feat(ui): implement role-adaptive Hierarchy Hub, bulk assignment and certify Phase 3`
+- **Rotación *Cold-Start*:** **OBLIGATORIA (`Rotación #8`)** al cerrar **Fase 3** antes de iniciar Fase 4 Comercial.
+
+---
+
+## 8. Fase 4 — Empaquetado Comercial Multi-Estudio (`F4-S1` a `F4-S3`)
+
+### `F4-S1` — Migración Aditiva `002_commercial_branding.sql`, `Ed25519OfflineLicenseProvider`, `TRIAL`, Anti-Reloj y `EXPIRED_READONLY`
+- **Objetivo:** Conectar el proveedor comercial offline `Ed25519` tras `ILicenseManager` (`DOC-06 §§3–6`), aplicando la migración aditiva `002_commercial_branding.sql` (con `PRE_MIGRATION` previo), implementando `TRIAL` (ancla `trial_anchor.dpapi`), reloj monotónico (`clock_anchor.dpapi`), vinculación suave `SOFT_BIND 168 h`, gracia de `7 días`, degradación ética `EXPIRED_READONLY` y middlewares Fastify `requireLicenseFeature` / `requireWriteAccess`.
+- **Archivos Exactos a Crear / Modificar:**
+  - `apps/desktop/src/server/db/migrations/002_commercial_branding.sql` (DDL aditivo de `DOC-06 §6.1`)
+  - `apps/desktop/src/server/licensing/ed25519-offline-provider.ts` (verificación SPKI `Ed25519`, serialización canónica, `TRIAL`, `SOFT_BIND`, `EXPIRED_READONLY`)
+  - `apps/desktop/src/main/security/dpapi-license-anchors.ts` (`trial_anchor.dpapi` + `clock_anchor.dpapi`)
+  - `apps/desktop/src/server/routes/license.routes.ts` y `apps/desktop/src/server/middleware/license-guards.ts`
+- **Pruebas Vitest Obligatorias:** `tests/server/license-ed25519.test.ts`, `tests/server/license-lifecycle-grace.test.ts`, `tests/server/license-clock-tamper.test.ts`, `tests/server/license-feature-flags.test.ts`.
+- **Criterio de Salida / DoD:** Cero cambios en repositorios contables; degradación ética preserva lectura/exportación/`.ccbak`; bloqueo `100 %` de firmas adulteradas o retroceso de reloj.
+- **Mensaje de Commit Checkpoint:** `feat(license): implement Ed25519 offline provider, 002 migration, trial/clock anchors and ethical grace`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F4-S2`.
+
+### `F4-S2` — Herramienta Aislada `tools/license-keygen`, Portabilidad `.cctpl` / `.ccsched` y Marca Blanca Completa
+- **Objetivo:** Construir la utilidad offline aislada del proveedor (`tools/license-keygen`) para emitir licencias `.lic` (`TRIAL`, `INICIAL`, `ESTUDIO_PRO`, `CORPORATIVA`, `FUNDADOR`), completar la personalización `brand_accent_hex` con validación WCAG `>= 4.5:1` en UI y habilitar exportación/importación portable de `import_templates` (`.cctpl`) y `sunat_schedules` (`.ccsched`) entre estudios.
+- **Archivos Exactos a Crear / Modificar:**
+  - `tools/license-keygen/index.ts` y `tools/license-keygen/README.md` (CLI cifrado para generar par `Ed25519`, firmar `.lic` y registrar bitácora local del emisor; excluido por `electron-builder.yml`)
+  - `apps/desktop/src/server/portability/templates-schedules-portability.ts` (export/import JSON Zod reasignando `created_by` en destino)
+  - `apps/desktop/src/renderer/features/admin/BrandAccentSelector.tsx` + `LicenseManagementCard.tsx` (carga `.lic` 1-clic y estado `TRIAL`/gracia)
+- **Pruebas Vitest Obligatorias:** `tests/server/multi-studio-isolation.test.ts` (dos estudios paralelos independientes con distinto `studio_settings`, `VMK` y portabilidad `.cctpl`/`.ccsched`).
+- **Criterio de Salida / DoD:** Aislamiento total de identidad y bóvedas entre dos estudios; licencia `FUNDADOR` activa en 1 clic sobre base piloto sin pérdida de datos.
+- **Mensaje de Commit Checkpoint:** `feat(commercial): add isolated license-keygen CLI, portable templates/schedules and white-label accent`
+- **Rotación *Cold-Start*:** No requerida; continuar hacia `F4-S3`.
+
+### `F4-S3` — Perfiles Duales `dist:pilot` / `dist:commercial`, Auditoría Final y Playbook `< 30 Minutos`
+- **Objetivo:** Consolidar los perfiles de compilación `npm run dist:pilot` y `npm run dist:commercial` en `electron-builder.yml`, validar exclusiones estrictas en ambos artefactos, probar actualización limpia de entorno Piloto (`PILOT_OPEN`) a `FUNDADOR` (`COMMERCIAL_SIGNED`), y certificar la batería íntegra de pruebas del proyecto.
+- **Archivos Exactos a Crear / Modificar:**
+  - `package.json` y `electron-builder.yml` (perfiles `dist:pilot` y `dist:commercial` + hooks `rebuild:electron` / `verify-build-hygiene`)
+  - `apps/desktop/src/server/licensing/provider-factory.ts` (selección determinística por `CONTABCORE_LICENSE_MODE`)
+  - `tests/build/package-hygiene.test.ts` (ampliación de aserciones para `tools/license-keygen` y llave privada `Ed25519`)
+- **Pruebas Vitest Obligatorias:** Batería completa de regresión (`shared/`, `server/`, `security/`, `main/`, `renderer/`, `build/`) al `100 %` en verde tras la última edición (`0` omitidas).
+- **Criterio de Salida / DoD:** Instaladores limpios con `SHA-256` verificable, `0` rastros de datos de prueba o llaves privadas, implantación comercial probada en `< 30 min`.
+- **Mensaje de Commit Checkpoint:** `chore(release): finalize dual pilot/commercial builds and certify Phase 4 completion`
+- **Rotación *Cold-Start*:** Hito final de cierre de proyecto; generar etiqueta o merge a `main` únicamente bajo orden expresa del propietario.
+
+---
+
+## 9. Tablero Vivo de Progreso y Checkpoints Git (`F0-S1` a `F4-S3`)
+
+### 9.1 Tabla Maestra Viva de Estado de los 24 Sub-Lotes
+
+| Sub-Lote | Fase | Título Operativo Resumido | Estado | Versión Plan | Commit SHA | Tests Pasados | Notas de Auditoría |
+| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :--- |
+| **`F0-S1`** | Fase 0 | Git `develop`, `.gitignore`, Monorepo, ESLint y `audit-quality` | `COMPLETADO` | `v1.1` | `CHECKPOINT_F0_S1` | `6 / 6` | Monorepo npm, `.gitignore`/`.gitattributes`, `core.autocrlf=false`, ESLint 9, depcruise, `audit-quality` y 6 tests Vitest en `os.tmpdir()` al 100 % verde *(hash corto se estampa al abrir `F0-S2`)* |
+| **`F0-S2`** | Fase 0 | Capa DRY `packages/shared` (Módulo 11, 18 portales, roles, rutas) | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Requiere `F0-S1` |
+| **`F0-S3`** | Fase 0 | Contratos Zod IPC/API/Socket, Arnés `os.tmpdir` y Electron base | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #1 al cierre |
+| **`F1-S1`** | Fase 1 | Motor SQLite WAL, `001_init.sql`, 18 portales y `PILOT_OPEN` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Fija `better-sqlite3` dual ABI |
+| **`F1-S2`** | Fase 1 | Bóveda `AES-256-GCM` AAD, Handoff `DPAPI`, `Recovery Key` y Audit | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Requiere `F1-S1` |
+| **`F1-S3`** | Fase 1 | Servidor Fastify TLS, Socket.IO, Pairing 6 dígitos, mDNS y CRUD | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #2 al cierre |
+| **`F1-S4`** | Fase 1 | Motor Importador Universal `ExcelJS`, Duplicados y `PRE_IMPORT` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Cubre los 7 defectos forenses |
+| **`F1-S5`** | Fase 1 | `WebContentsView`, `Blind Auto-Login`, `portals.config` y `will-download` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #3 al cierre |
+| **`F1-S6`** | Fase 1 | UI Onboarding 1-Clic, Shell, `Ctrl+K`/`Ctrl+L` y `OverlayOcclusionGuard` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Resuelve z-order nativo |
+| **`F1-S7`** | Fase 1 | UI Pantallas 1, 2 y 3 (Tablero `0-9`, Multi-Sesión y Ficha 360) | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #4 al cierre |
+| **`F1-S8`** | Fase 1 | UI Pantalla 4 (Wizard Importador 4 Pasos y Consola Duplicados) | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Requiere `F1-S4` y `F1-S7` |
+| **`F1-S9`** | Fase 1 | `seed:dev` aislado, build `dist:pilot` y Certificación DoD Fase 1 | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #5 obligatoria |
+| **`F2-S1`** | Fase 2 | Pases Temporales (`15m`/`30m`/`2h`/Turno), Visibilidad y Wipe `30 s` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Reloj servidor + `America/Lima` |
+| **`F2-S2`** | Fase 2 | Conmutación `LAN ↔ Tailscale` y Caché Offline `read-only` (`TTL 72h`) | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Cero secretos en caché Worker |
+| **`F2-S3`** | Fase 2 | Auto-Updater LAN (`boot_canary`) y Hot-Reload `portals.config.json` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #6 al cierre |
+| **`F2-S4`** | Fase 2 | Triple Respaldo `.ccbak` (PC Principal, USB Auto y Drive OAuth) | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Restauración `< 15 min` |
+| **`F2-S5`** | Fase 2 | UI Pantallas 7 y 8 (Admin, Auditoría SHA-256 y Consola SQLite) | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #7 obligatoria |
+| **`F3-S1`** | Fase 3 | Cronogramas SUNAT, Semáforo 6 estados y Motor de Campañas | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Cierre por constancia archivada |
+| **`F3-S2`** | Fase 3 | Presencia Anti-Colisión, Triaje Hallazgos y Órdenes Directas | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Cadena Trabajador → CPA → Jefe |
+| **`F3-S3`** | Fase 3 | UI Pantalla 5 (Campañas, Semáforo Daltónico y Editor Cronograma) | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Triple codificación accesible |
+| **`F3-S4`** | Fase 3 | UI Pantalla 6 (Centro Jerárquico) y Certificación DoD Fase 3 | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #8 obligatoria |
+| **`F4-S1`** | Fase 4 | Migración `002`, `Ed25519Provider`, `TRIAL`, Anti-Reloj y `EXPIRED_READONLY` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Mantiene intacta `001_init.sql` |
+| **`F4-S2`** | Fase 4 | CLI `tools/license-keygen`, Portabilidad `.cctpl`/`.ccsched` y Marca Blanca | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Valida transición `FUNDADOR` |
+| **`F4-S3`** | Fase 4 | Perfiles `dist:pilot`/`dist:commercial`, Higiene Final y Playbook `< 30m` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Cierre de Fase 4 Comercial |
+
+### 9.2 Historial de Revisiones del Plan Maestro Vivo
+
+| Versión Plan | Fecha | Sub-Lote Cerrado | Resumen del Avance Certificado |
+| :---: | :---: | :---: | :--- |
+| **`v1.0`** | `2026-11-28` | Línea Base Pre-Fase 0 | Emisión inicial certificada con 24 sub-lotes (`F0-S1` a `F4-S3`), reconciliación técnica IPC/ABI y tablero vivo inicializado en `PENDIENTE`. |
+| **`v1.1`** | `2026-11-29` | `F0-S1` | Cierre certificado de `F0-S1` (`CHECKPOINT_F0_S1`): Git inicializado en `develop` (`core.autocrlf=false`), `.gitignore` blindado, `.gitattributes` LF, workspaces npm, TypeScript strict, ESLint 9, Prettier, `dependency-cruiser`, `scripts/audit-quality.mjs` y `6 / 6` pruebas Vitest aprobadas en `os.tmpdir()`. |
+
+---
+
+## 10. Checklist de Certificación Pre-Entrega a Producción Real (Estudio Piloto Piura)
+
+Antes de instalar el MVP de Fase 1 (y sus ampliaciones de Fases 2 y 3) en la PC Principal real del cliente piloto en Piura, el responsable técnico debe verificar `100 %` de los siguientes puntos sin excepciones:
+
+### A. Infraestructura Física y Red en Oficina Central (Piura)
+- [ ] **PC Principal cableada:** Conectada directamente por cable Ethernet Cat5e/Cat6 al router de oficina (no depender únicamente de Wi-Fi).
+- [ ] **IP fija reservada:** Reserva DHCP por dirección MAC asignada en el router para estabilizar `lanEndpoint` (`:4820`).
+- [ ] **Energía y suspensión Windows:** Plan de energía configurado en **Suspender equipo = Nunca**, hibernación desactivada y **UPS físico operativo** conectado a PC Principal + router.
+- [ ] **Tailscale instalado (Fase 2):** Sesión persistente como servicio de Windows en PC Principal y equipos remotos (`100.x.y.z`, costo `$0/mes`).
+
+### B. Higiene del Instalador, Seguridad y Criptografía
+- [ ] **Cero datos sintéticos (`RN-02`):** Verificado que `scripts/seed-dev.ts` y `datos_prueba_anonimizados/` están ausentes del `.exe` y que la instalación arranca limpia (`PILOT_OPEN`, `0` empresas ficticias).
+- [ ] **Hash `SHA-256` verificado:** Huella del instalador `.exe` validada en la PC Principal frente a pantalla Windows SmartScreen sin desactivar Windows Defender.
+- [ ] **Ceremonia `Recovery Key`:** El Jefe (`SUPERADMIN`) imprimió o resguardó físicamente la `Recovery Key` de 256 bits fuera de la PC Principal y superó la verificación de los últimos 4 dígitos.
+- [ ] **Cero secretos en claro (`RN-04`, `RN-15`):** Comprobado que `contabcore.sqlite` abierto en `SQLite CLI` / `DB Browser for SQLite` (`?mode=ro`) exhibe únicamente blobs cifrados `AES-256-GCM` en `vault_entries`.
+- [ ] **Acceso Ciego verificado (`RN-05`):** Comprobado con usuario `ACCOUNTANT_WORKER` que doble clic inyecta Clave SOL sin mostrar caracteres, sin botones Revelar/Copiar en DOM y con DevTools (`F12`) bloqueado.
+
+### C. Migración Real del Libro Excel Piloto y Operación Diaria (`< 5 min`)
+- [ ] **Respaldo `PRE_IMPORT` creado (`RN-18`):** Punto de restauración automático verificado antes del commit de las ~435 filas reales.
+- [ ] **Saneamiento completo validado (`DX-01` a `DX-07`):** Rescatados los `60` comentarios ocultos con origen `Hoja!Celda`, limpiadas las credenciales con espacios invisibles, resueltos los `20` RUCs duplicados en Consola Lado a Lado, clasificadas las `18` filas sin RUC, recalculado el `ULTIMO DIGITO` (`0–9`), neutralizados `#REF!` y rescatadas filas `2–3` de `RTA 4TA`.
+- [ ] **Organizador Automático `Carpeta_Estudio`:** Descarga real de prueba desde SUNAT SOL / visor PDF archivada automáticamente en `Carpeta_Estudio\[RUC] - [RAZON SOCIAL]\[AÑO]\[MM-Mes]\[archivo]`.
+- [ ] **Inducción rápida (`< 5 min`, `RNF-08`):** Trabajador contable completa el flujo Tablero `0–9` → `Enter` Acceso Ciego → Descarga automática → Vinculación sin manual extenso.
+- [ ] **Triple Respaldo probado (Fase 2):** Copia local exclusiva PC Principal (`14` rotativas), sincronización automática tras insertar `USB Autorizada` y subida cifrada a Google Drive validadas por `SHA-256` con prueba de restauración exitosa.

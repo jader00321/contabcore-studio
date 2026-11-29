@@ -1,0 +1,35 @@
+# Dependencias y artefactos de compilacion
+node_modules/
+dist/
+release/
+out/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Datos contables, bases SQLite y secretos prohibidos (RNF-15)
+*.xlsx
+*.xls
+*.xlsm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.ccbak
+*.lic
+.env
+.env.*
+*.key
+*.pem
+*.dpapi
+*.p12
+*.pfx
+
+# Insumos sinteticos locales, boveda privada de licencias y temporales Windows
+datos_prueba_anonimizados/
+tools/license-keygen/private/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.ccpart
