@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import os from 'node:os';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { Bonjour, type Service as BonjourService } from 'bonjour-service';
 import fastify, { type FastifyInstance } from 'fastify';
@@ -22,6 +23,7 @@ import { initializeServerDatabase } from './db/migrator';
 import { PilotOpenLicenseProvider } from './licensing/pilot-open-provider';
 import { registerAuthPairingRoutes } from './routes/auth-pairing.routes';
 import { registerClientsRoutes } from './routes/clients.routes';
+import { registerImporterRoutes } from './routes/importer.routes';
 import { registerStudioUsersRoutes } from './routes/studio-users.routes';
 import { registerVaultBaseRoutes } from './routes/vault-base.routes';
 
@@ -112,6 +114,7 @@ export async function createEmbeddedServer(
 
     const app = fastify({
       https: { key: tlsIdentity.tlsKeyPem, cert: tlsIdentity.tlsCertPem },
+      bodyLimit: 32 * 1024 * 1024,
       logger: false,
     });
 
@@ -152,6 +155,11 @@ export async function createEmbeddedServer(
       tlsIdentity,
       licenseProvider,
       appVersion,
+      backupDir:
+        options.backupDir ??
+        (options.dbPath !== ':memory:'
+          ? path.join(path.dirname(options.dbPath), 'backups')
+          : undefined),
       io,
       getEndpoints,
       now: nowProvider,
@@ -204,6 +212,7 @@ export async function createEmbeddedServer(
     await app.register(async (instance) => registerStudioUsersRoutes(instance, ctx));
     await app.register(async (instance) => registerClientsRoutes(instance, ctx));
     await app.register(async (instance) => registerVaultBaseRoutes(instance, ctx));
+    await app.register(async (instance) => registerImporterRoutes(instance, ctx));
 
     const start = async (): Promise<EmbeddedServerStartResult> => {
       await app.listen({ host, port: requestedPort });

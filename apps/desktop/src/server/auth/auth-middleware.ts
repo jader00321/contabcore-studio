@@ -29,6 +29,7 @@ export interface ServerRuntimeContext {
   tlsIdentity: ServerTlsIdentity;
   licenseProvider: PilotOpenLicenseProvider;
   appVersion: string;
+  backupDir?: string;
   io: SocketIoServer;
   getEndpoints: () => SignedNetworkEndpointsPayload;
   now: () => Date;
