@@ -1,0 +1,40 @@
+:root {
+  --cc-bg-canvas: #f8fafc;
+  --cc-bg-surface: #ffffff;
+  --cc-bg-subtle: #f1f5f9;
+  --cc-border-default: #cbd5e1;
+  --cc-border-subtle: #e2e8f0;
+
+  --cc-text-primary: #0f172a;
+  --cc-text-secondary: #475569;
+  --cc-text-muted: #64748b;
+
+  --cc-brand-primary: #1e40af;
+  --cc-brand-primary-hover: #1d4ed8;
+  --cc-brand-soft: #eff6ff;
+
+  --cc-status-ok: #15803d;
+  --cc-status-ok-bg: #dcfce7;
+  --cc-status-warn: #b45309;
+  --cc-status-warn-bg: #fef3c7;
+  --cc-status-due-today: #c2410c;
+  --cc-status-due-today-bg: #ffedd5;
+  --cc-status-danger: #b91c1c;
+  --cc-status-danger-bg: #fee2e2;
+
+  --cc-font-ui: 'Inter', 'Segoe UI Variable', 'Segoe UI', sans-serif;
+  --cc-font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
+  --cc-row-compact-height: 34px;
+  --cc-row-comfortable-height: 44px;
+}
+
+.tabular-fiscal {
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-row-compact {
+  height: var(--cc-row-compact-height);
+  padding: 4px 8px;
+  font-size: 12.5px;
+}

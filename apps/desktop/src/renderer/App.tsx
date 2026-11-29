@@ -1,62 +1,78 @@
-import { useEffect, useState } from 'react';
-import { Building2, Lock, ShieldCheck } from 'lucide-react';
-import type { BootstrapResponse, ContabCoreBridgeApi } from '@contabcore/shared/contracts/ipc';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
+import { AppShellCoordinator } from './features/shell/AppShellCoordinator';
+import { OnboardingWizardCoordinator } from './features/onboarding/OnboardingWizardCoordinator';
+import { useAuthSessionStore } from './hooks/useAuthSessionStore';
+import { createDesktopBridge, type DesktopBridge } from './services/desktop-bridge';
 
-declare global {
-  interface Window {
-    contabCore?: ContabCoreBridgeApi;
-  }
+export interface AppProps {
+  bridge?: DesktopBridge;
+  initialBootstrap?: BootstrapResponse;
 }
 
-export function App() {
-  const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
+/** Raiz React de ContabCore Studio con React Query, puente Electron seguro y selector Onboarding/Shell. */
+export function App({ bridge: providedBridge, initialBootstrap }: AppProps) {
+  const bridge = useMemo(() => providedBridge ?? createDesktopBridge(), [providedBridge]);
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: false,
+            staleTime: 10_000,
+          },
+        },
+      }),
+  );
+
+  const bootstrap = useAuthSessionStore((s) => s.bootstrap);
+  const applyBootstrap = useAuthSessionStore((s) => s.applyBootstrap);
 
   useEffect(() => {
-    const api = window.contabCore;
-    if (!api) {
+    if (initialBootstrap) {
+      applyBootstrap(initialBootstrap);
+      if (
+        initialBootstrap.studioSettingsPublic?.brandAccentHex &&
+        typeof document !== 'undefined'
+      ) {
+        document.documentElement.style.setProperty(
+          '--cc-brand-primary',
+          initialBootstrap.studioSettingsPublic.brandAccentHex,
+        );
+      }
       return;
     }
-    void api.getBootstrap().then((data) => {
-      setBootstrap(data);
+    let active = true;
+    void bridge.getBootstrap().then((data) => {
+      if (active) {
+        applyBootstrap(data);
+        if (data.studioSettingsPublic?.brandAccentHex && typeof document !== 'undefined') {
+          document.documentElement.style.setProperty(
+            '--cc-brand-primary',
+            data.studioSettingsPublic.brandAccentHex,
+          );
+        }
+      }
     });
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [applyBootstrap, bridge, initialBootstrap]);
+
+  const effectiveBootstrap = bootstrap ?? initialBootstrap ?? null;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6 text-slate-900">
-      <section className="w-full max-w-xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-800 text-white">
-            <Building2 className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">ContabCore Studio</h1>
-            <p className="text-xs text-slate-600">
-              Escritorio Empresarial Local-First para Estudios Contables
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-slate-700">
-              <ShieldCheck className="h-4 w-4 text-emerald-700" />
-              Modo de Licencia
-            </span>
-            <span className="font-mono text-xs font-semibold text-slate-900">
-              {bootstrap?.license.mode ?? 'PILOT_OPEN'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-slate-700">
-              <Lock className="h-4 w-4 text-blue-800" />
-              Estado del Nodo
-            </span>
-            <span className="font-mono text-xs font-semibold text-slate-900">
-              {bootstrap?.nodeRole ?? 'UNCONFIGURED'}
-            </span>
-          </div>
-        </div>
-      </section>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      {!effectiveBootstrap ? (
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 text-xs text-slate-600">
+          Inicializando ContabCore Studio...
+        </main>
+      ) : !effectiveBootstrap.isConfigured ? (
+        <OnboardingWizardCoordinator bridge={bridge} initialBootstrap={effectiveBootstrap} />
+      ) : (
+        <AppShellCoordinator bridge={bridge} bootstrap={effectiveBootstrap} />
+      )}
+    </QueryClientProvider>
   );
 }

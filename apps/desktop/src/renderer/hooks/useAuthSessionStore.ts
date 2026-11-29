@@ -1,0 +1,161 @@
+import { create } from 'zustand';
+import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
+import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
+import type { ClientLifecycleStatus, TaxRegime, UserRole } from '@contabcore/shared';
+
+export type AppRouteId =
+  | 'board'
+  | 'workspace'
+  | 'campaigns'
+  | 'hierarchy'
+  | 'importer'
+  | 'admin'
+  | 'audit'
+  | 'sqlite-console';
+
+export interface UiNotificationItem {
+  id: string;
+  tab: 'urgent' | 'operational' | 'system';
+  title: string;
+  detail: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface QuickSearchClientItem {
+  id: string;
+  ruc: string | null;
+  razonSocial: string;
+  dniTitular: string | null;
+  regimen: TaxRegime;
+  lifecycleStatus: ClientLifecycleStatus;
+}
+
+export interface AuthSessionState {
+  bootstrap: BootstrapResponse | null;
+  currentUser: AuthUserProfile | null;
+  serverState: 'STOPPED' | 'STARTING' | 'RUNNING' | 'ERROR';
+  serverPort: number;
+  connectedClientsCount: number;
+  transportMode: 'LOCAL_SERVER' | 'LAN' | 'TAILSCALE' | 'OFFLINE_READONLY';
+  latencyMs: number | null;
+  activeRoute: AppRouteId;
+  sidebarCollapsed: boolean;
+  isPinLocked: boolean;
+  failedPinAttempts: number;
+  pinLockRequiresPassword: boolean;
+  notifications: UiNotificationItem[];
+  quickSearchClients: QuickSearchClientItem[];
+
+  applyBootstrap: (bootstrap: BootstrapResponse) => void;
+  setSessionUser: (user: AuthUserProfile | null) => void;
+  setTransportMode: (mode: AuthSessionState['transportMode'], latencyMs?: number | null) => void;
+  setServerState: (status: AuthSessionState['serverState'], port?: number) => void;
+  setActiveRoute: (route: AppRouteId) => void;
+  toggleSidebar: () => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  lockWithPin: () => void;
+  recordPinFailure: () => void;
+  unlockSession: () => void;
+  pushNotification: (item: Omit<UiNotificationItem, 'read'>) => void;
+  markNotificationRead: (id: string) => void;
+  setQuickSearchClients: (clients: QuickSearchClientItem[]) => void;
+  resetSessionState: () => void;
+}
+
+const DEFAULT_ROUTE_FOR_ROLE = (role: UserRole | undefined): AppRouteId =>
+  role === 'TECH_SUPPORT' ? 'sqlite-console' : 'board';
+
+export const useAuthSessionStore = create<AuthSessionState>((set) => ({
+  bootstrap: null,
+  currentUser: null,
+  serverState: 'STOPPED',
+  serverPort: 4820,
+  connectedClientsCount: 0,
+  transportMode: 'LOCAL_SERVER',
+  latencyMs: 2,
+  activeRoute: 'board',
+  sidebarCollapsed: false,
+  isPinLocked: false,
+  failedPinAttempts: 0,
+  pinLockRequiresPassword: false,
+  notifications: [],
+  quickSearchClients: [],
+
+  applyBootstrap: (bootstrap) =>
+    set((state) => ({
+      bootstrap,
+      serverState: bootstrap.serverState,
+      serverPort: bootstrap.serverPort,
+      transportMode: bootstrap.transportMode,
+      activeRoute: state.currentUser ? state.activeRoute : DEFAULT_ROUTE_FOR_ROLE(undefined),
+    })),
+
+  setSessionUser: (user) =>
+    set(() => ({
+      currentUser: user,
+      activeRoute: DEFAULT_ROUTE_FOR_ROLE(user?.role),
+      isPinLocked: false,
+      failedPinAttempts: 0,
+      pinLockRequiresPassword: false,
+    })),
+
+  setTransportMode: (transportMode, latencyMs) =>
+    set((state) => ({
+      transportMode,
+      latencyMs: latencyMs !== undefined ? latencyMs : state.latencyMs,
+    })),
+
+  setServerState: (serverState, port) =>
+    set((state) => ({
+      serverState,
+      serverPort: port ?? state.serverPort,
+    })),
+
+  setActiveRoute: (activeRoute) => set({ activeRoute }),
+
+  toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+
+  setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+
+  lockWithPin: () => set({ isPinLocked: true }),
+
+  recordPinFailure: () =>
+    set((state) => {
+      const next = state.failedPinAttempts + 1;
+      return {
+        failedPinAttempts: next,
+        pinLockRequiresPassword: next >= 5,
+      };
+    }),
+
+  unlockSession: () =>
+    set({
+      isPinLocked: false,
+      failedPinAttempts: 0,
+      pinLockRequiresPassword: false,
+    }),
+
+  pushNotification: (item) =>
+    set((state) => ({
+      notifications: [{ ...item, read: false }, ...state.notifications].slice(0, 50),
+    })),
+
+  markNotificationRead: (id) =>
+    set((state) => ({
+      notifications: state.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    })),
+
+  setQuickSearchClients: (quickSearchClients) => set({ quickSearchClients }),
+
+  resetSessionState: () =>
+    set({
+      currentUser: null,
+      activeRoute: 'board',
+      isPinLocked: false,
+      failedPinAttempts: 0,
+      pinLockRequiresPassword: false,
+      notifications: [],
+      quickSearchClients: [],
+    }),
+}));
