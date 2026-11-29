@@ -4,10 +4,16 @@
     "types": ["node"],
     "allowJs": true,
     "checkJs": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@contabcore/shared": ["./packages/shared/src/index.ts"],
+      "@contabcore/shared/tax": ["./packages/shared/src/tax/constants.ts"],
+      "@contabcore/shared/*": ["./packages/shared/src/*.ts"]
+    }
   },
   "include": [
     "vitest.config.ts",
+    "packages/**/*.ts",
     "scripts/**/*.ts",
     "scripts/**/*.mjs",
     "tests/**/*.ts",
