@@ -6,9 +6,9 @@
 | :--- | :--- |
 | **Proyecto** | **ContabCore Studio** — Plataforma de Escritorio Empresarial Local-First para Estudios Contables Peruanos (`$0/mes`) |
 | **Código de Documento** | `DOC-07` (`07_PLAN_MAESTRO_IMPLEMENTACION_FASES.md`) |
-| **Versión Viva Actual** | `v1.2` *(se incrementará a `v1.3`, `v1.4`, ... al cierre verificado de cada sub-lote atómico)* |
+| **Versión Viva Actual** | `v1.3` *(se incrementará a `v1.4`, `v1.5`, ... al cierre verificado de cada sub-lote atómico)* |
 | **Fecha de Emisión** | `2026-11-28` *(última actualización: `2026-11-29`)* |
-| **Estado del Plan** | `2 / 24` sub-lotes completados (`F0-S1` y `F0-S2` en Checkpoint Git sobre `develop`; `GIT_INITIALIZED = true`) |
+| **Estado del Plan** | `3 / 24` sub-lotes completados (Fase 0 completada en Checkpoint Git sobre `develop`; lista para Rotación Cold-Start #1 -> Fase 1) |
 | **Workspace Local** | `C:\Users\vjuli\Documents\ContabCore_Studio` |
 | **Repositorio GitHub Destino** | `https://github.com/jader00321/contabcore-studio` *(rama principal protegida `main` + rama activa de integración `develop`, inicializado en `F0-S1`)* |
 | **Estándar de Archivo** | Codificación `UTF-8` sin BOM (`HAS_UTF8_BOM = false`), saltos de línea `LF` (`\n`), cero emojis crudos (`EMOJI_HITS = 0`), cero marcadores incompletos (`PLACEHOLDER_HITS = 0`) |
@@ -469,8 +469,8 @@ flowchart TD
 | Sub-Lote | Fase | Título Operativo Resumido | Estado | Versión Plan | Commit SHA | Tests Pasados | Notas de Auditoría |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :--- |
 | **`F0-S1`** | Fase 0 | Git `develop`, `.gitignore`, Monorepo, ESLint y `audit-quality` | `COMPLETADO` | `v1.1` | `96655d4` | `6 / 6` | Monorepo npm, `.gitignore`/`.gitattributes`, `core.autocrlf=false`, ESLint 9, depcruise, `audit-quality` y 6 tests Vitest en `os.tmpdir()` al 100 % verde |
-| **`F0-S2`** | Fase 0 | Capa DRY `packages/shared` (Módulo 11, 18 portales, roles, rutas) | `COMPLETADO` | `v1.2` | `CHECKPOINT_F0_S2` | `23 / 23` | `@contabcore/shared` puro sin `node:fs`/`electron`, 18 portales, RBAC, rutas Windows `<=240`, `America/Lima`, `PEN`; `17` pruebas nuevas + `6` regresión *(hash corto se estampa en `F0-S3`)* |
-| **`F0-S3`** | Fase 0 | Contratos Zod IPC/API/Socket, Arnés `os.tmpdir` y Electron base | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #1 al cierre |
+| **`F0-S2`** | Fase 0 | Capa DRY `packages/shared` (Módulo 11, 18 portales, roles, rutas) | `COMPLETADO` | `v1.2` | `b2ab884` | `23 / 23` | `@contabcore/shared` puro sin `node:fs`/`electron`, 18 portales, RBAC, rutas Windows `<=240`, `America/Lima`, `PEN`; `17` pruebas nuevas + `6` regresión |
+| **`F0-S3`** | Fase 0 | Contratos Zod IPC/API/Socket, Arnés `os.tmpdir` y Electron base | `COMPLETADO` | `v1.3` | `CHECKPOINT_F0_S3` | `29 / 29` | Contratos Zod compartidos, `createTempWorkspace`, shell `apps/desktop` (`sandbox: true`) y `better-sqlite3@^12.11.1` Dual ABI precompilado (`scripts/switch-sqlite-abi.mjs`, `node-v137` / `electron-v130`, `smoke:desktop` < `1 s`); `6` pruebas nuevas + `23` regresión; listo para Rotación *Cold-Start* #1 |
 | **`F1-S1`** | Fase 1 | Motor SQLite WAL, `001_init.sql`, 18 portales y `PILOT_OPEN` | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Fija `better-sqlite3` dual ABI |
 | **`F1-S2`** | Fase 1 | Bóveda `AES-256-GCM` AAD, Handoff `DPAPI`, `Recovery Key` y Audit | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Requiere `F1-S1` |
 | **`F1-S3`** | Fase 1 | Servidor Fastify TLS, Socket.IO, Pairing 6 dígitos, mDNS y CRUD | `PENDIENTE` | `v1.0` | `SIN_COMMIT` | `0 / 0` | Rotación *Cold-Start* #2 al cierre |
@@ -499,7 +499,8 @@ flowchart TD
 | :---: | :---: | :---: | :--- |
 | **`v1.0`** | `2026-11-28` | Línea Base Pre-Fase 0 | Emisión inicial certificada con 24 sub-lotes (`F0-S1` a `F4-S3`), reconciliación técnica IPC/ABI y tablero vivo inicializado en `PENDIENTE`. |
 | **`v1.1`** | `2026-11-29` | `F0-S1` | Cierre certificado de `F0-S1` (`96655d4`): Git inicializado en `develop` (`core.autocrlf=false`), `.gitignore` blindado, `.gitattributes` LF, workspaces npm, TypeScript strict, ESLint 9, Prettier, `dependency-cruiser`, `scripts/audit-quality.mjs` y `6 / 6` pruebas Vitest aprobadas en `os.tmpdir()`. |
-| **`v1.2`** | `2026-11-29` | `F0-S2` | Cierre certificado de `F0-S2` (`CHECKPOINT_F0_S2`): `@contabcore/shared` puro sin `node:fs`/`electron` (`ruc-validator`, `constants` 18 portales, `roles-matrix`, `path-sanitizer`, `lima-date-currency`), resolución workspace y `23 / 23` pruebas Vitest en verde (`DEPCRUISE_TARGETS=packages,scripts,tests`). |
+| **`v1.2`** | `2026-11-29` | `F0-S2` | Cierre certificado de `F0-S2` (`b2ab884`): `@contabcore/shared` puro sin `node:fs`/`electron` (`ruc-validator`, `constants` 18 portales, `roles-matrix`, `path-sanitizer`, `lima-date-currency`), resolución workspace y `23 / 23` pruebas Vitest en verde (`DEPCRUISE_TARGETS=packages,scripts,tests`). |
+| **`v1.3`** | `2026-11-29` | `F0-S3` | Cierre certificado de `F0-S3` (`CHECKPOINT_F0_S3`) y completitud de Fase 0: contratos Zod (`license`, `portals`, `ipc`, `api`, `realtime`), arnés `createTempWorkspace`, shell `apps/desktop` (Electron 33 + React 19 + Tailwind v4 + `electron-vite`), `better-sqlite3@^12.11.1` Dual ABI precompilado mediante `scripts/switch-sqlite-abi.mjs` (`node-v137` / `electron-v130`, `smoke:desktop` en `< 1 s`), `DEPCRUISE_TARGETS=packages,apps,scripts,tests` sin violaciones y `29 / 29` pruebas Vitest aprobadas. Lista para Rotación *Cold-Start* #1 -> Fase 1 (`F1-S1`). |
 
 ---
 

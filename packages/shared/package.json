@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Capa compartida pura DRY para dominio tributario peruano, RBAC y rutas seguras",
+  "description": "Capa compartida pura DRY para dominio tributario peruano, RBAC, contratos Zod y rutas seguras",
+  "dependencies": {
+    "zod": "^3.24.4"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./tax": "./src/tax/constants.ts",
@@ -11,6 +14,11 @@
     "./tax/constants": "./src/tax/constants.ts",
     "./security/roles-matrix": "./src/security/roles-matrix.ts",
     "./utils/path-sanitizer": "./src/utils/path-sanitizer.ts",
-    "./utils/lima-date-currency": "./src/utils/lima-date-currency.ts"
+    "./utils/lima-date-currency": "./src/utils/lima-date-currency.ts",
+    "./contracts/license": "./src/contracts/license.ts",
+    "./contracts/portals": "./src/contracts/portals.ts",
+    "./contracts/ipc": "./src/contracts/ipc.ts",
+    "./contracts/api": "./src/contracts/api.ts",
+    "./contracts/realtime": "./src/contracts/realtime.ts"
   }
 }

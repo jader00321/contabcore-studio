@@ -1,6 +1,8 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "allowJs": true,
     "checkJs": true,
@@ -14,10 +16,14 @@
   "include": [
     "vitest.config.ts",
     "packages/**/*.ts",
+    "apps/desktop/electron.vite.config.ts",
+    "apps/desktop/src/**/*.ts",
+    "apps/desktop/src/**/*.tsx",
+    "apps/desktop/src/**/*.d.ts",
     "scripts/**/*.ts",
     "scripts/**/*.mjs",
     "tests/**/*.ts",
     "tests/**/*.tsx"
   ],
-  "exclude": ["node_modules", "dist", "release", "coverage"]
+  "exclude": ["node_modules", "dist", "out", "apps/desktop/out", "release", "coverage"]
 }

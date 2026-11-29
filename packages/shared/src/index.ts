@@ -3,3 +3,8 @@ export * from './tax/constants';
 export * from './security/roles-matrix';
 export * from './utils/path-sanitizer';
 export * from './utils/lima-date-currency';
+export * from './contracts/license';
+export * from './contracts/portals';
+export * from './contracts/ipc';
+export * from './contracts/api';
+export * from './contracts/realtime';

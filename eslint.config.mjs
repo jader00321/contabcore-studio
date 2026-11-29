@@ -44,7 +44,14 @@ const contabCorePlugin = {
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/**', 'dist/**', 'release/**', 'out/**', '.vite/**', 'coverage/**'],
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/release/**',
+      '**/out/**',
+      '**/.vite/**',
+      '**/coverage/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -97,6 +104,13 @@ export default tseslint.config(
   },
   {
     files: ['apps/desktop/src/renderer/**/*.{ts,tsx,js,jsx}'],
+    languageOptions: {
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        HTMLElement: 'readonly',
+      },
+    },
     plugins: {
       contabcore: contabCorePlugin,
     },

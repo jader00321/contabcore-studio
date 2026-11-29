@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "noEmit": true,
+    "paths": {
+      "@contabcore/shared": ["../../packages/shared/src/index.ts"],
+      "@contabcore/shared/tax": ["../../packages/shared/src/tax/constants.ts"],
+      "@contabcore/shared/*": ["../../packages/shared/src/*.ts"]
+    }
+  },
+  "include": ["electron.vite.config.ts", "src/**/*.ts", "src/**/*.tsx"]
+}

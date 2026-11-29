@@ -1,0 +1,174 @@
+import { z } from 'zod';
+import {
+  OFFLINE_CACHE_POLICIES,
+  SECRET_SCOPES,
+  TEMP_PASS_DURATIONS,
+  USER_ROLES,
+} from '../security/roles-matrix';
+import {
+  CLIENT_LIFECYCLE_STATUSES,
+  PLAME_MODES,
+  TAX_REGIMES,
+  VAULT_PORTAL_CODES,
+} from '../tax/constants';
+import { isValidRucMod11 } from '../tax/ruc-validator';
+
+export const HealthResponseSchema = z.object({
+  status: z.literal('ok'),
+  service: z.literal('contabcore-server'),
+  version: z.string().min(1),
+  serverTimeUtc: z.string().datetime({ offset: true }),
+  walMode: z.literal('wal'),
+});
+
+export const NetworkEndpointsResponseSchema = z.object({
+  lanEndpoint: z.string().url().nullable(),
+  tailscaleEndpoint: z.string().url().nullable(),
+  issuedAt: z.string().datetime({ offset: true }),
+  signatureEd25519: z.string().min(16),
+});
+
+export const PairingCodeResponseSchema = z.object({
+  code: z.string().regex(/^\d{6}$/),
+  expiresAt: z.string().datetime({ offset: true }),
+});
+
+export const PairingCompleteRequestSchema = z.object({
+  pairingCode: z.string().regex(/^\d{6}$/),
+  deviceId: z.string().min(8),
+  deviceName: z.string().trim().min(2),
+  nodeRole: z.enum(['CLIENT_LAN', 'CLIENT_REMOTE', 'CLIENT_HYBRID_BOSS']),
+  publicKeyEd25519: z.string().min(16),
+});
+
+export const AuthLoginRequestSchema = z.object({
+  username: z.string().trim().min(3),
+  password: z.string().min(6),
+  deviceId: z.string().min(8),
+});
+
+export const AuthUserProfileSchema = z.object({
+  id: z.string().uuid(),
+  username: z.string().min(3),
+  fullName: z.string().min(2),
+  role: z.enum(USER_ROLES),
+  canViewSecretsDirect: z.boolean(),
+  secretScope: z.enum(SECRET_SCOPES),
+  offlineCachePolicy: z.enum(OFFLINE_CACHE_POLICIES),
+});
+export type AuthUserProfile = z.infer<typeof AuthUserProfileSchema>;
+
+export const StudioSettingsPublicSchema = z.object({
+  studioName: z.string().trim().min(1),
+  studioRuc: z
+    .string()
+    .refine((val) => isValidRucMod11(val), 'RUC de estudio invalido por Modulo 11')
+    .nullable(),
+  commercialBrand: z.string().trim().min(1),
+  logoPath: z.string().nullable(),
+  brandAccentHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+  downloadsRootPath: z.string().trim().min(3),
+  shiftEndTimePet: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  backupRetentionLocal: z.number().int().min(3).max(365),
+  offlineCacheTtlHours: z.number().int().min(1).max(168),
+  sqliteSyncMode: z.enum(['NORMAL', 'FULL']),
+  enTramiteAlertDays: z.number().int().min(1).max(365),
+});
+export type StudioSettingsPublic = z.infer<typeof StudioSettingsPublicSchema>;
+
+export const UpdateStudioSettingsRequestSchema = StudioSettingsPublicSchema.partial();
+
+export const CreateClientRequestSchema = z
+  .object({
+    ruc: z
+      .string()
+      .refine((val) => isValidRucMod11(val), 'RUC invalido por Modulo 11 SUNAT')
+      .nullable(),
+    razonSocial: z.string().trim().min(1),
+    nombreComercial: z.string().trim().nullable().optional(),
+    dniTitular: z
+      .string()
+      .regex(/^\d{8}$/)
+      .nullable()
+      .optional(),
+    lifecycleStatus: z.enum(CLIENT_LIFECYCLE_STATUSES),
+    posibleRetorno: z.boolean().default(false),
+    regimen: z.enum(TAX_REGIMES),
+    plameMode: z.enum(PLAME_MODES).default('NO'),
+    sireAfecto: z.boolean().default(false),
+    esPrico: z.boolean().default(false),
+    direccion: z.string().nullable().optional(),
+    telefono: z.string().nullable().optional(),
+  })
+  .refine((data) => !data.posibleRetorno || data.lifecycleStatus === 'SUSPENDIDO_TEMPORAL', {
+    message:
+      'posibleRetorno solo puede estar activo cuando lifecycleStatus es SUSPENDIDO_TEMPORAL.',
+    path: ['posibleRetorno'],
+  });
+export type CreateClientRequest = z.infer<typeof CreateClientRequestSchema>;
+
+export const UpdateClientLifecycleRequestSchema = z
+  .object({
+    newStatus: z.enum(CLIENT_LIFECYCLE_STATUSES),
+    posibleRetorno: z.boolean().default(false),
+    reason: z.string().trim().min(3),
+  })
+  .refine((data) => !data.posibleRetorno || data.newStatus === 'SUSPENDIDO_TEMPORAL', {
+    message: 'posibleRetorno exige estado SUSPENDIDO_TEMPORAL.',
+    path: ['posibleRetorno'],
+  });
+
+export const VaultEntrySummarySchema = z.object({
+  id: z.string().uuid(),
+  clientId: z.string().uuid(),
+  portalCode: z.enum(VAULT_PORTAL_CODES),
+  label: z.string().min(1),
+  usernameMasked: z.string().nullable(),
+  healthStatus: z.enum(['OK', 'RECHAZADA', 'SIN_VERIFICAR']),
+  lastLoginAt: z.string().datetime({ offset: true }).nullable(),
+});
+
+export const RequestTempPassRequestSchema = z.object({
+  clientId: z.string().uuid(),
+  vaultEntryId: z.string().uuid(),
+  durationPreset: z.enum(TEMP_PASS_DURATIONS),
+  reason: z.string().trim().min(5),
+});
+
+export const VaultRevealRequestSchema = z.object({
+  vaultEntryId: z.string().uuid(),
+});
+
+export const RegisterDownloadRequestSchema = z.object({
+  clientId: z.string().uuid(),
+  portalCode: z.string().min(2),
+  periodYm: z.string().regex(/^\d{4}-\d{2}$/),
+  fileName: z.string().min(1),
+  relativePath: z.string().min(1),
+  fullPath: z.string().min(3),
+  fileSizeBytes: z.number().int().min(0),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/i),
+});
+
+export const AuthorizedUsbCreateSchema = z.object({
+  hardwareSerial: z.string().trim().min(2),
+  volumeSerial: z.string().trim().min(2),
+  label: z.string().trim().min(1),
+});
+
+export const BackupTriggerRequestSchema = z.object({
+  targetType: z.enum(['LOCAL', 'USB', 'GOOGLE_DRIVE']),
+  usbDeviceId: z.string().uuid().optional(),
+});
+
+export const SqliteDiagnosticCommandSchema = z.object({
+  operation: z.enum([
+    'QUICK_CHECK',
+    'INTEGRITY_CHECK',
+    'WAL_CHECKPOINT_TRUNCATE',
+    'VACUUM',
+    'VERIFY_AUDIT_CHAIN',
+    'STATS',
+  ]),
+});
+export type SqliteDiagnosticCommand = z.infer<typeof SqliteDiagnosticCommandSchema>;
