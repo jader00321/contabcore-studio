@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Shield, WifiOff } from 'lucide-react';
+import type { OfficialPortalCode, TaxRegime } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse, IpcEventPushPayload } from '@contabcore/shared/contracts/ipc';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
+import {
+  deriveUltimoDigito,
+  getDefaultPortalForClient,
+  useWorkspaceStore,
+} from '../../hooks/useWorkspaceStore';
+import { DailyBoardCoordinator } from '../board-0-9/DailyBoardCoordinator';
+import { MultiSessionCoordinator } from '../portals/MultiSessionCoordinator';
 import { OmniSearchModal } from './OmniSearchModal';
 import { OverlayOcclusionProvider, useOverlayOcclusion } from './OverlayOcclusionProvider';
 import { PinLockScreen } from './PinLockScreen';
@@ -27,13 +35,8 @@ export interface AppShellCoordinatorProps {
 }
 
 function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
-  const {
-    hasActiveOverlay,
-    isOverlayReady,
-    acquireOcclusion,
-    releaseOcclusion,
-    subscribeShortcuts,
-  } = useOverlayOcclusion();
+  const { isOverlayReady, acquireOcclusion, releaseOcclusion, subscribeShortcuts } =
+    useOverlayOcclusion();
   const [omniOpen, setOmniOpen] = useState(false);
   const [serverPopoverOpen, setServerPopoverOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -59,8 +62,16 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   const setServerState = useAuthSessionStore((s) => s.setServerState);
   const markNotificationRead = useAuthSessionStore((s) => s.markNotificationRead);
 
+  const workspaceClients = useWorkspaceStore((s) => s.clients);
+  const selectedClientIdFor360 = useWorkspaceStore((s) => s.selectedClientIdFor360);
+  const openPortalTab = useWorkspaceStore((s) => s.openPortalTab);
+  const updatePortalTab = useWorkspaceStore((s) => s.updatePortalTab);
+  const toggleToolsRail = useWorkspaceStore((s) => s.toggleToolsRail);
+  const setSelectedClientIdFor360 = useWorkspaceStore((s) => s.setSelectedClientIdFor360);
+
   const activeNavMeta =
     SHELL_NAV_CATALOG.find((item) => item.id === activeRoute) ?? SHELL_NAV_CATALOG[0]!;
+  const isContingencyOffline = transportMode === 'OFFLINE_READONLY';
 
   const closeOmni = useCallback(() => {
     setOmniOpen(false);
@@ -84,9 +95,8 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   }, [releaseOcclusion]);
 
   const toggleServerPopover = useCallback(() => {
-    if (serverPopoverOpen) {
-      closeServerPopover();
-    } else {
+    if (serverPopoverOpen) closeServerPopover();
+    else {
       setServerPopoverOpen(true);
       void acquireOcclusion({
         id: 'server-popover',
@@ -103,9 +113,8 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   }, [releaseOcclusion]);
 
   const toggleNotificationsPopover = useCallback(() => {
-    if (notificationsOpen) {
-      closeNotificationsPopover();
-    } else {
+    if (notificationsOpen) closeNotificationsPopover();
+    else {
       setNotificationsOpen(true);
       void acquireOcclusion({
         id: 'notifications-popover',
@@ -119,11 +128,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   const handleLockPin = useCallback(() => {
     void navigator.clipboard?.writeText('').catch(() => undefined);
     lockWithPin();
-    void acquireOcclusion({
-      id: 'pin-lock',
-      reason: 'pin-lock',
-      closeOnEsc: false,
-    });
+    void acquireOcclusion({ id: 'pin-lock', reason: 'pin-lock', closeOnEsc: false });
   }, [acquireOcclusion, lockWithPin]);
 
   const handleUnlocked = useCallback(() => {
@@ -134,23 +139,71 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   useEffect(() => {
     return subscribeShortcuts((shortcut) => {
       if (shortcut === 'TOGGLE_SIDEBAR') {
-        toggleSidebar();
-      } else if (shortcut === 'OMNI_SEARCH') {
-        openOmni();
-      } else if (shortcut === 'PIN_LOCK') {
-        handleLockPin();
-      }
+        if (activeRoute === 'workspace') toggleToolsRail();
+        else toggleSidebar();
+      } else if (shortcut === 'OMNI_SEARCH') openOmni();
+      else if (shortcut === 'PIN_LOCK') handleLockPin();
     });
-  }, [handleLockPin, openOmni, subscribeShortcuts, toggleSidebar]);
+  }, [activeRoute, handleLockPin, openOmni, subscribeShortcuts, toggleSidebar, toggleToolsRail]);
+
+  const handleLaunchClientPortal = useCallback(
+    async (
+      client: {
+        id: string;
+        ruc: string | null;
+        razonSocial: string;
+        ultimoDigito?: number | null;
+        regimen: TaxRegime;
+        vaultHealthStatus?: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
+      },
+      portalCode?: OfficialPortalCode,
+      dualChoice?: 'RNP_OSCE' | 'SENCICO',
+    ) => {
+      const targetPortal = portalCode ?? getDefaultPortalForClient(client.regimen);
+      const tab = openPortalTab({
+        clientId: client.id,
+        ruc: client.ruc,
+        razonSocial: client.razonSocial,
+        ultimoDigito: client.ultimoDigito ?? deriveUltimoDigito(client.ruc),
+        portalCode: targetPortal,
+        dualChoice16: dualChoice,
+        keyRejected: client.vaultHealthStatus === 'RECHAZADA',
+      });
+      updatePortalTab(tab.id, { isLoading: true, errorMessage: null });
+      setActiveRoute('workspace');
+      try {
+        const res = await bridge.launchBlindPortal({
+          clientId: client.id,
+          portalCode: targetPortal,
+          ...(dualChoice ? { dualChoice } : {}),
+          ruc: client.ruc,
+        });
+        updatePortalTab(tab.id, {
+          isLoading: false,
+          captchaRequired: res?.status === 'CAPTCHA_REQUIRED',
+          keyRejected: res?.status === 'CREDENTIALS_REJECTED',
+          inlinePdfUrl: res?.inlinePdfUrl ?? null,
+        });
+      } catch (err) {
+        updatePortalTab(tab.id, {
+          isLoading: false,
+          errorMessage: err instanceof Error ? err.message : 'Error lanzando portal.',
+        });
+      }
+    },
+    [bridge, openPortalTab, setActiveRoute, updatePortalTab],
+  );
 
   const handleToggleServerRunning = async () => {
-    const action = serverState === 'RUNNING' ? 'STOP' : 'START';
-    const res = await bridge.toggleServerState(action);
+    const res = await bridge.toggleServerState(serverState === 'RUNNING' ? 'STOP' : 'START');
     setServerState(res.serverState, res.port);
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-x-hidden bg-slate-50 text-slate-900">
+    <div
+      data-selected-client-360={selectedClientIdFor360 ?? ''}
+      className="flex h-screen flex-col overflow-x-hidden bg-slate-50 text-slate-900"
+    >
       <TopBar
         bootstrap={bootstrap}
         currentUser={currentUser}
@@ -172,7 +225,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
         onMarkNotificationRead={markNotificationRead}
       />
 
-      {transportMode === 'OFFLINE_READONLY' && (
+      {isContingencyOffline && (
         <div
           data-testid="contingency-readonly-banner"
           className="flex items-center justify-between border-b border-amber-300 bg-amber-100 px-4 py-2 text-xs font-semibold text-amber-950"
@@ -193,8 +246,8 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
           onToggleCollapse={toggleSidebar}
         />
 
-        <main className="flex min-w-0 flex-1 flex-col overflow-y-auto p-6">
-          <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
+        <main className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4">
+          <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
             <div>
               <h1 className="text-base font-bold text-slate-900">{activeNavMeta.label}</h1>
               <p className="text-xs text-slate-600">{activeNavMeta.description}</p>
@@ -204,31 +257,48 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
             </span>
           </div>
 
-          <section
-            data-testid="portal-viewport-anchor"
-            className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-slate-100 p-8 text-center"
-          >
-            <Shield className="mb-3 h-8 w-8 text-slate-600" strokeWidth={1.75} />
-            <p className="text-sm font-semibold text-slate-800">
-              {hasActiveOverlay
-                ? 'Vista de portal pausada temporalmente mientras completa la accion'
-                : `Area de trabajo lista para el modulo: ${activeNavMeta.label}`}
-            </p>
-            <p className="mt-1 text-xs text-slate-600">
-              Atajos activos: Ctrl+K buscador, Ctrl+L bloqueo PIN, Ctrl+B barra lateral.
-            </p>
-          </section>
+          {activeRoute === 'board' ? (
+            <DailyBoardCoordinator
+              currentUser={currentUser}
+              isContingencyOffline={isContingencyOffline}
+              onLaunchClientPortal={(c, code, dual) => void handleLaunchClientPortal(c, code, dual)}
+              onOpenClient360={(c) => setSelectedClientIdFor360(c.id)}
+              onNavigateToImporter={() => setActiveRoute('importer')}
+            />
+          ) : activeRoute === 'workspace' ? (
+            <MultiSessionCoordinator
+              bridge={bridge}
+              currentUser={currentUser}
+              isContingencyOffline={isContingencyOffline}
+              onOpenOmniSearch={openOmni}
+              onNavigateToBoard={() => setActiveRoute('board')}
+              onOpenClient360={(cid) => setSelectedClientIdFor360(cid)}
+            />
+          ) : (
+            <section className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-slate-100 p-8 text-center">
+              <Shield className="mb-3 h-8 w-8 text-slate-600" strokeWidth={1.75} />
+              <p className="text-sm font-semibold text-slate-800">
+                Area de trabajo lista para el modulo: {activeNavMeta.label}
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                Atajos activos: Ctrl+K buscador, Ctrl+L bloqueo PIN, Ctrl+B barra lateral.
+              </p>
+            </section>
+          )}
         </main>
       </div>
 
       <OmniSearchModal
         open={omniOpen && isOverlayReady('omni-search')}
         userRole={currentUser.role}
-        clients={quickSearchClients}
+        clients={quickSearchClients.length > 0 ? quickSearchClients : workspaceClients}
         onClose={closeOmni}
-        onSelectRoute={(route) => setActiveRoute(route)}
-        onSelectClientPortal={() => setActiveRoute('workspace')}
-        onSelectClient360={() => setActiveRoute('board')}
+        onSelectRoute={setActiveRoute}
+        onSelectClientPortal={(client) => void handleLaunchClientPortal(client)}
+        onSelectClient360={(client) => {
+          setSelectedClientIdFor360(client.id);
+          setActiveRoute('board');
+        }}
       />
 
       <PinLockScreen
@@ -244,13 +314,14 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   );
 }
 
-/** Coordinador del Shell Persistente con OverlayOcclusionProvider y manejo global de atajos IPC. */
+/** Coordinador del Shell Persistente con OverlayOcclusionProvider y manejo global de eventos IPC. */
 export function AppShellCoordinator({ bridge, bootstrap }: AppShellCoordinatorProps) {
   const setTransportMode = useAuthSessionStore((s) => s.setTransportMode);
   const pushNotification = useAuthSessionStore((s) => s.pushNotification);
 
   const handleBridgeEvent = useCallback(
     (event: IpcEventPushPayload) => {
+      const ws = useWorkspaceStore.getState();
       if (event.type === 'transport:changed') {
         setTransportMode(event.transportMode);
       } else if (event.type === 'portal:download-completed') {
@@ -261,9 +332,35 @@ export function AppShellCoordinator({ bridge, bootstrap }: AppShellCoordinatorPr
           detail: event.relativePath,
           createdAt: new Date().toISOString(),
         });
+        for (const t of ws.tabs.filter((item) => item.clientId === event.clientId)) {
+          ws.updatePortalTab(t.id, {
+            lastDownload: {
+              relativePath: event.relativePath,
+              fileName: event.fileName,
+              downloadedAt: new Date().toISOString(),
+            },
+          });
+        }
+      } else if (event.type === 'portal:captcha-detected') {
+        ws.updatePortalTab(event.viewId, { captchaRequired: true });
+      } else if (event.type === 'portal:inline-pdf-detected') {
+        ws.updatePortalTab(event.viewId, {
+          inlinePdfUrl: event.available ? 'inline://pdf' : null,
+        });
+      } else if (event.type === 'shortcut:triggered') {
+        if (event.shortcut === 'REINJECT_CREDENTIALS' && ws.activeTabId) {
+          void bridge.reinjectPortalCredentials(ws.activeTabId);
+        } else if (event.shortcut === 'SWITCH_TAB_LAST' && ws.tabs.length > 0) {
+          const last = ws.tabs[ws.tabs.length - 1];
+          if (last) ws.switchPortalTab(last.id);
+        } else if (event.shortcut.startsWith('SWITCH_TAB_')) {
+          const idx = Number(event.shortcut.replace('SWITCH_TAB_', '')) - 1;
+          const target = ws.tabs[idx];
+          if (target) ws.switchPortalTab(target.id);
+        }
       }
     },
-    [pushNotification, setTransportMode],
+    [bridge, pushNotification, setTransportMode],
   );
 
   return (

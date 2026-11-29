@@ -1,0 +1,176 @@
+import { useState } from 'react';
+import { ChevronDown, ExternalLink, PanelRightOpen, ShieldAlert, Users } from 'lucide-react';
+import {
+  OFFICIAL_PORTALS_CATALOG,
+  type OfficialPortalCode,
+  type UserRole,
+} from '@contabcore/shared';
+import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
+import { getDefaultPortalForClient } from '../../hooks/useWorkspaceStore';
+
+export interface ClientRowActionsProps {
+  client: BoardClientItem;
+  userRole: UserRole;
+  isContingencyOffline: boolean;
+  onLaunchPortal: (
+    client: BoardClientItem,
+    portalCode: OfficialPortalCode,
+    dualChoice?: 'RNP_OSCE' | 'SENCICO',
+  ) => void;
+  onOpenClient360: (client: BoardClientItem) => void;
+  onReportRejectedKey: (client: BoardClientItem) => void;
+}
+
+/** Acciones rapidas por fila: presencia en vivo, alerta RECHAZADA, menu 18 portales y Ficha 360. */
+export function ClientRowActions({
+  client,
+  userRole,
+  isContingencyOffline,
+  onLaunchPortal,
+  onOpenClient360,
+  onReportRejectedKey,
+}: ClientRowActionsProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const keyRejected = client.vaultHealthStatus === 'RECHAZADA';
+  const blindDisabledInOffline = isContingencyOffline && userRole === 'ACCOUNTANT_WORKER';
+  const defaultPortal = getDefaultPortalForClient(client.regimen);
+  const rowSuffix = client.ruc ?? client.id;
+
+  return (
+    <div
+      className="relative flex items-center justify-end gap-1.5"
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {client.activePresence && (
+        <span
+          title={`${client.activePresence.userFullName} en ${client.activePresence.portalCode}`}
+          className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-900"
+        >
+          <Users className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+          <span className="max-w-[110px] truncate">{client.activePresence.userFullName}</span>
+        </span>
+      )}
+
+      {keyRejected && (
+        <button
+          type="button"
+          data-testid={`client-rejected-alert-${rowSuffix}`}
+          title="Clave rechazada por portal: evitar reintento ciego repetitivo"
+          onClick={() => onReportRejectedKey(client)}
+          className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-1.5 py-0.5 text-[11px] font-semibold text-red-800 hover:bg-red-100"
+        >
+          <ShieldAlert className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+          <span>Clave Rechazada</span>
+        </button>
+      )}
+
+      <div className="inline-flex items-center rounded border border-slate-300 bg-white">
+        <button
+          type="button"
+          disabled={blindDisabledInOffline}
+          title={
+            blindDisabledInOffline
+              ? 'No disponible en Modo Contingencia - Solo Lectura'
+              : keyRejected
+                ? 'Clave marcada como RECHAZADA: revise antes de reintentar'
+                : 'Lanzar portal principal (Enter / Doble clic)'
+          }
+          data-testid={`client-launch-btn-${rowSuffix}`}
+          onClick={() => onLaunchPortal(client, defaultPortal)}
+          className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold ${
+            blindDisabledInOffline
+              ? 'cursor-not-allowed text-slate-400'
+              : keyRejected
+                ? 'text-amber-800 hover:bg-amber-50'
+                : 'text-blue-800 hover:bg-blue-50'
+          }`}
+        >
+          <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+          <span>Lanzar</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={blindDisabledInOffline}
+          aria-label={`Menu 18 portales para ${client.razonSocial}`}
+          aria-expanded={menuOpen}
+          data-testid={`client-portals-menu-btn-${rowSuffix}`}
+          onClick={() => setMenuOpen((prev) => !prev)}
+          className="border-l border-slate-300 px-1 py-0.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-400"
+        >
+          <ChevronDown className="h-3 w-3" strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        title="Abrir Ficha 360 (Shift+Enter)"
+        data-testid={`client-360-btn-${rowSuffix}`}
+        onClick={() => onOpenClient360(client)}
+        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+      >
+        <PanelRightOpen className="h-3 w-3" strokeWidth={1.75} />
+        <span>360</span>
+      </button>
+
+      {menuOpen && (
+        <div
+          role="menu"
+          aria-label={`Portales para ${client.razonSocial}`}
+          className="absolute right-0 top-7 z-30 max-h-72 w-72 overflow-y-auto rounded-lg border border-slate-300 bg-white p-1.5 text-left shadow-xl"
+        >
+          {OFFICIAL_PORTALS_CATALOG.map((portal) =>
+            portal.portalCode === 'EXT_RNP_OSCE_SENCICO' ? (
+              <div
+                key={portal.portalCode}
+                className="flex items-center justify-between rounded px-2 py-1 text-[11px] text-slate-800 hover:bg-slate-50"
+              >
+                <span className="truncate font-medium">
+                  [{String(portal.sortOrder).padStart(2, '0')}] RNP / SENCICO
+                </span>
+                <span className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onLaunchPortal(client, portal.portalCode, 'RNP_OSCE');
+                    }}
+                    className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 hover:bg-blue-50"
+                  >
+                    RNP / OSCE
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onLaunchPortal(client, portal.portalCode, 'SENCICO');
+                    }}
+                    className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 hover:bg-teal-50"
+                  >
+                    SENCICO
+                  </button>
+                </span>
+              </div>
+            ) : (
+              <button
+                key={portal.portalCode}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onLaunchPortal(client, portal.portalCode);
+                }}
+                className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] text-slate-800 hover:bg-blue-50"
+              >
+                <span className="truncate">
+                  [{String(portal.sortOrder).padStart(2, '0')}] {portal.displayName}
+                </span>
+              </button>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

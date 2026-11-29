@@ -1,0 +1,360 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Building2,
+  FileSpreadsheet,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
+import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
+import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
+import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
+import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
+import { BoardFiltersBar } from './BoardFiltersBar';
+import { countClientsByTab, filterBoardClients } from './board-filters';
+import { DigitGroupedList } from './DigitGroupedList';
+import { DynamicClientsTable } from './DynamicClientsTable';
+
+export interface DailyBoardCoordinatorProps {
+  currentUser: AuthUserProfile;
+  isContingencyOffline: boolean;
+  onLaunchClientPortal: (
+    client: BoardClientItem,
+    portalCode: OfficialPortalCode,
+    dualChoice?: 'RNP_OSCE' | 'SENCICO',
+  ) => void;
+  onOpenClient360: (client: BoardClientItem) => void;
+  onNavigateToImporter: () => void;
+  onRegisterFirstClient?: () => void;
+  onRetryLoad?: () => void;
+}
+
+interface PendingCollision {
+  client: BoardClientItem;
+  portalCode: OfficialPortalCode;
+  dualChoice?: 'RNP_OSCE' | 'SENCICO';
+}
+
+const isAdminRole = (role: UserRole): boolean =>
+  role === 'SUPERADMIN' || role === 'OPERATIONAL_ADMIN';
+
+/** Coordinador de Pantalla 1: Tablero Operativo Diario 0-9, Tabla Dinamica y Anti-Colision. */
+export function DailyBoardCoordinator({
+  currentUser,
+  isContingencyOffline,
+  onLaunchClientPortal,
+  onOpenClient360,
+  onNavigateToImporter,
+  onRegisterFirstClient,
+  onRetryLoad,
+}: DailyBoardCoordinatorProps) {
+  const occlusion = useOptionalOverlayOcclusion();
+  const clients = useWorkspaceStore((s) => s.clients);
+  const clientsLoading = useWorkspaceStore((s) => s.clientsLoading);
+  const clientsError = useWorkspaceStore((s) => s.clientsError);
+  const filters = useWorkspaceStore((s) => s.filters);
+  const patchFilters = useWorkspaceStore((s) => s.patchFilters);
+  const resetFilters = useWorkspaceStore((s) => s.resetFilters);
+
+  const [pendingCollision, setPendingCollision] = useState<PendingCollision | null>(null);
+  const [rejectedKeyClient, setRejectedKeyClient] = useState<BoardClientItem | null>(null);
+
+  const tabCounts = useMemo(
+    () => countClientsByTab(clients, filters.onlyMyPortfolio, currentUser.role),
+    [clients, currentUser.role, filters.onlyMyPortfolio],
+  );
+
+  const filteredClients = useMemo(
+    () => filterBoardClients(clients, filters, currentUser.role),
+    [clients, currentUser.role, filters],
+  );
+
+  const availableTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of clients) {
+      for (const t of c.tags) set.add(t);
+    }
+    return Array.from(set).sort();
+  }, [clients]);
+
+  const availableResponsibles = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of clients) {
+      const key = c.assignedUserId ?? c.assignedUserName;
+      if (key && c.assignedUserName) map.set(key, c.assignedUserName);
+    }
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [clients]);
+
+  const closeCollision = () => {
+    setPendingCollision(null);
+    void occlusion?.releaseOcclusion('board-collision-dialog');
+  };
+
+  const closeRejectedModal = () => {
+    setRejectedKeyClient(null);
+    void occlusion?.releaseOcclusion('board-rejected-key');
+  };
+
+  const handleRequestLaunch = (
+    client: BoardClientItem,
+    portalCode: OfficialPortalCode,
+    dualChoice?: 'RNP_OSCE' | 'SENCICO',
+  ) => {
+    if (client.activePresence && client.activePresence.userId !== currentUser.id) {
+      setPendingCollision({ client, portalCode, ...(dualChoice ? { dualChoice } : {}) });
+      void occlusion?.acquireOcclusion({
+        id: 'board-collision-dialog',
+        reason: 'board-collision-dialog',
+        closeOnEsc: true,
+        onEscClose: closeCollision,
+      });
+      return;
+    }
+    onLaunchClientPortal(client, portalCode, dualChoice);
+  };
+
+  const handleOpenRejectedAlert = (client: BoardClientItem) => {
+    setRejectedKeyClient(client);
+    void occlusion?.acquireOcclusion({
+      id: 'board-rejected-key',
+      reason: 'board-rejected-key',
+      closeOnEsc: true,
+      onEscClose: closeRejectedModal,
+    });
+  };
+
+  const canRegister = isAdminRole(currentUser.role) && !isContingencyOffline;
+  const showCollisionDialog =
+    Boolean(pendingCollision) && (!occlusion || occlusion.isOverlayReady('board-collision-dialog'));
+  const showRejectedDialog =
+    Boolean(rejectedKeyClient) && (!occlusion || occlusion.isOverlayReady('board-rejected-key'));
+
+  return (
+    <div data-testid="daily-board-screen" className="space-y-3">
+      <BoardFiltersBar
+        userRole={currentUser.role}
+        filters={filters}
+        tabCounts={tabCounts}
+        availableTags={availableTags}
+        availableResponsibles={availableResponsibles}
+        onPatchFilters={patchFilters}
+        onResetFilters={() => resetFilters(currentUser.role === 'ACCOUNTANT_WORKER')}
+      />
+
+      {clientsLoading && (
+        <div
+          data-testid="board-loading-skeleton"
+          className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3"
+        >
+          {Array.from({ length: 6 }, (_, idx) => (
+            <div key={idx} className="h-[34px] animate-pulse rounded bg-slate-200/70" />
+          ))}
+        </div>
+      )}
+
+      {!clientsLoading && clientsError && (
+        <div
+          data-testid="board-error-banner"
+          className="flex items-center justify-between rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-900"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            {clientsError}
+          </span>
+          {onRetryLoad && (
+            <button
+              type="button"
+              data-testid="board-retry-btn"
+              onClick={onRetryLoad}
+              className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-3 py-1 font-semibold text-red-800 hover:bg-red-100"
+            >
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} /> Reintentar
+            </button>
+          )}
+        </div>
+      )}
+
+      {!clientsLoading && !clientsError && clients.length === 0 && (
+        <div
+          data-testid="board-empty-initial"
+          className="flex flex-col items-center justify-center rounded-xl border border-slate-300 bg-white p-10 text-center"
+        >
+          <Building2 className="mb-3 h-9 w-9 text-slate-500" strokeWidth={1.75} />
+          {isAdminRole(currentUser.role) ? (
+            <>
+              <h2 className="text-sm font-bold text-slate-900">
+                Cartera inicial vacia (PILOT_OPEN)
+              </h2>
+              <p className="mt-1 max-w-md text-xs text-slate-600">
+                Importe su libro Excel maestro con saneamiento forense o registre el primer
+                contribuyente para iniciar operaciones.
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={isContingencyOffline}
+                  onClick={onNavigateToImporter}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-800 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />
+                  Importar Libro Excel
+                </button>
+                <button
+                  type="button"
+                  disabled={!canRegister}
+                  onClick={() => onRegisterFirstClient?.()}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={1.75} />
+                  Registrar Primer Contribuyente
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="max-w-md text-xs font-medium text-slate-700">
+              Aun no tiene empresas asignadas en su cartera. Solicite asignacion al Contador
+              Principal.
+            </p>
+          )}
+        </div>
+      )}
+
+      {!clientsLoading && !clientsError && clients.length > 0 && filteredClients.length === 0 && (
+        <div
+          data-testid="board-empty-filtered"
+          className="flex flex-col items-center justify-center rounded-xl border border-slate-300 bg-white p-8 text-center"
+        >
+          <p className="text-xs font-medium text-slate-700">
+            Ningun contribuyente coincide con los filtros activos.
+          </p>
+          <button
+            type="button"
+            data-testid="board-clear-filters-btn"
+            onClick={() => resetFilters(currentUser.role === 'ACCOUNTANT_WORKER')}
+            className="mt-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+          >
+            Limpiar todos los filtros
+          </button>
+        </div>
+      )}
+
+      {!clientsLoading &&
+        !clientsError &&
+        filteredClients.length > 0 &&
+        (filters.viewMode === 'GROUPS_0_9' ? (
+          <DigitGroupedList
+            clients={filteredClients}
+            periodYm={filters.periodYm}
+            userRole={currentUser.role}
+            isContingencyOffline={isContingencyOffline}
+            showDniColumn={filters.activeTab === 'RENTA_4TA'}
+            onLaunchPortal={handleRequestLaunch}
+            onOpenClient360={onOpenClient360}
+            onReportRejectedKey={handleOpenRejectedAlert}
+          />
+        ) : (
+          <DynamicClientsTable
+            clients={filteredClients}
+            userRole={currentUser.role}
+            isContingencyOffline={isContingencyOffline}
+            showDniColumn={filters.activeTab === 'RENTA_4TA'}
+            onLaunchPortal={handleRequestLaunch}
+            onOpenClient360={onOpenClient360}
+            onReportRejectedKey={handleOpenRejectedAlert}
+          />
+        ))}
+
+      <footer className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-600">
+        <span>
+          Tip: Doble clic o [Enter] lanza SUNAT SOL · [Shift+Enter] abre Ficha 360 · Menu 18
+          Portales en cada fila
+        </span>
+        <span className="tabular-fiscal">Mostrando {filteredClients.length} contribuyentes</span>
+      </footer>
+
+      {showCollisionDialog && pendingCollision && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            data-testid="portal-collision-dialog"
+            className="w-full max-w-md rounded-xl border border-amber-300 bg-white p-5 shadow-xl"
+          >
+            <div className="mb-3 flex items-center gap-2 text-amber-900">
+              <Users className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+              <h3 className="text-sm font-bold">Advertencia Anti-Colision en Vivo</h3>
+            </div>
+            <p className="text-xs text-slate-700">
+              <strong>{pendingCollision.client.activePresence?.userFullName}</strong> opera
+              actualmente <strong>{pendingCollision.client.razonSocial}</strong> en{' '}
+              {pendingCollision.client.activePresence?.portalCode}. Abrir otra sesion puede expulsar
+              la sesion SUNAT activa.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeCollision}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+              >
+                Cancelar y Volver
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingCollision;
+                  closeCollision();
+                  onLaunchClientPortal(target.client, target.portalCode, target.dualChoice);
+                }}
+                className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+              >
+                Abrir de Todas Formas
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showRejectedDialog && rejectedKeyClient && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-xl border border-red-300 bg-white p-5 shadow-xl"
+          >
+            <div className="mb-3 flex items-center gap-2 text-red-900">
+              <ShieldAlert className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+              <h3 className="text-sm font-bold">Credencial Rechazada por Portal</h3>
+            </div>
+            <p className="text-xs text-slate-700">
+              La credencial de <strong>{rejectedKeyClient.razonSocial}</strong> fue rechazada en el
+              ultimo intento. Se bloquea el reintento ciego repetitivo para evitar bloqueo en SUNAT.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeRejectedModal}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = rejectedKeyClient;
+                  closeRejectedModal();
+                  onOpenClient360(target);
+                }}
+                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+              >
+                Ir a Ficha 360 / Actualizar Clave
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

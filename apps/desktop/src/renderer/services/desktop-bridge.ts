@@ -1,5 +1,9 @@
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
-import type { BootstrapResponse, ContabCoreBridgeApi } from '@contabcore/shared/contracts/ipc';
+import type {
+  BootstrapResponse,
+  ContabCoreBridgeApi,
+  PortalLaunchBlindRequest,
+} from '@contabcore/shared/contracts/ipc';
 
 export interface ServerBootstrapInput {
   studioName: string;
@@ -41,6 +45,20 @@ export interface ClientPairingSubmitResult {
   user?: AuthUserProfile;
 }
 
+export interface LaunchBlindPortalResult {
+  viewId: string;
+  partitionId: string;
+  status: 'AUTHENTICATED' | 'ALREADY_AUTHENTICATED' | 'CAPTCHA_REQUIRED' | 'CREDENTIALS_REJECTED';
+  softLimitWarning: boolean;
+  hibernatedViewIds: string[];
+  inlinePdfUrl?: string | null;
+}
+
+export interface ReinjectPortalResult {
+  ok: boolean;
+  status: 'AUTHENTICATED' | 'CAPTCHA_REQUIRED' | 'CREDENTIALS_REJECTED';
+}
+
 export interface DesktopBridge extends ContabCoreBridgeApi {
   bootstrapServerStudio: (input: ServerBootstrapInput) => Promise<ServerBootstrapResult>;
   discoverMdnsServers: () => Promise<DiscoveredServerEntry[]>;
@@ -53,6 +71,10 @@ export interface DesktopBridge extends ContabCoreBridgeApi {
     filePath: string,
     recoveryKey: string,
   ) => Promise<{ ok: boolean; message: string }>;
+  launchBlindPortal: (
+    payload: PortalLaunchBlindRequest & { ruc?: string | null },
+  ) => Promise<LaunchBlindPortalResult>;
+  reinjectPortalCredentials: (viewId: string) => Promise<ReinjectPortalResult>;
 }
 
 const makeBootstrap = (patch?: Partial<BootstrapResponse>): BootstrapResponse => ({
@@ -151,6 +173,20 @@ export function createDesktopBridge(overrides?: Partial<DesktopBridge>): Desktop
       const ok = p.trim().endsWith('.ccbak');
       return { ok, message: ok ? 'Respaldo validado.' : 'Seleccione archivo .ccbak valido.' };
     },
+    launchBlindPortal: async (payload) => ({
+      viewId: `view-${payload.clientId}-${payload.portalCode}`,
+      partitionId: payload.ruc
+        ? `persist:ruc_${payload.ruc}`
+        : `persist:client_${payload.clientId}`,
+      status: 'AUTHENTICATED',
+      softLimitWarning: false,
+      hibernatedViewIds: [],
+      inlinePdfUrl: null,
+    }),
+    reinjectPortalCredentials: async () => ({
+      ok: true,
+      status: 'AUTHENTICATED',
+    }),
     ...overrides,
   };
 }

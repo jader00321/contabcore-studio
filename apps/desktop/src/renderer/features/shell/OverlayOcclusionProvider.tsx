@@ -189,3 +189,8 @@ export function useOverlayOcclusion(): OverlayOcclusionContextValue {
   }
   return ctx;
 }
+
+/** Hook seguro que retorna null si el componente se monta aislado fuera de OverlayOcclusionProvider. */
+export function useOptionalOverlayOcclusion(): OverlayOcclusionContextValue | null {
+  return useContext(OverlayOcclusionContext);
+}
