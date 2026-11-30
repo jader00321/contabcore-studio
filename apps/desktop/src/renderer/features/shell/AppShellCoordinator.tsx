@@ -4,6 +4,7 @@ import type { OfficialPortalCode, TaxRegime } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse, IpcEventPushPayload } from '@contabcore/shared/contracts/ipc';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import type { DiagnosticsBridge } from '../../services/diagnostics-bridge';
 import { isOfflineReadOnly } from '../../services/contingency-guard';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../../hooks/useWorkspaceStore';
 import { DailyBoardCoordinator } from '../board-0-9/DailyBoardCoordinator';
 import { ClientDrawer360Coordinator } from '../clients/ClientDrawer360Coordinator';
+import { DiagnosticsCoordinator } from '../diagnostics/DiagnosticsCoordinator';
 import { ImportWizardCoordinator } from '../importer/ImportWizardCoordinator';
 import { MultiSessionCoordinator } from '../portals/MultiSessionCoordinator';
 import { ContingencyReadOnlyBanner } from './ContingencyReadOnlyBanner';
@@ -36,6 +38,7 @@ const DEFAULT_FALLBACK_USER: AuthUserProfile = {
 export interface AppShellCoordinatorProps {
   bridge: DesktopBridge;
   bootstrap: BootstrapResponse;
+  diagnosticsBridge?: DiagnosticsBridge;
 }
 
 function useOccludedOverlay(id: string, blocked = false) {
@@ -61,7 +64,7 @@ function useOccludedOverlay(id: string, blocked = false) {
   return { readyOpen: isOpen && isOverlayReady(id), open, close, toggle };
 }
 
-function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
+function AppShellInner({ bridge, bootstrap, diagnosticsBridge }: AppShellCoordinatorProps) {
   const { isOverlayReady, acquireOcclusion, releaseOcclusion, subscribeShortcuts } =
     useOverlayOcclusion();
   const [retryingConnection, setRetryingConnection] = useState(false);
@@ -296,6 +299,14 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
               isContingencyOffline={isContingencyOffline}
               onNavigateToBoard={() => setActiveRoute('board')}
             />
+          ) : activeRoute === 'audit' || activeRoute === 'sqlite-console' ? (
+            <DiagnosticsCoordinator
+              currentUser={currentUser}
+              activeRoute={activeRoute}
+              isContingencyOffline={isContingencyOffline}
+              diagnosticsBridge={diagnosticsBridge}
+              onNavigateRoute={setActiveRoute}
+            />
           ) : (
             <section className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-slate-100 p-8 text-center">
               <Shield className="mb-3 h-8 w-8 text-slate-600" strokeWidth={1.75} />
@@ -349,7 +360,11 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
 }
 
 /** Coordinador del Shell Persistente con OverlayOcclusionProvider y manejo global de eventos IPC. */
-export function AppShellCoordinator({ bridge, bootstrap }: AppShellCoordinatorProps) {
+export function AppShellCoordinator({
+  bridge,
+  bootstrap,
+  diagnosticsBridge,
+}: AppShellCoordinatorProps) {
   const setTransportMode = useAuthSessionStore((s) => s.setTransportMode);
   const pushNotification = useAuthSessionStore((s) => s.pushNotification);
   const setAvailableUpdate = useAuthSessionStore((s) => s.setAvailableUpdate);
@@ -419,7 +434,7 @@ export function AppShellCoordinator({ bridge, bootstrap }: AppShellCoordinatorPr
 
   return (
     <OverlayOcclusionProvider bridge={bridge} onBridgeEvent={handleBridgeEvent}>
-      <AppShellInner bridge={bridge} bootstrap={bootstrap} />
+      <AppShellInner bridge={bridge} bootstrap={bootstrap} diagnosticsBridge={diagnosticsBridge} />
     </OverlayOcclusionProvider>
   );
 }

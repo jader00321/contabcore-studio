@@ -224,17 +224,80 @@ export const BackupTriggerRequestSchema = z.object({
   usbDeviceId: z.string().uuid().optional(),
 });
 
-export const SqliteDiagnosticCommandSchema = z.object({
-  operation: z.enum([
-    'QUICK_CHECK',
-    'INTEGRITY_CHECK',
-    'WAL_CHECKPOINT_TRUNCATE',
-    'VACUUM',
-    'VERIFY_AUDIT_CHAIN',
-    'STATS',
-  ]),
-});
+export const SQLITE_DIAGNOSTIC_COMMANDS = [
+  'quick_check',
+  'integrity_check',
+  'wal_checkpoint_truncate',
+  'vacuum',
+] as const;
+export type SqliteDiagnosticCommandName = (typeof SQLITE_DIAGNOSTIC_COMMANDS)[number];
+
+export const SqliteDiagnosticCommandSchema = z
+  .object({
+    command: z.enum(SQLITE_DIAGNOSTIC_COMMANDS),
+  })
+  .strict();
 export type SqliteDiagnosticCommand = z.infer<typeof SqliteDiagnosticCommandSchema>;
+
+export interface AuditLogEntryDto {
+  seq: number;
+  id: string;
+  eventType: string;
+  actorUserId: string | null;
+  actorRole: string | null;
+  deviceId: string | null;
+  clientId: string | null;
+  entityType: string;
+  entityId: string | null;
+  summary: string;
+  metadataJson: string;
+  prevHash: string;
+  entryHash: string;
+  createdAt: string;
+}
+
+export interface AuditLogsListResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  items: AuditLogEntryDto[];
+}
+
+export interface AuditChainVerifyResultDto {
+  valid: boolean;
+  totalEntries: number;
+  brokenAtSeq: number | null;
+  reason: string | null;
+  verifiedAt: string;
+}
+
+export interface SqliteDiagnosticsStatusDto {
+  journalMode: string;
+  dbSizeBytes: number;
+  walSizeBytes: number;
+  schemaVersion: string;
+  dbLocalPath: string;
+  readOnlyUri: string;
+  vaultEncryptionNote: string;
+}
+
+export interface SqliteDiagnosticRunResultDto {
+  command: SqliteDiagnosticCommandName;
+  ok: boolean;
+  durationMs: number;
+  executedAt: string;
+  summary: string;
+  details: string;
+  preMaintenanceBackupPath?: string;
+  backupTriggerReason?: 'PRE_MAINTENANCE';
+}
+
+export interface SanitizedLogsExportDto {
+  fileName: string;
+  sanitizedContent: string;
+  redactedItemsCount: number;
+  exportedAt: string;
+}
 
 export const SYNC_REVOCATION_REASONS = [
   'USER_INACTIVE',

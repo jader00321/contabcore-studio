@@ -5,7 +5,8 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { PortalsConfigManifest, TempPassDuration } from '@contabcore/shared';
 import { Bonjour, type Service as BonjourService } from 'bonjour-service';
-import fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import fastify from 'fastify';
 import { Server as SocketIoServer } from 'socket.io';
 import { authenticateToken, type ServerRuntimeContext } from './auth/auth-middleware';
 import type { DpapiBackend } from '../main/security/dpapi-vmk-store';
@@ -22,16 +23,7 @@ import { closeDatabaseCleanly } from './db/connection';
 import { initializeServerDatabase } from './db/migrator';
 import { PilotOpenLicenseProvider } from './licensing/pilot-open-provider';
 import { SocketHub } from './realtime/socket-hub';
-import { registerAuthPairingRoutes } from './routes/auth-pairing.routes';
-import { registerBackupsRoutes } from './routes/backups.routes';
-import { registerClientsRoutes } from './routes/clients.routes';
-import { registerImporterRoutes } from './routes/importer.routes';
-import { registerPassesRoutes } from './routes/passes.routes';
-import { registerPortalsDownloadsRoutes } from './routes/portals-downloads.routes';
-import { registerStudioUsersRoutes } from './routes/studio-users.routes';
-import { registerSyncRoutes } from './routes/sync.routes';
-import { registerUpdatesRoutes } from './routes/updates.routes';
-import { registerVaultBaseRoutes } from './routes/vault-base.routes';
+import { registerAllServerRoutes } from './routes/register-routes';
 import { TempPassService } from './vault/temp-pass-service';
 
 export const DEFAULT_SERVER_PORT = 4820;
@@ -190,6 +182,7 @@ export async function createEmbeddedServer(
 
     const ctx: ServerRuntimeContext = {
       db,
+      dbPath: options.dbPath,
       vmk: vmkCopy,
       tlsIdentity,
       licenseProvider,
@@ -237,21 +230,7 @@ export async function createEmbeddedServer(
       authenticateToken(db, rawToken, tlsIdentity.serverIdentityPubPem, nowProvider()),
     );
 
-    for (const register of [
-      registerAuthPairingRoutes,
-      registerStudioUsersRoutes,
-      registerClientsRoutes,
-      registerVaultBaseRoutes,
-      (instance: FastifyInstance, c: ServerRuntimeContext) =>
-        registerPassesRoutes(instance, c, tempPassService),
-      registerImporterRoutes,
-      registerPortalsDownloadsRoutes,
-      registerUpdatesRoutes,
-      registerSyncRoutes,
-      registerBackupsRoutes,
-    ]) {
-      await app.register(async (instance) => register(instance, ctx));
-    }
+    await registerAllServerRoutes(app, ctx, tempPassService);
 
     const start = async (): Promise<EmbeddedServerStartResult> => {
       tempPassService.rehydrateActiveTimers();

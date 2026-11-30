@@ -29,6 +29,7 @@ const SYNC_SEQ_TABLES = (
 
 export interface ServerRuntimeContext {
   db: Database.Database;
+  dbPath?: string;
   vmk: Buffer;
   tlsIdentity: ServerTlsIdentity;
   licenseProvider: PilotOpenLicenseProvider;

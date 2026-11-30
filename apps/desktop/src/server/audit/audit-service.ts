@@ -60,6 +60,11 @@ export interface QueryAuditEventsFilter {
   eventType?: string;
   actorUserId?: string;
   entityType?: string;
+  from?: string;
+  to?: string;
+  excludeRoles?: readonly string[];
+  excludeEventPrefixes?: readonly string[];
+  excludeEntityTypes?: readonly string[];
   limit?: number;
   offset?: number;
 }
@@ -165,13 +170,10 @@ export function appendAuditEvent(
   });
 }
 
-/**
- * Consulta eventos de audit_logs con filtros parametrizados ordenados del mas reciente al mas antiguo.
- */
-export function queryAuditEvents(
-  db: Database.Database,
-  filter?: QueryAuditEventsFilter,
-): AuditLogRow[] {
+function buildAuditWhereClause(filter?: QueryAuditEventsFilter): {
+  whereSql: string;
+  params: unknown[];
+} {
   const filters: [string, string | undefined][] = [
     ['client_id', filter?.clientId],
     ['event_type', filter?.eventType],
@@ -186,12 +188,62 @@ export function queryAuditEvents(
       params.push(val);
     }
   }
+  if (filter?.from) {
+    clauses.push('created_at >= ?');
+    params.push(filter.from);
+  }
+  if (filter?.to) {
+    const normalizedTo = /^\d{4}-\d{2}-\d{2}$/.test(filter.to)
+      ? `${filter.to}T23:59:59.999Z`
+      : filter.to;
+    clauses.push('created_at <= ?');
+    params.push(normalizedTo);
+  }
+  if (filter?.excludeRoles && filter.excludeRoles.length > 0) {
+    const placeholders = filter.excludeRoles.map(() => '?').join(', ');
+    clauses.push(`(actor_role IS NULL OR actor_role NOT IN (${placeholders}))`);
+    params.push(...filter.excludeRoles);
+  }
+  if (filter?.excludeEventPrefixes) {
+    for (const prefix of filter.excludeEventPrefixes) {
+      const escaped = prefix.replace(/[\\%_]/g, '\\$&');
+      clauses.push("event_type NOT LIKE ? ESCAPE '\\'");
+      params.push(`${escaped}%`);
+    }
+  }
+  if (filter?.excludeEntityTypes && filter.excludeEntityTypes.length > 0) {
+    const placeholders = filter.excludeEntityTypes.map(() => '?').join(', ');
+    clauses.push(`entity_type NOT IN (${placeholders})`);
+    params.push(...filter.excludeEntityTypes);
+  }
   const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+  return { whereSql, params };
+}
+
+/**
+ * Consulta eventos de audit_logs con filtros parametrizados ordenados del mas reciente al mas antiguo.
+ */
+export function queryAuditEvents(
+  db: Database.Database,
+  filter?: QueryAuditEventsFilter,
+): AuditLogRow[] {
+  const { whereSql, params } = buildAuditWhereClause(filter);
   const limit = Math.min(Math.max(filter?.limit ?? 100, 1), 1000);
   const offset = Math.max(filter?.offset ?? 0, 0);
   return db
     .prepare(`SELECT * FROM audit_logs ${whereSql} ORDER BY seq DESC LIMIT ? OFFSET ?`)
     .all(...params, limit, offset) as AuditLogRow[];
+}
+
+/**
+ * Cuenta el total de filas de audit_logs coincidentes con los filtros aplicados.
+ */
+export function countAuditEvents(db: Database.Database, filter?: QueryAuditEventsFilter): number {
+  const { whereSql, params } = buildAuditWhereClause(filter);
+  const row = db.prepare(`SELECT COUNT(*) AS cnt FROM audit_logs ${whereSql}`).get(...params) as {
+    cnt: number;
+  };
+  return row.cnt;
 }
 
 /**
