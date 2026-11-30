@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Shield, WifiOff } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import type { OfficialPortalCode, TaxRegime } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse, IpcEventPushPayload } from '@contabcore/shared/contracts/ipc';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { isOfflineReadOnly } from '../../services/contingency-guard';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
 import {
   deriveUltimoDigito,
@@ -14,6 +15,7 @@ import { DailyBoardCoordinator } from '../board-0-9/DailyBoardCoordinator';
 import { ClientDrawer360Coordinator } from '../clients/ClientDrawer360Coordinator';
 import { ImportWizardCoordinator } from '../importer/ImportWizardCoordinator';
 import { MultiSessionCoordinator } from '../portals/MultiSessionCoordinator';
+import { ContingencyReadOnlyBanner } from './ContingencyReadOnlyBanner';
 import { OmniSearchModal } from './OmniSearchModal';
 import { OverlayOcclusionProvider, useOverlayOcclusion } from './OverlayOcclusionProvider';
 import { PinLockScreen } from './PinLockScreen';
@@ -42,11 +44,15 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   const [omniOpen, setOmniOpen] = useState(false);
   const [serverPopoverOpen, setServerPopoverOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [retryingConnection, setRetryingConnection] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<'summary' | 'vault'>('summary');
 
   const currentUser = useAuthSessionStore((s) => s.currentUser) ?? DEFAULT_FALLBACK_USER;
   const transportMode = useAuthSessionStore((s) => s.transportMode);
   const latencyMs = useAuthSessionStore((s) => s.latencyMs);
+  const lastSyncAt = useAuthSessionStore((s) => s.lastSyncAt);
+  const cacheExpiresAt = useAuthSessionStore((s) => s.cacheExpiresAt);
+  const cachePurgeNotice = useAuthSessionStore((s) => s.cachePurgeNotice);
   const serverState = useAuthSessionStore((s) => s.serverState);
   const serverPort = useAuthSessionStore((s) => s.serverPort);
   const connectedClientsCount = useAuthSessionStore((s) => s.connectedClientsCount);
@@ -63,6 +69,8 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   const recordPinFailure = useAuthSessionStore((s) => s.recordPinFailure);
   const unlockSession = useAuthSessionStore((s) => s.unlockSession);
   const setServerState = useAuthSessionStore((s) => s.setServerState);
+  const setTransportMode = useAuthSessionStore((s) => s.setTransportMode);
+  const setCachePurgeNotice = useAuthSessionStore((s) => s.setCachePurgeNotice);
   const markNotificationRead = useAuthSessionStore((s) => s.markNotificationRead);
 
   const workspaceClients = useWorkspaceStore((s) => s.clients);
@@ -74,7 +82,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
 
   const activeNavMeta =
     SHELL_NAV_CATALOG.find((item) => item.id === activeRoute) ?? SHELL_NAV_CATALOG[0]!;
-  const isContingencyOffline = transportMode === 'OFFLINE_READONLY';
+  const isContingencyOffline = isOfflineReadOnly(transportMode);
 
   const closeOmni = useCallback(() => {
     setOmniOpen(false);
@@ -217,6 +225,16 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
     setServerState(res.serverState, res.port);
   };
 
+  const handleRetryConnection = async () => {
+    setRetryingConnection(true);
+    try {
+      const res = await bridge.retryNetworkConnection();
+      setTransportMode(res.transportMode, res.latencyMs);
+    } finally {
+      setRetryingConnection(false);
+    }
+  };
+
   return (
     <div
       data-selected-client-360={selectedClientIdFor360 ?? ''}
@@ -243,17 +261,15 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
         onMarkNotificationRead={markNotificationRead}
       />
 
-      {isContingencyOffline && (
-        <div
-          data-testid="contingency-readonly-banner"
-          className="flex items-center justify-between border-b border-amber-300 bg-amber-100 px-4 py-2 text-xs font-semibold text-amber-950"
-        >
-          <span className="inline-flex items-center gap-2">
-            <WifiOff className="h-4 w-4 text-amber-800" strokeWidth={1.75} />
-            MODO CONTINGENCIA - SOLO LECTURA: cache local cifrado activo sin conexion al servidor.
-          </span>
-        </div>
-      )}
+      <ContingencyReadOnlyBanner
+        isOffline={isContingencyOffline}
+        lastSyncAt={lastSyncAt}
+        cacheExpiresAt={cacheExpiresAt}
+        purgeNotice={cachePurgeNotice}
+        retrying={retryingConnection}
+        onRetryConnection={() => void handleRetryConnection()}
+        onDismissPurgeNotice={() => setCachePurgeNotice(null)}
+      />
 
       <div className="flex min-h-0 flex-1">
         <SidebarNav
@@ -360,7 +376,7 @@ export function AppShellCoordinator({ bridge, bootstrap }: AppShellCoordinatorPr
     (event: IpcEventPushPayload) => {
       const ws = useWorkspaceStore.getState();
       if (event.type === 'transport:changed') {
-        setTransportMode(event.transportMode);
+        setTransportMode(event.transportMode, event.latencyMs);
       } else if (event.type === 'portal:download-completed') {
         pushNotification({
           id: `dl-${Date.now()}`,

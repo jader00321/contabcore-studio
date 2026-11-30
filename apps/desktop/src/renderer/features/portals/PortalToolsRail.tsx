@@ -17,6 +17,7 @@ import {
 } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { PortalSessionTab } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { DualPortalSelector16 } from './DualPortalSelector16';
 
 export interface PortalToolsRailProps {
@@ -228,6 +229,7 @@ export function PortalToolsRail({
         <button
           type="button"
           disabled={isContingencyOffline}
+          title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
           data-testid="portal-btn-report-issue"
           onClick={onReportIssue}
           className="flex w-full items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
@@ -240,6 +242,7 @@ export function PortalToolsRail({
           <button
             type="button"
             disabled={isContingencyOffline}
+            title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             data-testid="portal-btn-request-pass"
             onClick={onRequestTempPass}
             className="flex w-full items-center gap-1.5 rounded-md bg-blue-800 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"

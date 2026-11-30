@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { HardDrive, ShieldCheck } from 'lucide-react';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import type {
   DryRunReport,
   DuplicateResolutionDecision,
@@ -140,6 +141,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           type="button"
           data-testid="importer-commit-btn"
           disabled={commitDisabled}
+          title={p.isOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
           onClick={p.onCommit}
           className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
         >

@@ -7,6 +7,7 @@ import {
 } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 
 export interface ClientHeaderControlsProps {
   client: BoardClientItem;
@@ -95,8 +96,11 @@ export function ClientHeaderControls({
           <button
             type="button"
             disabled={launchDisabled}
+            title={
+              launchDisabled ? OFFLINE_READONLY_TOOLTIP : 'Abrir portal en espacio multi-sesion'
+            }
             onClick={onLaunchWorkspace}
-            className="inline-flex items-center gap-1 rounded-md bg-blue-800 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-md bg-blue-800 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <AppWindow className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Multi-Sesion</span>
@@ -131,6 +135,7 @@ export function ClientHeaderControls({
           <select
             data-testid="client-lifecycle-select"
             disabled={!canEditLifecycle}
+            title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             value={client.lifecycleStatus}
             onChange={(e) => onRequestLifecycleChange(e.target.value as ClientLifecycleStatus)}
             className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
@@ -155,6 +160,7 @@ export function ClientHeaderControls({
             data-testid="client-posible-retorno-checkbox"
             checked={isSuspended && client.posibleRetorno}
             disabled={!isSuspended || !canEditLifecycle}
+            title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             onChange={(e) => onTogglePosibleRetorno(e.target.checked)}
             className="h-3.5 w-3.5 rounded border-slate-400"
           />

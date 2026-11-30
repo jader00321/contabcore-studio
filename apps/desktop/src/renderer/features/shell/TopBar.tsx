@@ -19,6 +19,7 @@ import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { UserRole } from '@contabcore/shared';
 import type { AuthSessionState, UiNotificationItem } from '../../hooks/useAuthSessionStore';
+import { isOfflineReadOnly } from '../../services/contingency-guard';
 
 const ROLE_META: Record<UserRole, { cls: string; Icon: typeof Crown }> = {
   SUPERADMIN: { cls: 'bg-blue-50 text-blue-900 border-blue-200', Icon: Crown },
@@ -57,12 +58,12 @@ export function TopBar(p: TopBarProps) {
     'ContabCore Studio';
   const unread = p.notifications.filter((n) => !n.read).length;
   const { cls: roleCls, Icon: RoleIcon } = ROLE_META[p.currentUser.role];
-  const badgeClass =
-    p.transportMode === 'OFFLINE_READONLY'
-      ? 'border-amber-300 bg-amber-50 text-amber-800'
-      : p.transportMode === 'TAILSCALE'
-        ? 'border-sky-300 bg-sky-50 text-sky-800'
-        : 'border-emerald-300 bg-emerald-50 text-emerald-800';
+  const offline = isOfflineReadOnly(p.transportMode);
+  const badgeClass = offline
+    ? 'border-amber-300 bg-amber-50 text-amber-800'
+    : p.transportMode === 'TAILSCALE'
+      ? 'border-sky-300 bg-sky-50 text-sky-800'
+      : 'border-emerald-300 bg-emerald-50 text-emerald-800';
   return (
     <header className="relative z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-300 bg-white px-4">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -93,7 +94,7 @@ export function TopBar(p: TopBarProps) {
           data-testid="topbar-transport-badge"
           className={`tabular-fiscal inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${badgeClass}`}
         >
-          {p.transportMode === 'OFFLINE_READONLY' && (
+          {offline && (
             <>
               <WifiOff className="h-3.5 w-3.5" />
               <span>Offline - Solo Lectura</span>

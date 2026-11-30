@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Check, Copy, Pencil } from 'lucide-react';
 import { formatPenCurrency, type UserRole } from '@contabcore/shared';
 import type { BoardClientItem, Client360DetailBundle } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 
 export interface TabTaxSummaryProps {
   client: BoardClientItem;
@@ -79,7 +80,11 @@ export function TabTaxSummary({
         {canEdit && (
           <button
             type="button"
+            data-testid="client-edit-summary-btn"
             disabled={isContingencyOffline}
+            title={
+              isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : 'Editar datos maestros de la ficha'
+            }
             onClick={() => setEditing((prev) => !prev)}
             className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -160,7 +165,9 @@ export function TabTaxSummary({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="rounded bg-blue-800 px-3 py-1.5 font-semibold text-white"
+                disabled={isContingencyOffline}
+                title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
+                className="rounded bg-blue-800 px-3 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Guardar Cambios
               </button>

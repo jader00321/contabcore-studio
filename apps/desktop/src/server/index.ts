@@ -25,6 +25,7 @@ import { registerImporterRoutes } from './routes/importer.routes';
 import { registerPassesRoutes } from './routes/passes.routes';
 import { registerPortalsDownloadsRoutes } from './routes/portals-downloads.routes';
 import { registerStudioUsersRoutes } from './routes/studio-users.routes';
+import { registerSyncRoutes } from './routes/sync.routes';
 import { registerVaultBaseRoutes } from './routes/vault-base.routes';
 import { TempPassService } from './vault/temp-pass-service';
 
@@ -206,6 +207,7 @@ export async function createEmbeddedServer(
     await app.register(async (instance) => registerPassesRoutes(instance, ctx, tempPassService));
     await app.register(async (instance) => registerImporterRoutes(instance, ctx));
     await app.register(async (instance) => registerPortalsDownloadsRoutes(instance, ctx));
+    await app.register(async (instance) => registerSyncRoutes(instance, ctx));
 
     const start = async (): Promise<EmbeddedServerStartResult> => {
       tempPassService.rehydrateActiveTimers();

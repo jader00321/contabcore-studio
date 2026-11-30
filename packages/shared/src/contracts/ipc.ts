@@ -6,6 +6,7 @@ export const IPC_CHANNELS = {
   APP_GET_BOOTSTRAP: 'app:get-bootstrap',
   SERVER_TOGGLE_STATE: 'server:toggle-state',
   NETWORK_DISCOVER_AND_PAIR: 'network:discover-and-pair',
+  NETWORK_RETRY_CONNECTION: 'network:retry-connection',
   AUTH_LOGIN: 'auth:login',
   AUTH_LOGOUT: 'auth:logout',
   PORTAL_LAUNCH_BLIND: 'portal:launch-blind',
@@ -159,7 +160,8 @@ export const IpcEventPushPayloadSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('transport:changed'),
-    transportMode: z.enum(['LOCAL_SERVER', 'LAN', 'TAILSCALE', 'OFFLINE_READONLY']),
+    transportMode: z.enum(['LOCAL_SERVER', 'LAN', 'TAILSCALE', 'OFFLINE_READONLY', 'OFFLINE']),
+    latencyMs: z.number().int().min(0).nullable().optional(),
   }),
 ]);
 export type IpcEventPushPayload = z.infer<typeof IpcEventPushPayloadSchema>;
@@ -174,5 +176,9 @@ export interface ContabCoreBridgeApi {
   archiveInlinePdf: (payload: PortalArchiveInlinePdfRequest) => Promise<string>;
   copySecretWithAutoWipe?: (secretText: string) => Promise<void>;
   wipeClipboardIfSecret?: () => Promise<boolean>;
+  retryNetworkConnection?: () => Promise<{
+    transportMode: 'LOCAL_SERVER' | 'LAN' | 'TAILSCALE' | 'OFFLINE_READONLY' | 'OFFLINE';
+    latencyMs: number | null;
+  }>;
   onEventPush: (listener: (event: IpcEventPushPayload) => void) => () => void;
 }

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { FileSpreadsheet, History, MessageSquarePlus } from 'lucide-react';
 import type { UserRole } from '@contabcore/shared';
 import type { ClientLifecycleHistoryEntry, ClientNoteEntry } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 
 export interface TabNotesTimelineProps {
   clientId: string;
@@ -47,8 +48,9 @@ export function TabNotesTimeline({
             <select
               value={noteType}
               disabled={!canCompose}
+              title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
               onChange={(e) => setNoteType(e.target.value as 'OPERATIONAL' | 'TAX_ALERT')}
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px]"
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:bg-slate-100"
             >
               <option value="OPERATIONAL">Nota Operativa</option>
               <option value="TAX_ALERT">Alerta Tributaria</option>
@@ -56,21 +58,25 @@ export function TabNotesTimeline({
           </div>
           <textarea
             rows={2}
+            data-testid="client-note-input"
             disabled={!canCompose}
+            title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder={
               isContingencyOffline
-                ? 'Escritura bloqueada en Modo Contingencia - Solo Lectura'
+                ? 'Escritura bloqueada en Modo Contingencia — Solo Lectura'
                 : 'Registrar observacion del contribuyente...'
             }
-            className="w-full rounded border border-slate-300 bg-white p-2 text-xs disabled:bg-slate-100"
+            className="w-full rounded border border-slate-300 bg-white p-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-100"
           />
           <div className="flex justify-end">
             <button
               type="submit"
+              data-testid="client-note-submit-btn"
               disabled={!canCompose || content.trim().length === 0}
-              className="rounded bg-blue-800 px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
+              className="rounded bg-blue-800 px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Guardar Nota
             </button>

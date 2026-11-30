@@ -11,6 +11,7 @@ import {
 import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { BoardFiltersBar } from './BoardFiltersBar';
 import { countClientsByTab, filterBoardClients } from './board-filters';
@@ -196,6 +197,7 @@ export function DailyBoardCoordinator({
                 <button
                   type="button"
                   disabled={isContingencyOffline}
+                  title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
                   onClick={onNavigateToImporter}
                   className="inline-flex items-center gap-2 rounded-lg bg-blue-800 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
@@ -205,6 +207,7 @@ export function DailyBoardCoordinator({
                 <button
                   type="button"
                   disabled={!canRegister}
+                  title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
                   onClick={() => onRegisterFirstClient?.()}
                   className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
                 >

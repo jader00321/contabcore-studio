@@ -60,6 +60,8 @@ const bridgeApi: ContabCoreBridgeApi = {
   wipeClipboardIfSecret: (): Promise<boolean> =>
     ipcRenderer.invoke(IPC_CHANNELS.VAULT_WIPE_CLIPBOARD),
 
+  retryNetworkConnection: () => ipcRenderer.invoke(IPC_CHANNELS.NETWORK_RETRY_CONNECTION),
+
   onEventPush: (listener: (event: IpcEventPushPayload) => void): (() => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, rawPayload: unknown): void => {
       const parsed = IpcEventPushPayloadSchema.safeParse(rawPayload);

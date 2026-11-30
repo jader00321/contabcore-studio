@@ -41,19 +41,23 @@ export interface ServerRuntimeContext {
 
 const dbSyncSeqMap = new WeakMap<Database.Database, number>();
 
+/** Devuelve el ultimo sync_seq global conocido sin incrementar el contador. */
+export function getCurrentSyncSeq(db: Database.Database): number {
+  const cached = dbSyncSeqMap.get(db);
+  if (cached !== undefined) return cached;
+  let maxVal = 0;
+  for (const table of SYNC_SEQ_TABLES) {
+    const row = db.prepare(`SELECT COALESCE(MAX(sync_seq), 0) AS m FROM ${table}`).get() as {
+      m: number;
+    };
+    if (row.m > maxVal) maxVal = row.m;
+  }
+  return maxVal;
+}
+
 /** Inicializa y entrega un contador monotónico global sync_seq por instancia SQLite WAL. */
 export function nextSyncSeq(db: Database.Database): number {
-  let current = dbSyncSeqMap.get(db);
-  if (current === undefined) {
-    let maxVal = 0;
-    for (const table of SYNC_SEQ_TABLES) {
-      const row = db.prepare(`SELECT COALESCE(MAX(sync_seq), 0) AS m FROM ${table}`).get() as {
-        m: number;
-      };
-      if (row.m > maxVal) maxVal = row.m;
-    }
-    current = maxVal;
-  }
+  const current = dbSyncSeqMap.get(db) ?? getCurrentSyncSeq(db);
   const next = current + 1;
   dbSyncSeqMap.set(db, next);
   return next;
@@ -139,6 +143,40 @@ const SESSION_LOOKUP_SQL =
   'SELECT s.id AS session_id, s.expires_at, s.revoked_at, s.transport_mode, u.id AS user_id, u.username, u.full_name, u.role, u.can_view_secrets_direct, u.secret_scope, u.offline_cache_policy, u.is_active AS user_is_active, d.id AS paired_device_pk, d.device_id AS external_device_id, d.node_role, d.is_revoked AS device_is_revoked FROM user_sessions s JOIN users u ON u.id = s.user_id JOIN paired_devices d ON d.id = s.device_id WHERE s.token_hash_sha256 = ?';
 const ACTIVE_PASS_SQL =
   "SELECT id, expires_at FROM temp_access_passes WHERE worker_user_id = ? AND client_id = ? AND vault_entry_id = ? AND status = 'APROBADO' AND expires_at IS NOT NULL";
+
+export interface RawSessionInspection {
+  sessionId: string;
+  userId: string;
+  role: UserRole;
+  offlineCachePolicy: OfflineCachePolicy;
+  userIsActive: boolean;
+  deviceIsRevoked: boolean;
+  sessionRevoked: boolean;
+  sessionExpired: boolean;
+}
+
+/** Inspecciona firma Ed25519 del token aunque el usuario/dispositivo/sesion hayan sido revocados. */
+export function inspectTokenRevocation(
+  db: Database.Database,
+  rawToken: string | undefined | null,
+  serverIdentityPubPem: string,
+  nowUtc = new Date(),
+): RawSessionInspection | null {
+  if (!rawToken || !verifyOpaqueSessionTokenSignature(rawToken, serverIdentityPubPem)) return null;
+  const row = db.prepare(SESSION_LOOKUP_SQL).get(sha256Hex(rawToken)) as
+    SessionLookupRow | undefined;
+  if (!row) return null;
+  return {
+    sessionId: row.session_id,
+    userId: row.user_id,
+    role: row.role,
+    offlineCachePolicy: row.offline_cache_policy,
+    userIsActive: row.user_is_active === 1,
+    deviceIsRevoked: row.device_is_revoked !== 0,
+    sessionRevoked: row.revoked_at !== null,
+    sessionExpired: Date.parse(row.expires_at) <= nowUtc.getTime(),
+  };
+}
 
 /** Verifica firma Ed25519 del token opaco y validez activa en user_sessions, users y paired_devices. */
 export function authenticateToken(

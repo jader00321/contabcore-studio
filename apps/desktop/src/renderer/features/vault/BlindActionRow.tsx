@@ -1,5 +1,6 @@
 import { Clock3, EyeOff, KeyRound, Lock } from 'lucide-react';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { VaultHealthBadge } from './VaultHealthBadge';
 
 export interface BlindActionRowProps {
@@ -65,9 +66,7 @@ export function BlindActionRow({
           type="button"
           disabled={isContingencyOffline}
           title={
-            isContingencyOffline
-              ? 'No disponible en Modo Contingencia - Solo Lectura'
-              : 'Abrir portal con inyeccion ciega'
+            isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : 'Abrir portal con inyeccion ciega'
           }
           data-testid="vault-blind-launch-btn"
           onClick={() => onLaunchBlind(entry)}
@@ -88,7 +87,7 @@ export function BlindActionRow({
             disabled={isContingencyOffline}
             title={
               isContingencyOffline
-                ? 'No disponible en Modo Contingencia - Solo Lectura'
+                ? OFFLINE_READONLY_TOOLTIP
                 : 'Solicitar autorizacion temporal al Contador Principal'
             }
             data-testid="vault-request-pass-btn"

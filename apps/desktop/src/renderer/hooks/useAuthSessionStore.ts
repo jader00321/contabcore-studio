@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { ClientLifecycleStatus, TaxRegime, UserRole } from '@contabcore/shared';
+import type { UiTransportMode } from '../services/contingency-guard';
 
 export type AppRouteId =
   | 'board'
@@ -12,6 +13,17 @@ export type AppRouteId =
   | 'admin'
   | 'audit'
   | 'sqlite-console';
+
+export interface CachePurgeNotice {
+  code:
+    | 'CACHE_TTL_EXPIRED'
+    | 'CACHE_CLOCK_ROLLBACK'
+    | 'DEVICE_REVOKED'
+    | 'USER_INACTIVE'
+    | 'POLICY_DISABLED'
+    | 'SESSION_REVOKED';
+  message: string;
+}
 
 export interface UiNotificationItem {
   id: string;
@@ -37,8 +49,11 @@ export interface AuthSessionState {
   serverState: 'STOPPED' | 'STARTING' | 'RUNNING' | 'ERROR';
   serverPort: number;
   connectedClientsCount: number;
-  transportMode: 'LOCAL_SERVER' | 'LAN' | 'TAILSCALE' | 'OFFLINE_READONLY';
+  transportMode: UiTransportMode;
   latencyMs: number | null;
+  lastSyncAt: string | null;
+  cacheExpiresAt: string | null;
+  cachePurgeNotice: CachePurgeNotice | null;
   activeRoute: AppRouteId;
   sidebarCollapsed: boolean;
   isPinLocked: boolean;
@@ -49,7 +64,12 @@ export interface AuthSessionState {
 
   applyBootstrap: (bootstrap: BootstrapResponse) => void;
   setSessionUser: (user: AuthUserProfile | null) => void;
-  setTransportMode: (mode: AuthSessionState['transportMode'], latencyMs?: number | null) => void;
+  setTransportMode: (mode: UiTransportMode, latencyMs?: number | null) => void;
+  setCacheSyncStatus: (meta: {
+    lastSyncAt?: string | null;
+    cacheExpiresAt?: string | null;
+  }) => void;
+  setCachePurgeNotice: (notice: CachePurgeNotice | null) => void;
   setServerState: (status: AuthSessionState['serverState'], port?: number) => void;
   setActiveRoute: (route: AppRouteId) => void;
   toggleSidebar: () => void;
@@ -74,6 +94,9 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
   connectedClientsCount: 0,
   transportMode: 'LOCAL_SERVER',
   latencyMs: 2,
+  lastSyncAt: null,
+  cacheExpiresAt: null,
+  cachePurgeNotice: null,
   activeRoute: 'board',
   sidebarCollapsed: false,
   isPinLocked: false,
@@ -105,6 +128,15 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
       transportMode,
       latencyMs: latencyMs !== undefined ? latencyMs : state.latencyMs,
     })),
+
+  setCacheSyncStatus: (meta) =>
+    set((state) => ({
+      lastSyncAt: meta.lastSyncAt !== undefined ? meta.lastSyncAt : state.lastSyncAt,
+      cacheExpiresAt:
+        meta.cacheExpiresAt !== undefined ? meta.cacheExpiresAt : state.cacheExpiresAt,
+    })),
+
+  setCachePurgeNotice: (cachePurgeNotice) => set({ cachePurgeNotice }),
 
   setServerState: (serverState, port) =>
     set((state) => ({
@@ -151,6 +183,9 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
   resetSessionState: () =>
     set({
       currentUser: null,
+      lastSyncAt: null,
+      cacheExpiresAt: null,
+      cachePurgeNotice: null,
       activeRoute: 'board',
       isPinLocked: false,
       failedPinAttempts: 0,

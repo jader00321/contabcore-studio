@@ -1,4 +1,5 @@
 import { AlertTriangle, ArrowRight, FileSpreadsheet, RefreshCw } from 'lucide-react';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import type { LegacyXlsNoticePayload } from './importer-ui-types';
 
 export interface XlsConversionNoticeProps {
@@ -53,6 +54,7 @@ export function XlsConversionNotice({
             type="button"
             data-testid="importer-xls-convert-btn"
             disabled={isConverting || isOffline || legacy.libreOfficeAvailable === false}
+            title={isOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             onClick={onConvertWithLibreOffice}
             className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >

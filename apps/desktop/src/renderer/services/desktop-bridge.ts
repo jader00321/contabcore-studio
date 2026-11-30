@@ -86,6 +86,10 @@ export interface DesktopBridge extends ContabCoreBridgeApi {
   toggleServerState: (
     action: 'START' | 'STOP',
   ) => Promise<{ serverState: 'RUNNING' | 'STOPPED'; port: number }>;
+  retryNetworkConnection: () => Promise<{
+    transportMode: 'LOCAL_SERVER' | 'LAN' | 'TAILSCALE' | 'OFFLINE_READONLY' | 'OFFLINE';
+    latencyMs: number | null;
+  }>;
   verifyPinUnlock: (secretOrPin: string, asMasterPassword: boolean) => Promise<{ ok: boolean }>;
   restoreFromBackupFile: (
     filePath: string,
@@ -255,6 +259,8 @@ export function createDesktopBridge(overrides?: Partial<DesktopBridge>): Desktop
       serverState: act === 'START' ? 'RUNNING' : 'STOPPED',
       port: 4820,
     }),
+    retryNetworkConnection: async () =>
+      (await api()?.retryNetworkConnection?.()) ?? { transportMode: 'LAN', latencyMs: 2 },
     verifyPinUnlock: async (v, m) => ({
       ok: m ? v.trim().length >= 6 : /^\d{4,6}$/.test(v.trim()),
     }),

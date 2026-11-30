@@ -4,12 +4,16 @@ import {
   SECRET_SCOPES,
   TEMP_PASS_DURATIONS,
   USER_ROLES,
+  type OfflineCachePolicy,
+  type UserRole,
 } from '../security/roles-matrix';
 import {
   CLIENT_LIFECYCLE_STATUSES,
   PLAME_MODES,
   TAX_REGIMES,
   VAULT_PORTAL_CODES,
+  type ClientLifecycleStatus,
+  type TaxRegime,
 } from '../tax/constants';
 import { isValidRucMod11 } from '../tax/ruc-validator';
 
@@ -231,3 +235,90 @@ export const SqliteDiagnosticCommandSchema = z.object({
   ]),
 });
 export type SqliteDiagnosticCommand = z.infer<typeof SqliteDiagnosticCommandSchema>;
+
+export const SYNC_REVOCATION_REASONS = [
+  'USER_INACTIVE',
+  'DEVICE_REVOKED',
+  'SESSION_REVOKED',
+  'POLICY_DISABLED',
+] as const;
+export type SyncRevocationReason = (typeof SYNC_REVOCATION_REASONS)[number];
+
+export interface SyncClientRecord {
+  id: string;
+  ruc: string | null;
+  ultimoDigito: number | null;
+  razonSocial: string;
+  nombreComercial?: string | null;
+  dniTitular?: string | null;
+  lifecycleStatus: ClientLifecycleStatus;
+  posibleRetorno: boolean;
+  regimen: TaxRegime;
+  plameMode: string;
+  sireAfecto: boolean;
+  esPrico: boolean;
+  telefono: string | null;
+  direccion?: string | null;
+  fechaInicio?: string | null;
+  cuentasBancarias?: string | null;
+  isDeleted: boolean;
+  syncSeq: number;
+  updatedAt: string;
+}
+
+export interface SyncClientNoteRecord {
+  id: string;
+  clientId: string;
+  noteType: 'EXCEL_COMMENT' | 'OPERATIONAL' | 'LIFECYCLE' | 'TAX_ALERT';
+  originSheet: string | null;
+  originCell: string | null;
+  content: string;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  syncSeq: number;
+}
+
+export interface SyncVaultEntryRecord {
+  id: string;
+  clientId: string;
+  portalCode: string;
+  label: string;
+  usernamePlain: string | null;
+  secretPlain: string;
+  healthStatus: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
+  lastLoginAt: string | null;
+  updatedAt: string;
+  syncSeq: number;
+}
+
+export interface SyncSnapshotPayload {
+  syncSeq: number;
+  issuedAt: string;
+  ttlHours: number;
+  cachePolicy: OfflineCachePolicy;
+  userId: string;
+  role: UserRole;
+  deviceId: string;
+  clients: SyncClientRecord[];
+  notes: SyncClientNoteRecord[];
+  vaultEntries: SyncVaultEntryRecord[];
+}
+
+export interface SyncDeltaPayload {
+  cursor: number;
+  latestSyncSeq: number;
+  issuedAt: string;
+  cachePolicy: OfflineCachePolicy;
+  clients: SyncClientRecord[];
+  notes: SyncClientNoteRecord[];
+  vaultEntries: SyncVaultEntryRecord[];
+  revokedClientIds: string[];
+}
+
+export interface SyncRevocationCheckResult {
+  revoked: boolean;
+  reason?: SyncRevocationReason;
+  currentPolicy: OfflineCachePolicy;
+  serverTimeUtc: string;
+}

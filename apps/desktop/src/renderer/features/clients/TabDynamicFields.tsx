@@ -1,6 +1,7 @@
 import { SlidersHorizontal } from 'lucide-react';
 import type { UserRole } from '@contabcore/shared';
 import type { ClientDynamicFieldItem } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 
 export interface TabDynamicFieldsProps {
   fields: readonly ClientDynamicFieldItem[];
@@ -42,6 +43,7 @@ export function TabDynamicFields({
             <input
               type="checkbox"
               disabled={!canEdit}
+              title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
               checked={f.valueText === 'true' || f.valueText === '1'}
               onChange={(e) => onUpdateFieldValue(f.fieldDefId, String(e.target.checked))}
               className="h-4 w-4 rounded border-slate-400"
@@ -49,6 +51,7 @@ export function TabDynamicFields({
           ) : f.fieldType === 'SELECT' ? (
             <select
               disabled={!canEdit}
+              title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
               value={f.valueText ?? ''}
               onChange={(e) => onUpdateFieldValue(f.fieldDefId, e.target.value || null)}
               className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
@@ -64,6 +67,7 @@ export function TabDynamicFields({
             <input
               type={f.fieldType === 'NUMBER' ? 'number' : f.fieldType === 'DATE' ? 'date' : 'text'}
               disabled={!canEdit}
+              title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
               value={f.valueText ?? ''}
               onChange={(e) => onUpdateFieldValue(f.fieldDefId, e.target.value || null)}
               className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 disabled:bg-slate-100"

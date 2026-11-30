@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BookmarkPlus, Plus, ShieldCheck } from 'lucide-react';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import type {
   ColumnMappingRule,
   CustomFieldDefDraft,
@@ -102,6 +103,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
             type="button"
             data-testid="importer-save-template-btn"
             disabled={p.isOffline}
+            title={p.isOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             onClick={() => tog('tpl')}
             className={TPL_B}
           >

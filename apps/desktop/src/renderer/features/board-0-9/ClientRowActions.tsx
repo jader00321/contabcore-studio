@@ -7,6 +7,7 @@ import {
 } from '@contabcore/shared';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getDefaultPortalForClient } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 
 export interface ClientRowActionsProps {
   client: BoardClientItem;
@@ -71,7 +72,7 @@ export function ClientRowActions({
           disabled={blindDisabledInOffline}
           title={
             blindDisabledInOffline
-              ? 'No disponible en Modo Contingencia - Solo Lectura'
+              ? OFFLINE_READONLY_TOOLTIP
               : keyRejected
                 ? 'Clave marcada como RECHAZADA: revise antes de reintentar'
                 : 'Lanzar portal principal (Enter / Doble clic)'
