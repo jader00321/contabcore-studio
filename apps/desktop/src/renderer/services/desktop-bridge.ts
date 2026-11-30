@@ -1,5 +1,9 @@
 import type { ClientLifecycleStatus, TempPassDuration } from '@contabcore/shared';
-import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
+import type {
+  AuthUserProfile,
+  TempPassStatus,
+  TempPassSummary,
+} from '@contabcore/shared/contracts/api';
 import type {
   BootstrapResponse,
   ContabCoreBridgeApi,
@@ -96,12 +100,25 @@ export interface DesktopBridge extends ContabCoreBridgeApi {
     vaultEntryId: string;
     copyToClipboard?: boolean;
   }) => Promise<RevealVaultSecretResult>;
+  copySecretWithAutoWipe: (secretText: string) => Promise<void>;
+  wipeClipboardIfSecret: () => Promise<boolean>;
   requestTempPass: (payload: {
     clientId: string;
     vaultEntryId: string;
     durationPreset: TempPassDuration;
     reason: string;
   }) => Promise<{ id: string; status: 'PENDIENTE' }>;
+  listTempPasses: (filters?: {
+    status?: TempPassStatus;
+    clientId?: string;
+  }) => Promise<TempPassSummary[]>;
+  resolveTempPass: (payload: {
+    passId: string;
+    decision: 'APROBADO' | 'RECHAZADO';
+    durationPreset?: TempPassDuration;
+    decisionNote?: string;
+  }) => Promise<TempPassSummary>;
+  revokeTempPass: (payload: { passId: string; note?: string }) => Promise<TempPassSummary>;
   updateClientLifecycle: (payload: {
     clientId: string;
     newStatus: ClientLifecycleStatus;
@@ -190,6 +207,7 @@ function genKey(): string {
 export function createDesktopBridge(overrides?: Partial<DesktopBridge>): DesktopBridge {
   const api = (): ContabCoreBridgeApi | undefined =>
     typeof window !== 'undefined' ? window.contabCore : undefined;
+  let fallbackCopiedSecret = false;
   return {
     getBootstrap: async () => (await api()?.getBootstrap()) ?? makeBootstrap(),
     resizePortalBounds: async (p) => void (await api()?.resizePortalBounds(p)),
@@ -261,7 +279,67 @@ export function createDesktopBridge(overrides?: Partial<DesktopBridge>): Desktop
       usernamePlain: null,
       secretPlain: '',
     }),
+    copySecretWithAutoWipe: async (secretText) => {
+      const electronCopy = api()?.copySecretWithAutoWipe;
+      if (electronCopy) {
+        await electronCopy(secretText);
+        return;
+      }
+      fallbackCopiedSecret = true;
+      await navigator.clipboard?.writeText(secretText).catch(() => undefined);
+    },
+    wipeClipboardIfSecret: async () => {
+      const electronWipe = api()?.wipeClipboardIfSecret;
+      if (electronWipe) return electronWipe();
+      const hadSecret = fallbackCopiedSecret;
+      fallbackCopiedSecret = false;
+      if (!hadSecret) return false;
+      await navigator.clipboard?.writeText('').catch(() => undefined);
+      return true;
+    },
     requestTempPass: async () => ({ id: `pass-${Date.now()}`, status: 'PENDIENTE' }),
+    listTempPasses: async () => [],
+    resolveTempPass: async (payload) => {
+      const nowIso = new Date().toISOString();
+      return {
+        id: payload.passId,
+        workerUserId: '00000000-0000-4000-8000-000000000002',
+        approverUserId: '00000000-0000-4000-8000-000000000001',
+        clientId: '00000000-0000-4000-8000-000000000010',
+        vaultEntryId: '00000000-0000-4000-8000-000000000020',
+        reason: 'Autorizacion temporal',
+        durationPreset: payload.durationPreset ?? '15_MIN',
+        status: payload.decision,
+        decisionNote: payload.decisionNote ?? null,
+        requestedAt: nowIso,
+        decidedAt: nowIso,
+        expiresAt:
+          payload.decision === 'APROBADO' ? new Date(Date.now() + 900_000).toISOString() : null,
+        revokedAt: null,
+        revokedBy: null,
+        updatedAt: nowIso,
+      };
+    },
+    revokeTempPass: async (payload) => {
+      const nowIso = new Date().toISOString();
+      return {
+        id: payload.passId,
+        workerUserId: '00000000-0000-4000-8000-000000000002',
+        approverUserId: '00000000-0000-4000-8000-000000000001',
+        clientId: '00000000-0000-4000-8000-000000000010',
+        vaultEntryId: '00000000-0000-4000-8000-000000000020',
+        reason: 'Autorizacion temporal',
+        durationPreset: '15_MIN',
+        status: 'REVOCADO',
+        decisionNote: payload.note ?? null,
+        requestedAt: nowIso,
+        decidedAt: nowIso,
+        expiresAt: nowIso,
+        revokedAt: nowIso,
+        revokedBy: '00000000-0000-4000-8000-000000000001',
+        updatedAt: nowIso,
+      };
+    },
     updateClientLifecycle: async () => ({ ok: true }),
     openDownloadedFile: async () => undefined,
     selectAndInspectExcel: async (input) =>

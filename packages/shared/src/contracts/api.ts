@@ -128,12 +128,71 @@ export const VaultEntrySummarySchema = z.object({
   lastLoginAt: z.string().datetime({ offset: true }).nullable(),
 });
 
+export const TEMP_PASS_STATUSES = [
+  'PENDIENTE',
+  'APROBADO',
+  'RECHAZADO',
+  'EXPIRADO',
+  'REVOCADO',
+] as const;
+export type TempPassStatus = (typeof TEMP_PASS_STATUSES)[number];
+
 export const RequestTempPassRequestSchema = z.object({
   clientId: z.string().uuid(),
   vaultEntryId: z.string().uuid(),
   durationPreset: z.enum(TEMP_PASS_DURATIONS),
   reason: z.string().trim().min(5),
 });
+export type RequestTempPassRequest = z.infer<typeof RequestTempPassRequestSchema>;
+
+export const ResolveTempPassRequestSchema = z
+  .object({
+    decision: z.enum(['APROBADO', 'RECHAZADO', 'APPROVE', 'REJECT']).optional(),
+    status: z.enum(['APROBADO', 'RECHAZADO']).optional(),
+    durationPreset: z.enum(TEMP_PASS_DURATIONS).optional(),
+    decisionNote: z.string().trim().max(500).nullable().optional(),
+  })
+  .refine((v) => v.decision !== undefined || v.status !== undefined, {
+    message: 'Debe indicar decision (APROBADO o RECHAZADO).',
+  })
+  .transform((v) => {
+    const raw = v.decision ?? v.status!;
+    const decision: 'APROBADO' | 'RECHAZADO' =
+      raw === 'APPROVE' || raw === 'APROBADO' ? 'APROBADO' : 'RECHAZADO';
+    return {
+      decision,
+      durationPreset: v.durationPreset,
+      decisionNote: v.decisionNote ?? null,
+    };
+  });
+
+export const RevokeTempPassRequestSchema = z.object({
+  note: z.string().trim().max(500).optional(),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export interface TempPassSummary {
+  id: string;
+  workerUserId: string;
+  workerFullName?: string;
+  approverUserId: string | null;
+  clientId: string;
+  clientRuc?: string | null;
+  clientRazonSocial?: string;
+  vaultEntryId: string;
+  vaultPortalCode?: string;
+  vaultLabel?: string;
+  reason: string;
+  durationPreset: (typeof TEMP_PASS_DURATIONS)[number];
+  status: TempPassStatus;
+  decisionNote: string | null;
+  requestedAt: string;
+  decidedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  revokedBy: string | null;
+  updatedAt: string;
+}
 
 export const VaultRevealRequestSchema = z.object({
   vaultEntryId: z.string().uuid(),

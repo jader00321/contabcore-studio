@@ -4,9 +4,11 @@ import Database from 'better-sqlite3';
 import {
   BootstrapResponseSchema,
   IPC_CHANNELS,
+  VaultCopySecretIpcRequestSchema,
   type BootstrapResponse,
 } from '@contabcore/shared/contracts/ipc';
 import { registerPortalIpcHandlers } from './ipc/portal-ipc';
+import { ClipboardGuard } from './security/clipboard-guard';
 import { PortalViewManager, type ContentViewHostLike } from './windows/portal-view-manager';
 
 const bootStartMs = Date.now();
@@ -134,7 +136,17 @@ if (!hasSingleInstanceLock && !isSmokeMode) {
   });
 
   void app.whenReady().then(() => {
+    const clipboardGuard = new ClipboardGuard();
     ipcMain.handle(IPC_CHANNELS.APP_GET_BOOTSTRAP, () => buildInitialBootstrap());
+    ipcMain.handle(IPC_CHANNELS.VAULT_COPY_SECRET, (_evt, raw: unknown) => {
+      const parsed = VaultCopySecretIpcRequestSchema.parse(raw);
+      clipboardGuard.copySecretWithAutoWipe(parsed.secretText);
+    });
+    ipcMain.handle(IPC_CHANNELS.VAULT_WIPE_CLIPBOARD, () => clipboardGuard.wipeNowIfStillSecret());
+    app.on('before-quit', () => {
+      clipboardGuard.wipeNowIfStillSecret();
+      clipboardGuard.dispose();
+    });
     mainWindow = createMainWindow();
     const portalPreloadPath = path.join(app.getAppPath(), 'out', 'preload', 'preload-portal.js');
     const downloadsRoot = path.join(app.getPath('documents'), 'Carpeta_Estudio');

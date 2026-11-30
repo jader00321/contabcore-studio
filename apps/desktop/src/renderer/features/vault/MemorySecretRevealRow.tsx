@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Copy, Eye, EyeOff, KeyRound, Timer } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Eye, EyeOff, KeyRound } from 'lucide-react';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { TempPassCountdownBadge } from './TempPassCountdownBadge';
 import { VaultHealthBadge } from './VaultHealthBadge';
 
 const WIPE_SEC = 30;
@@ -11,13 +12,9 @@ export interface MemorySecretRevealRowProps {
   entry: VaultEntryMetadata;
   activePass: ActiveTempPassRecord | null;
   nowMs: number;
+  onPassExpired?: (passId: string) => void;
   onAuthError?: (message: string) => void;
 }
-
-const fmtClock = (ms: number): string => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-};
 
 /** Fila controlada en memoria con auto-enmascarado 30 s, wipe 30 s y limpieza al desmontar. */
 export function MemorySecretRevealRow({
@@ -25,6 +22,7 @@ export function MemorySecretRevealRow({
   entry,
   activePass,
   nowMs,
+  onPassExpired,
   onAuthError,
 }: MemorySecretRevealRowProps) {
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
@@ -33,6 +31,9 @@ export function MemorySecretRevealRow({
   const [rowError, setRowError] = useState<string | null>(null);
   const revealRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wipeRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const copiedActiveRef = useRef(false);
+  const bridgeRef = useRef(bridge);
+  bridgeRef.current = bridge;
 
   const stopTimers = (kind: 'reveal' | 'wipe' | 'all' = 'all') => {
     if ((kind === 'reveal' || kind === 'all') && revealRef.current !== null) {
@@ -49,13 +50,13 @@ export function MemorySecretRevealRow({
     () => () => {
       stopTimers('all');
       setRevealedSecret(null);
-      void navigator.clipboard?.writeText('').catch(() => undefined);
+      if (copiedActiveRef.current) {
+        copiedActiveRef.current = false;
+        void bridgeRef.current.wipeClipboardIfSecret().catch(() => undefined);
+      }
     },
     [],
   );
-
-  const passExpMs = activePass?.expiresAt ? Date.parse(activePass.expiresAt) : null;
-  const remainingPassMs = passExpMs !== null ? Math.max(0, passExpMs - nowMs) : null;
 
   const handleToggleReveal = async () => {
     if (revealedSecret !== null) {
@@ -96,14 +97,16 @@ export function MemorySecretRevealRow({
             copyToClipboard: true,
           })
         ).secretPlain;
-      await navigator.clipboard?.writeText(secret).catch(() => undefined);
+      await bridge.copySecretWithAutoWipe(secret);
+      copiedActiveRef.current = true;
       stopTimers('wipe');
       setCopyCountdownSec(WIPE_SEC);
       wipeRef.current = setInterval(() => {
         setCopyCountdownSec((prev) => {
           if (prev === null || prev <= 1) {
             stopTimers('wipe');
-            void navigator.clipboard?.writeText('').catch(() => undefined);
+            copiedActiveRef.current = false;
+            void bridgeRef.current.wipeClipboardIfSecret().catch(() => undefined);
             return null;
           }
           return prev - 1;
@@ -130,14 +133,12 @@ export function MemorySecretRevealRow({
           </span>
         </span>
         <div className="flex items-center gap-2">
-          {remainingPassMs !== null && (
-            <span
-              data-testid="vault-pass-countdown"
-              className="tabular-fiscal inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-950"
-            >
-              <Timer className="h-3 w-3" strokeWidth={1.75} />
-              <span>Pase Temporal: {fmtClock(remainingPassMs)}</span>
-            </span>
+          {activePass?.status === 'APROBADO' && activePass.expiresAt && (
+            <TempPassCountdownBadge
+              expiresAt={activePass.expiresAt}
+              nowMs={nowMs}
+              onExpired={() => onPassExpired?.(activePass.id)}
+            />
           )}
           <VaultHealthBadge status={entry.healthStatus} />
         </div>

@@ -17,6 +17,8 @@ export const IPC_CHANNELS = {
   PORTAL_OPEN_CLIENT_FOLDER: 'portal:open-client-folder',
   PORTAL_SWITCH_TAB: 'portal:switch-tab',
   VAULT_REVEAL_SECRET: 'vault:reveal-secret',
+  VAULT_COPY_SECRET: 'vault:copy-secret',
+  VAULT_WIPE_CLIPBOARD: 'vault:wipe-clipboard',
   DOWNLOADS_CONFIGURE_ROOT: 'downloads:configure-root',
   IMPORTER_PARSE_XLSX: 'importer:parse-xlsx',
   BACKUP_MANAGE: 'backup:manage',
@@ -104,6 +106,10 @@ export const VaultRevealIpcRequestSchema = z.object({
   copyToClipboard: z.boolean().default(false),
 });
 
+export const VaultCopySecretIpcRequestSchema = z.object({
+  secretText: z.string().min(1),
+});
+
 export const NetworkDiscoverAndPairRequestSchema = z.object({
   mode: z.enum(['DISCOVER_MDNS', 'PAIR_WITH_CODE']),
   host: z.string().trim().min(3).optional(),
@@ -166,5 +172,7 @@ export interface ContabCoreBridgeApi {
   closePortalView: (viewId: string) => Promise<boolean>;
   openClientFolder: (payload: PortalOpenClientFolderRequest) => Promise<string>;
   archiveInlinePdf: (payload: PortalArchiveInlinePdfRequest) => Promise<string>;
+  copySecretWithAutoWipe?: (secretText: string) => Promise<void>;
+  wipeClipboardIfSecret?: () => Promise<boolean>;
   onEventPush: (listener: (event: IpcEventPushPayload) => void) => () => void;
 }

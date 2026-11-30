@@ -16,6 +16,7 @@ import {
 } from '../crypto/tls-identity';
 import { runImmediateTransaction } from '../db/connection';
 import type { PilotOpenLicenseProvider } from '../licensing/pilot-open-provider';
+import type { SocketHub } from '../realtime/socket-hub';
 
 const SYNC_SEQ_TABLES = (
   'studio_settings,license_state,users,paired_devices,clients,client_tags,client_assignments,' +
@@ -31,6 +32,8 @@ export interface ServerRuntimeContext {
   appVersion: string;
   backupDir?: string;
   io: SocketIoServer;
+  socketHub: SocketHub;
+  expireDuePasses?: () => void;
   getEndpoints: () => SignedNetworkEndpointsPayload;
   now: () => Date;
   isShuttingDown: () => boolean;
@@ -135,7 +138,7 @@ export function issueUserSession(
 const SESSION_LOOKUP_SQL =
   'SELECT s.id AS session_id, s.expires_at, s.revoked_at, s.transport_mode, u.id AS user_id, u.username, u.full_name, u.role, u.can_view_secrets_direct, u.secret_scope, u.offline_cache_policy, u.is_active AS user_is_active, d.id AS paired_device_pk, d.device_id AS external_device_id, d.node_role, d.is_revoked AS device_is_revoked FROM user_sessions s JOIN users u ON u.id = s.user_id JOIN paired_devices d ON d.id = s.device_id WHERE s.token_hash_sha256 = ?';
 const ACTIVE_PASS_SQL =
-  "SELECT id FROM temp_access_passes WHERE worker_user_id = ? AND client_id = ? AND vault_entry_id = ? AND status = 'APROBADO' AND expires_at IS NOT NULL AND expires_at > ? LIMIT 1";
+  "SELECT id, expires_at FROM temp_access_passes WHERE worker_user_id = ? AND client_id = ? AND vault_entry_id = ? AND status = 'APROBADO' AND expires_at IS NOT NULL";
 
 /** Verifica firma Ed25519 del token opaco y validez activa en user_sessions, users y paired_devices. */
 export function authenticateToken(
@@ -251,8 +254,16 @@ export function canRevealVaultEntry(
     isAssignedClient,
     isSupervisedClient: actor.role === 'OPERATIONAL_ADMIN' ? true : isAssignedClient,
   });
+  const nowMs = Date.parse(nowIso);
+  const approvedPasses = db.prepare(ACTIVE_PASS_SQL).all(actor.userId, clientId, vaultEntryId) as {
+    id: string;
+    expires_at: string;
+  }[];
   return (
     directAllowed ||
-    Boolean(db.prepare(ACTIVE_PASS_SQL).get(actor.userId, clientId, vaultEntryId, nowIso))
+    approvedPasses.some((row) => {
+      const expMs = Date.parse(row.expires_at);
+      return Number.isFinite(expMs) && expMs > nowMs;
+    })
   );
 }

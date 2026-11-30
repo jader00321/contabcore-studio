@@ -183,6 +183,8 @@ export async function registerVaultBaseRoutes(
       return reply.code(404).send({ error: 'VAULT_ENTRY_NOT_FOUND' });
     }
 
+    ctx.expireDuePasses?.();
+
     if (!canRevealVaultEntry(ctx.db, actor, clientId, vaultEntryId, nowIso)) {
       appendAuditEvent(ctx.db, {
         eventType: 'VAULT_REVEAL_DENIED',

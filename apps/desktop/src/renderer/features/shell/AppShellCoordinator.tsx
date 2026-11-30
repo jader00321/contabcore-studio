@@ -129,10 +129,10 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   }, [acquireOcclusion, closeNotificationsPopover, notificationsOpen]);
 
   const handleLockPin = useCallback(() => {
-    void navigator.clipboard?.writeText('').catch(() => undefined);
+    void bridge.wipeClipboardIfSecret().catch(() => undefined);
     lockWithPin();
     void acquireOcclusion({ id: 'pin-lock', reason: 'pin-lock', closeOnEsc: false });
-  }, [acquireOcclusion, lockWithPin]);
+  }, [acquireOcclusion, bridge, lockWithPin]);
 
   const handleUnlocked = useCallback(() => {
     unlockSession();

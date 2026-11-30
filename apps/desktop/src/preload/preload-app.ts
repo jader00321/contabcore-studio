@@ -8,6 +8,7 @@ import {
   PortalSetOverlayStateRequestSchema,
   PortalSwitchTabRequestSchema,
   PortalViewActionRequestSchema,
+  VaultCopySecretIpcRequestSchema,
   type BootstrapResponse,
   type ContabCoreBridgeApi,
   type IpcEventPushPayload,
@@ -49,6 +50,15 @@ const bridgeApi: ContabCoreBridgeApi = {
       IPC_CHANNELS.PORTAL_ARCHIVE_INLINE_PDF,
       PortalArchiveInlinePdfRequestSchema.parse(payload),
     ),
+
+  copySecretWithAutoWipe: (secretText): Promise<void> =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.VAULT_COPY_SECRET,
+      VaultCopySecretIpcRequestSchema.parse({ secretText }),
+    ),
+
+  wipeClipboardIfSecret: (): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.VAULT_WIPE_CLIPBOARD),
 
   onEventPush: (listener: (event: IpcEventPushPayload) => void): (() => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, rawPayload: unknown): void => {

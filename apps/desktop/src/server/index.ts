@@ -3,14 +3,11 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
+import type { TempPassDuration } from '@contabcore/shared';
 import { Bonjour, type Service as BonjourService } from 'bonjour-service';
 import fastify, { type FastifyInstance } from 'fastify';
 import { Server as SocketIoServer } from 'socket.io';
-import {
-  authenticateToken,
-  extractBearerToken,
-  type ServerRuntimeContext,
-} from './auth/auth-middleware';
+import { authenticateToken, type ServerRuntimeContext } from './auth/auth-middleware';
 import {
   loadOrCreateServerTlsIdentity,
   signNetworkEndpoints,
@@ -21,12 +18,15 @@ import { wipeBuffer } from './crypto/vault-cipher';
 import { closeDatabaseCleanly } from './db/connection';
 import { initializeServerDatabase } from './db/migrator';
 import { PilotOpenLicenseProvider } from './licensing/pilot-open-provider';
+import { SocketHub } from './realtime/socket-hub';
 import { registerAuthPairingRoutes } from './routes/auth-pairing.routes';
 import { registerClientsRoutes } from './routes/clients.routes';
 import { registerImporterRoutes } from './routes/importer.routes';
+import { registerPassesRoutes } from './routes/passes.routes';
 import { registerPortalsDownloadsRoutes } from './routes/portals-downloads.routes';
 import { registerStudioUsersRoutes } from './routes/studio-users.routes';
 import { registerVaultBaseRoutes } from './routes/vault-base.routes';
+import { TempPassService } from './vault/temp-pass-service';
 
 export const DEFAULT_SERVER_PORT = 4820;
 
@@ -45,6 +45,7 @@ export interface EmbeddedServerOptions {
   secretWrapper?: SecretWrapAdapter;
   enableMdns?: boolean;
   nowProvider?: () => Date;
+  tempPassDurationOverridesMs?: Partial<Record<TempPassDuration, number>>;
 }
 
 export interface EmbeddedServerStartResult {
@@ -60,6 +61,8 @@ export interface EmbeddedServerStartResult {
 export interface EmbeddedServerHandle {
   readonly app: FastifyInstance;
   readonly io: SocketIoServer;
+  readonly socketHub: SocketHub;
+  readonly tempPassService: TempPassService;
   readonly db: Awaited<ReturnType<typeof initializeServerDatabase>>['db'];
   readonly tlsIdentity: ServerTlsIdentity;
   start: () => Promise<EmbeddedServerStartResult>;
@@ -120,6 +123,11 @@ export async function createEmbeddedServer(
     });
 
     const io = new SocketIoServer(app.server, { cors: { origin: false } });
+    const socketHub = new SocketHub(io);
+    const tempPassService = new TempPassService(db, socketHub, {
+      nowProvider,
+      durationMsOverrides: options.tempPassDurationOverridesMs,
+    });
     let boundPort = requestedPort;
     let isStopping = false;
     let bonjour: Bonjour | null = null;
@@ -162,6 +170,8 @@ export async function createEmbeddedServer(
           ? path.join(path.dirname(options.dbPath), 'backups')
           : undefined),
       io,
+      socketHub,
+      expireDuePasses: () => tempPassService.expireDuePasses(),
       getEndpoints,
       now: nowProvider,
       isShuttingDown: () => isStopping,
@@ -185,38 +195,20 @@ export async function createEmbeddedServer(
       });
     });
 
-    io.use((socket, next) => {
-      const authToken =
-        typeof socket.handshake.auth?.token === 'string'
-          ? socket.handshake.auth.token
-          : extractBearerToken(socket.handshake.headers.authorization);
-      const actor = authenticateToken(
-        db,
-        authToken,
-        tlsIdentity.serverIdentityPubPem,
-        nowProvider(),
-      );
-      if (!actor) return next(new Error('UNAUTHORIZED'));
-      socket.data.actor = actor;
-      return next();
-    });
-
-    io.on('connection', (socket) => {
-      const actor = socket.data.actor as { userId: string; deviceId: string } | undefined;
-      if (actor) {
-        void socket.join(`user:${actor.userId}`);
-        void socket.join(`device:${actor.deviceId}`);
-      }
-    });
+    socketHub.attachConnectionHandlers((rawToken) =>
+      authenticateToken(db, rawToken, tlsIdentity.serverIdentityPubPem, nowProvider()),
+    );
 
     await app.register(async (instance) => registerAuthPairingRoutes(instance, ctx));
     await app.register(async (instance) => registerStudioUsersRoutes(instance, ctx));
     await app.register(async (instance) => registerClientsRoutes(instance, ctx));
     await app.register(async (instance) => registerVaultBaseRoutes(instance, ctx));
+    await app.register(async (instance) => registerPassesRoutes(instance, ctx, tempPassService));
     await app.register(async (instance) => registerImporterRoutes(instance, ctx));
     await app.register(async (instance) => registerPortalsDownloadsRoutes(instance, ctx));
 
     const start = async (): Promise<EmbeddedServerStartResult> => {
+      tempPassService.rehydrateActiveTimers();
       await app.listen({ host, port: requestedPort });
       const addr = app.server.address() as AddressInfo | null;
       if (addr && typeof addr.port === 'number') boundPort = addr.port;
@@ -256,8 +248,9 @@ export async function createEmbeddedServer(
       if (stopPromise) return stopPromise;
       stopPromise = (async () => {
         isStopping = true;
+        tempPassService.dispose();
         try {
-          io.emit('system:server_stopping', { serverTimeUtc: nowProvider().toISOString() });
+          socketHub.emitServerStopping(nowProvider().toISOString());
           if (bonjour) {
             await new Promise<void>((resolve) => {
               const timer = setTimeout(resolve, 400);
@@ -283,7 +276,7 @@ export async function createEmbeddedServer(
       return stopPromise;
     };
 
-    return { app, io, db, tlsIdentity, start, stop };
+    return { app, io, socketHub, tempPassService, db, tlsIdentity, start, stop };
   } catch (err) {
     closeDatabaseCleanly(db);
     wipeBuffer(vmkCopy);
