@@ -75,6 +75,26 @@ export const RealtimeEventPayloadsSchema = z.discriminatedUnion('event', [
     success: z.boolean(),
   }),
   z.object({
+    event: z.literal('backup:usb_sync_started'),
+    usbDeviceId: z.string().uuid(),
+    label: z.string().min(1),
+    fileName: z.string().min(1),
+  }),
+  z.object({
+    event: z.literal('backup:usb_sync_completed'),
+    usbDeviceId: z.string().uuid(),
+    label: z.string().min(1),
+    fileName: z.string().min(1),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/i),
+    sizeBytes: z.number().int().min(0),
+  }),
+  z.object({
+    event: z.literal('backup:usb_sync_failed'),
+    usbDeviceId: z.string().uuid(),
+    label: z.string().min(1),
+    reason: z.string().min(1),
+  }),
+  z.object({
     event: z.literal('portals:config_updated'),
     configVersion: z.string().min(3),
   }),

@@ -9,6 +9,8 @@ import {
 import type Database from 'better-sqlite3';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Server as SocketIoServer } from 'socket.io';
+import type { DpapiBackend } from '../../main/security/dpapi-vmk-store';
+import type { GoogleDriveBackupClient } from '../backups/google-drive-client';
 import {
   signOpaqueSessionToken,
   verifyOpaqueSessionTokenSignature,
@@ -33,6 +35,9 @@ export interface ServerRuntimeContext {
   appVersion: string;
   backupDir?: string;
   updatesDir?: string;
+  dpapiBackend?: DpapiBackend;
+  getBackupRecoveryKey?: () => string;
+  driveClient?: GoogleDriveBackupClient;
   io: SocketIoServer;
   socketHub: SocketHub;
   expireDuePasses?: () => void;

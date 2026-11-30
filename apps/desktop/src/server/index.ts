@@ -8,6 +8,9 @@ import { Bonjour, type Service as BonjourService } from 'bonjour-service';
 import fastify, { type FastifyInstance } from 'fastify';
 import { Server as SocketIoServer } from 'socket.io';
 import { authenticateToken, type ServerRuntimeContext } from './auth/auth-middleware';
+import type { DpapiBackend } from '../main/security/dpapi-vmk-store';
+import { GoogleDriveBackupClient, type DriveFetchLike } from './backups/google-drive-client';
+import { generateRecoveryKey } from './crypto/recovery-key';
 import {
   loadOrCreateServerTlsIdentity,
   signNetworkEndpoints,
@@ -20,6 +23,7 @@ import { initializeServerDatabase } from './db/migrator';
 import { PilotOpenLicenseProvider } from './licensing/pilot-open-provider';
 import { SocketHub } from './realtime/socket-hub';
 import { registerAuthPairingRoutes } from './routes/auth-pairing.routes';
+import { registerBackupsRoutes } from './routes/backups.routes';
 import { registerClientsRoutes } from './routes/clients.routes';
 import { registerImporterRoutes } from './routes/importer.routes';
 import { registerPassesRoutes } from './routes/passes.routes';
@@ -47,6 +51,10 @@ export interface EmbeddedServerOptions {
   tailscaleHostOverride?: string | null;
   extraSanIps?: readonly string[];
   secretWrapper?: SecretWrapAdapter;
+  dpapiBackend?: DpapiBackend;
+  backupRecoveryKey?: string;
+  driveClient?: GoogleDriveBackupClient;
+  driveFetchImpl?: DriveFetchLike;
   enableMdns?: boolean;
   nowProvider?: () => Date;
   tempPassDurationOverridesMs?: Partial<Record<TempPassDuration, number>>;
@@ -164,6 +172,21 @@ export async function createEmbeddedServer(
 
     let activePortalsManifest: PortalsConfigManifest | null =
       options.initialPortalsManifest ?? null;
+    const backupDir =
+      options.backupDir ??
+      (options.dbPath !== ':memory:'
+        ? path.join(path.dirname(options.dbPath), 'backups')
+        : undefined);
+    const serverRecoveryKey = options.backupRecoveryKey ?? generateRecoveryKey();
+    const driveClient =
+      options.driveClient ??
+      new GoogleDriveBackupClient({
+        db,
+        vmk: vmkCopy,
+        tokenStorePath: path.join(options.identityDir, 'drive-oauth-tokens.enc.json'),
+        fetchImpl: options.driveFetchImpl,
+        now: nowProvider,
+      });
 
     const ctx: ServerRuntimeContext = {
       db,
@@ -171,16 +194,15 @@ export async function createEmbeddedServer(
       tlsIdentity,
       licenseProvider,
       appVersion,
-      backupDir:
-        options.backupDir ??
-        (options.dbPath !== ':memory:'
-          ? path.join(path.dirname(options.dbPath), 'backups')
-          : undefined),
+      backupDir,
       updatesDir:
         options.updatesDir ??
         (options.dbPath !== ':memory:'
           ? path.join(path.dirname(options.dbPath), 'updates')
           : undefined),
+      dpapiBackend: options.dpapiBackend,
+      getBackupRecoveryKey: () => serverRecoveryKey,
+      driveClient,
       io,
       socketHub,
       expireDuePasses: () => tempPassService.expireDuePasses(),
@@ -215,15 +237,21 @@ export async function createEmbeddedServer(
       authenticateToken(db, rawToken, tlsIdentity.serverIdentityPubPem, nowProvider()),
     );
 
-    await app.register(async (instance) => registerAuthPairingRoutes(instance, ctx));
-    await app.register(async (instance) => registerStudioUsersRoutes(instance, ctx));
-    await app.register(async (instance) => registerClientsRoutes(instance, ctx));
-    await app.register(async (instance) => registerVaultBaseRoutes(instance, ctx));
-    await app.register(async (instance) => registerPassesRoutes(instance, ctx, tempPassService));
-    await app.register(async (instance) => registerImporterRoutes(instance, ctx));
-    await app.register(async (instance) => registerPortalsDownloadsRoutes(instance, ctx));
-    await app.register(async (instance) => registerUpdatesRoutes(instance, ctx));
-    await app.register(async (instance) => registerSyncRoutes(instance, ctx));
+    for (const register of [
+      registerAuthPairingRoutes,
+      registerStudioUsersRoutes,
+      registerClientsRoutes,
+      registerVaultBaseRoutes,
+      (instance: FastifyInstance, c: ServerRuntimeContext) =>
+        registerPassesRoutes(instance, c, tempPassService),
+      registerImporterRoutes,
+      registerPortalsDownloadsRoutes,
+      registerUpdatesRoutes,
+      registerSyncRoutes,
+      registerBackupsRoutes,
+    ]) {
+      await app.register(async (instance) => register(instance, ctx));
+    }
 
     const start = async (): Promise<EmbeddedServerStartResult> => {
       tempPassService.rehydrateActiveTimers();

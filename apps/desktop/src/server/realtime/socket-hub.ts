@@ -176,4 +176,30 @@ export class SocketHub {
     });
     this.io.emit('portals:config_updated', event);
   }
+
+  private emitUsbSyncAdmin(eventName: string, rawPayload: Record<string, unknown>): void {
+    const event = RealtimeEventPayloadsSchema.parse({ event: eventName, ...rawPayload });
+    this.io.to(roleRoom('SUPERADMIN')).to(roleRoom('OPERATIONAL_ADMIN')).emit(eventName, event);
+  }
+
+  /** Emite backup:usb_sync_started cuando una USB autorizada comienza a sincronizarse. */
+  emitUsbSyncStarted(payload: { usbDeviceId: string; label: string; fileName: string }): void {
+    this.emitUsbSyncAdmin('backup:usb_sync_started', payload);
+  }
+
+  /** Emite backup:usb_sync_completed tras validar SHA-256 exacto en la USB destino. */
+  emitUsbSyncCompleted(payload: {
+    usbDeviceId: string;
+    label: string;
+    fileName: string;
+    sha256: string;
+    sizeBytes: number;
+  }): void {
+    this.emitUsbSyncAdmin('backup:usb_sync_completed', payload);
+  }
+
+  /** Emite backup:usb_sync_failed cuando falla la copia o verificacion SHA-256 en USB. */
+  emitUsbSyncFailed(payload: { usbDeviceId: string; label: string; reason: string }): void {
+    this.emitUsbSyncAdmin('backup:usb_sync_failed', payload);
+  }
 }
