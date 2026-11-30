@@ -18,8 +18,13 @@ import {
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { UserRole } from '@contabcore/shared';
-import type { AuthSessionState, UiNotificationItem } from '../../hooks/useAuthSessionStore';
+import type {
+  AuthSessionState,
+  AvailableUpdateInfo,
+  UiNotificationItem,
+} from '../../hooks/useAuthSessionStore';
 import { isOfflineReadOnly } from '../../services/contingency-guard';
+import { NotificationPopover } from './NotificationPopover';
 
 const ROLE_META: Record<UserRole, { cls: string; Icon: typeof Crown }> = {
   SUPERADMIN: { cls: 'bg-blue-50 text-blue-900 border-blue-200', Icon: Crown },
@@ -38,6 +43,8 @@ export interface TopBarProps {
   serverPort: number;
   connectedClientsCount: number;
   notifications: UiNotificationItem[];
+  availableUpdate: AvailableUpdateInfo | null;
+  portalsConfigVersion: string | null;
   serverPopoverOpen: boolean;
   notificationsPopoverOpen: boolean;
   onOpenOmniSearch: () => void;
@@ -48,6 +55,7 @@ export interface TopBarProps {
   onToggleNotificationsPopover: () => void;
   onCloseNotificationsPopover: () => void;
   onMarkNotificationRead: (id: string) => void;
+  onInstallUpdateRestart: () => Promise<void> | void;
 }
 
 /** Barra superior persistente con Marca Blanca, buscador Ctrl+K, transporte vivo y boton servidor 1-clic. */
@@ -176,43 +184,16 @@ export function TopBar(p: TopBarProps) {
               </span>
             )}
           </button>
-          {p.notificationsPopoverOpen && (
-            <div
-              role="dialog"
-              aria-label="Centro de Notificaciones"
-              data-testid="topbar-notifications-popover"
-              className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-300 bg-white p-3 shadow-lg"
-            >
-              <div className="mb-2 flex items-center justify-between border-b border-slate-200 pb-2">
-                <span className="text-xs font-bold text-slate-900">Notificaciones</span>
-                <button
-                  type="button"
-                  onClick={p.onCloseNotificationsPopover}
-                  aria-label="Cerrar notificaciones"
-                >
-                  <X className="h-4 w-4 text-slate-500" />
-                </button>
-              </div>
-              {p.notifications.length === 0 ? (
-                <p className="py-3 text-center text-xs text-slate-500">
-                  Sin notificaciones recientes.
-                </p>
-              ) : (
-                <ul className="max-h-56 space-y-2 overflow-y-auto">
-                  {p.notifications.map((n) => (
-                    <li
-                      key={n.id}
-                      onClick={() => p.onMarkNotificationRead(n.id)}
-                      className={`cursor-pointer rounded border p-2 text-xs ${n.read ? 'border-slate-200 bg-slate-50' : 'border-blue-200 bg-blue-50'}`}
-                    >
-                      <p className="font-semibold text-slate-900">{n.title}</p>
-                      <p className="text-slate-600">{n.detail}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+          <NotificationPopover
+            open={p.notificationsPopoverOpen}
+            notifications={p.notifications}
+            availableUpdate={p.availableUpdate}
+            portalsConfigVersion={p.portalsConfigVersion}
+            transportMode={p.transportMode}
+            onClose={p.onCloseNotificationsPopover}
+            onMarkNotificationRead={p.onMarkNotificationRead}
+            onInstallUpdateRestart={p.onInstallUpdateRestart}
+          />
         </div>
         <button
           type="button"

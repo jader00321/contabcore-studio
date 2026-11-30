@@ -38,40 +38,65 @@ export interface AppShellCoordinatorProps {
   bootstrap: BootstrapResponse;
 }
 
+function useOccludedOverlay(id: string, blocked = false) {
+  const { isOverlayReady, acquireOcclusion, releaseOcclusion } = useOverlayOcclusion();
+  const [isOpen, setIsOpen] = useState(false);
+
+  const close = useCallback(() => {
+    setIsOpen(false);
+    void releaseOcclusion(id);
+  }, [id, releaseOcclusion]);
+
+  const open = useCallback(() => {
+    if (blocked) return;
+    setIsOpen(true);
+    void acquireOcclusion({ id, reason: id, closeOnEsc: true, onEscClose: close });
+  }, [acquireOcclusion, blocked, close, id]);
+
+  const toggle = useCallback(() => {
+    if (isOpen) close();
+    else open();
+  }, [close, isOpen, open]);
+
+  return { readyOpen: isOpen && isOverlayReady(id), open, close, toggle };
+}
+
 function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
   const { isOverlayReady, acquireOcclusion, releaseOcclusion, subscribeShortcuts } =
     useOverlayOcclusion();
-  const [omniOpen, setOmniOpen] = useState(false);
-  const [serverPopoverOpen, setServerPopoverOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [retryingConnection, setRetryingConnection] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<'summary' | 'vault'>('summary');
 
-  const currentUser = useAuthSessionStore((s) => s.currentUser) ?? DEFAULT_FALLBACK_USER;
-  const transportMode = useAuthSessionStore((s) => s.transportMode);
-  const latencyMs = useAuthSessionStore((s) => s.latencyMs);
-  const lastSyncAt = useAuthSessionStore((s) => s.lastSyncAt);
-  const cacheExpiresAt = useAuthSessionStore((s) => s.cacheExpiresAt);
-  const cachePurgeNotice = useAuthSessionStore((s) => s.cachePurgeNotice);
-  const serverState = useAuthSessionStore((s) => s.serverState);
-  const serverPort = useAuthSessionStore((s) => s.serverPort);
-  const connectedClientsCount = useAuthSessionStore((s) => s.connectedClientsCount);
-  const activeRoute = useAuthSessionStore((s) => s.activeRoute);
-  const sidebarCollapsed = useAuthSessionStore((s) => s.sidebarCollapsed);
-  const isPinLocked = useAuthSessionStore((s) => s.isPinLocked);
-  const failedPinAttempts = useAuthSessionStore((s) => s.failedPinAttempts);
-  const pinLockRequiresPassword = useAuthSessionStore((s) => s.pinLockRequiresPassword);
-  const notifications = useAuthSessionStore((s) => s.notifications);
-  const quickSearchClients = useAuthSessionStore((s) => s.quickSearchClients);
-  const setActiveRoute = useAuthSessionStore((s) => s.setActiveRoute);
-  const toggleSidebar = useAuthSessionStore((s) => s.toggleSidebar);
-  const lockWithPin = useAuthSessionStore((s) => s.lockWithPin);
-  const recordPinFailure = useAuthSessionStore((s) => s.recordPinFailure);
-  const unlockSession = useAuthSessionStore((s) => s.unlockSession);
-  const setServerState = useAuthSessionStore((s) => s.setServerState);
-  const setTransportMode = useAuthSessionStore((s) => s.setTransportMode);
-  const setCachePurgeNotice = useAuthSessionStore((s) => s.setCachePurgeNotice);
-  const markNotificationRead = useAuthSessionStore((s) => s.markNotificationRead);
+  const {
+    currentUser: rawCurrentUser,
+    transportMode,
+    latencyMs,
+    lastSyncAt,
+    cacheExpiresAt,
+    cachePurgeNotice,
+    serverState,
+    serverPort,
+    connectedClientsCount,
+    activeRoute,
+    sidebarCollapsed,
+    isPinLocked,
+    failedPinAttempts,
+    pinLockRequiresPassword,
+    notifications,
+    availableUpdate,
+    portalsConfigVersion,
+    quickSearchClients,
+    setActiveRoute,
+    toggleSidebar,
+    lockWithPin,
+    recordPinFailure,
+    unlockSession,
+    setServerState,
+    setTransportMode,
+    setCachePurgeNotice,
+    markNotificationRead,
+  } = useAuthSessionStore();
+  const currentUser = rawCurrentUser ?? DEFAULT_FALLBACK_USER;
 
   const workspaceClients = useWorkspaceStore((s) => s.clients);
   const selectedClientIdFor360 = useWorkspaceStore((s) => s.selectedClientIdFor360);
@@ -84,57 +109,9 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
     SHELL_NAV_CATALOG.find((item) => item.id === activeRoute) ?? SHELL_NAV_CATALOG[0]!;
   const isContingencyOffline = isOfflineReadOnly(transportMode);
 
-  const closeOmni = useCallback(() => {
-    setOmniOpen(false);
-    void releaseOcclusion('omni-search');
-  }, [releaseOcclusion]);
-
-  const openOmni = useCallback(() => {
-    if (isPinLocked) return;
-    setOmniOpen(true);
-    void acquireOcclusion({
-      id: 'omni-search',
-      reason: 'omni-search',
-      closeOnEsc: true,
-      onEscClose: closeOmni,
-    });
-  }, [acquireOcclusion, closeOmni, isPinLocked]);
-
-  const closeServerPopover = useCallback(() => {
-    setServerPopoverOpen(false);
-    void releaseOcclusion('server-popover');
-  }, [releaseOcclusion]);
-
-  const toggleServerPopover = useCallback(() => {
-    if (serverPopoverOpen) closeServerPopover();
-    else {
-      setServerPopoverOpen(true);
-      void acquireOcclusion({
-        id: 'server-popover',
-        reason: 'server-popover',
-        closeOnEsc: true,
-        onEscClose: closeServerPopover,
-      });
-    }
-  }, [acquireOcclusion, closeServerPopover, serverPopoverOpen]);
-
-  const closeNotificationsPopover = useCallback(() => {
-    setNotificationsOpen(false);
-    void releaseOcclusion('notifications-popover');
-  }, [releaseOcclusion]);
-
-  const toggleNotificationsPopover = useCallback(() => {
-    if (notificationsOpen) closeNotificationsPopover();
-    else {
-      setNotificationsOpen(true);
-      void acquireOcclusion({
-        id: 'notifications-popover',
-        reason: 'notifications-popover',
-        closeOnEsc: true,
-        onEscClose: closeNotificationsPopover,
-      });
-    }
-  }, [acquireOcclusion, closeNotificationsPopover, notificationsOpen]);
+  const omni = useOccludedOverlay('omni-search', isPinLocked);
+  const serverPopover = useOccludedOverlay('server-popover');
+  const notifPopover = useOccludedOverlay('notification-popover');
 
   const handleLockPin = useCallback(() => {
     void bridge.wipeClipboardIfSecret().catch(() => undefined);
@@ -147,6 +124,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
     void releaseOcclusion('pin-lock');
   }, [releaseOcclusion, unlockSession]);
 
+  const { open: openOmni } = omni;
   useEffect(() => {
     return subscribeShortcuts((shortcut) => {
       if (shortcut === 'TOGGLE_SIDEBAR') {
@@ -249,16 +227,19 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
         serverPort={serverPort}
         connectedClientsCount={connectedClientsCount}
         notifications={notifications}
-        serverPopoverOpen={serverPopoverOpen && isOverlayReady('server-popover')}
-        notificationsPopoverOpen={notificationsOpen && isOverlayReady('notifications-popover')}
-        onOpenOmniSearch={openOmni}
+        availableUpdate={availableUpdate}
+        portalsConfigVersion={portalsConfigVersion}
+        serverPopoverOpen={serverPopover.readyOpen}
+        notificationsPopoverOpen={notifPopover.readyOpen}
+        onOpenOmniSearch={omni.open}
         onLockPin={handleLockPin}
-        onToggleServerPopover={toggleServerPopover}
-        onCloseServerPopover={closeServerPopover}
+        onToggleServerPopover={serverPopover.toggle}
+        onCloseServerPopover={serverPopover.close}
         onToggleServerRunning={() => void handleToggleServerRunning()}
-        onToggleNotificationsPopover={toggleNotificationsPopover}
-        onCloseNotificationsPopover={closeNotificationsPopover}
+        onToggleNotificationsPopover={notifPopover.toggle}
+        onCloseNotificationsPopover={notifPopover.close}
         onMarkNotificationRead={markNotificationRead}
+        onInstallUpdateRestart={() => bridge.triggerUpdateAndRestart().then(() => undefined)}
       />
 
       <ContingencyReadOnlyBanner
@@ -304,7 +285,7 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
               bridge={bridge}
               currentUser={currentUser}
               isContingencyOffline={isContingencyOffline}
-              onOpenOmniSearch={openOmni}
+              onOpenOmniSearch={omni.open}
               onNavigateToBoard={() => setActiveRoute('board')}
               onOpenClient360={(cid) => openDrawer360(cid, 'vault')}
             />
@@ -330,10 +311,10 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
       </div>
 
       <OmniSearchModal
-        open={omniOpen && isOverlayReady('omni-search')}
+        open={omni.readyOpen}
         userRole={currentUser.role}
         clients={quickSearchClients.length > 0 ? quickSearchClients : workspaceClients}
-        onClose={closeOmni}
+        onClose={omni.close}
         onSelectRoute={setActiveRoute}
         onSelectClientPortal={(client) => void handleLaunchClientPortal(client)}
         onSelectClient360={(client) => {
@@ -371,12 +352,32 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
 export function AppShellCoordinator({ bridge, bootstrap }: AppShellCoordinatorProps) {
   const setTransportMode = useAuthSessionStore((s) => s.setTransportMode);
   const pushNotification = useAuthSessionStore((s) => s.pushNotification);
+  const setAvailableUpdate = useAuthSessionStore((s) => s.setAvailableUpdate);
+  const setPortalsConfigVersion = useAuthSessionStore((s) => s.setPortalsConfigVersion);
 
   const handleBridgeEvent = useCallback(
     (event: IpcEventPushPayload) => {
       const ws = useWorkspaceStore.getState();
       if (event.type === 'transport:changed') {
         setTransportMode(event.transportMode, event.latencyMs);
+      } else if (event.type === 'system:update-available') {
+        setAvailableUpdate({ version: event.version, releaseNotes: event.releaseNotes });
+        pushNotification({
+          id: `update-${event.version}`,
+          tab: 'system',
+          title: `Actualizacion LAN v${event.version} disponible`,
+          detail: event.releaseNotes ?? 'Lista para aplicar desde servidor local.',
+          createdAt: new Date().toISOString(),
+        });
+      } else if (event.type === 'portals:config-updated') {
+        setPortalsConfigVersion(event.configVersion);
+        pushNotification({
+          id: `portals-${event.configVersion}`,
+          tab: 'system',
+          title: `Portales actualizados v${event.configVersion}`,
+          detail: 'Selectores recargados en caliente sin cerrar sesiones activas.',
+          createdAt: new Date().toISOString(),
+        });
       } else if (event.type === 'portal:download-completed') {
         pushNotification({
           id: `dl-${Date.now()}`,
@@ -413,7 +414,7 @@ export function AppShellCoordinator({ bridge, bootstrap }: AppShellCoordinatorPr
         }
       }
     },
-    [bridge, pushNotification, setTransportMode],
+    [bridge, pushNotification, setAvailableUpdate, setPortalsConfigVersion, setTransportMode],
   );
 
   return (

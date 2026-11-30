@@ -34,6 +34,11 @@ export interface UiNotificationItem {
   read: boolean;
 }
 
+export interface AvailableUpdateInfo {
+  version: string;
+  releaseNotes?: string;
+}
+
 export interface QuickSearchClientItem {
   id: string;
   ruc: string | null;
@@ -61,6 +66,8 @@ export interface AuthSessionState {
   pinLockRequiresPassword: boolean;
   notifications: UiNotificationItem[];
   quickSearchClients: QuickSearchClientItem[];
+  availableUpdate: AvailableUpdateInfo | null;
+  portalsConfigVersion: string | null;
 
   applyBootstrap: (bootstrap: BootstrapResponse) => void;
   setSessionUser: (user: AuthUserProfile | null) => void;
@@ -80,6 +87,8 @@ export interface AuthSessionState {
   pushNotification: (item: Omit<UiNotificationItem, 'read'>) => void;
   markNotificationRead: (id: string) => void;
   setQuickSearchClients: (clients: QuickSearchClientItem[]) => void;
+  setAvailableUpdate: (update: AvailableUpdateInfo | null) => void;
+  setPortalsConfigVersion: (version: string | null) => void;
   resetSessionState: () => void;
 }
 
@@ -104,6 +113,8 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
   pinLockRequiresPassword: false,
   notifications: [],
   quickSearchClients: [],
+  availableUpdate: null,
+  portalsConfigVersion: null,
 
   applyBootstrap: (bootstrap) =>
     set((state) => ({
@@ -180,6 +191,10 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
 
   setQuickSearchClients: (quickSearchClients) => set({ quickSearchClients }),
 
+  setAvailableUpdate: (availableUpdate) => set({ availableUpdate }),
+
+  setPortalsConfigVersion: (portalsConfigVersion) => set({ portalsConfigVersion }),
+
   resetSessionState: () =>
     set({
       currentUser: null,
@@ -192,5 +207,7 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
       pinLockRequiresPassword: false,
       notifications: [],
       quickSearchClients: [],
+      availableUpdate: null,
+      portalsConfigVersion: null,
     }),
 }));

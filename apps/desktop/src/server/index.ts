@@ -3,7 +3,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import type { TempPassDuration } from '@contabcore/shared';
+import type { PortalsConfigManifest, TempPassDuration } from '@contabcore/shared';
 import { Bonjour, type Service as BonjourService } from 'bonjour-service';
 import fastify, { type FastifyInstance } from 'fastify';
 import { Server as SocketIoServer } from 'socket.io';
@@ -26,6 +26,7 @@ import { registerPassesRoutes } from './routes/passes.routes';
 import { registerPortalsDownloadsRoutes } from './routes/portals-downloads.routes';
 import { registerStudioUsersRoutes } from './routes/studio-users.routes';
 import { registerSyncRoutes } from './routes/sync.routes';
+import { registerUpdatesRoutes } from './routes/updates.routes';
 import { registerVaultBaseRoutes } from './routes/vault-base.routes';
 import { TempPassService } from './vault/temp-pass-service';
 
@@ -36,6 +37,8 @@ export interface EmbeddedServerOptions {
   identityDir: string;
   migrationsDir?: string;
   backupDir?: string;
+  updatesDir?: string;
+  initialPortalsManifest?: PortalsConfigManifest | null;
   host?: string;
   port?: number;
   vmk?: Buffer;
@@ -159,6 +162,9 @@ export async function createEmbeddedServer(
       );
     };
 
+    let activePortalsManifest: PortalsConfigManifest | null =
+      options.initialPortalsManifest ?? null;
+
     const ctx: ServerRuntimeContext = {
       db,
       vmk: vmkCopy,
@@ -170,9 +176,18 @@ export async function createEmbeddedServer(
         (options.dbPath !== ':memory:'
           ? path.join(path.dirname(options.dbPath), 'backups')
           : undefined),
+      updatesDir:
+        options.updatesDir ??
+        (options.dbPath !== ':memory:'
+          ? path.join(path.dirname(options.dbPath), 'updates')
+          : undefined),
       io,
       socketHub,
       expireDuePasses: () => tempPassService.expireDuePasses(),
+      getActivePortalsManifest: () => activePortalsManifest,
+      setActivePortalsManifest: (manifest) => {
+        activePortalsManifest = manifest;
+      },
       getEndpoints,
       now: nowProvider,
       isShuttingDown: () => isStopping,
@@ -207,6 +222,7 @@ export async function createEmbeddedServer(
     await app.register(async (instance) => registerPassesRoutes(instance, ctx, tempPassService));
     await app.register(async (instance) => registerImporterRoutes(instance, ctx));
     await app.register(async (instance) => registerPortalsDownloadsRoutes(instance, ctx));
+    await app.register(async (instance) => registerUpdatesRoutes(instance, ctx));
     await app.register(async (instance) => registerSyncRoutes(instance, ctx));
 
     const start = async (): Promise<EmbeddedServerStartResult> => {

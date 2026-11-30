@@ -24,6 +24,7 @@ export const IPC_CHANNELS = {
   IMPORTER_PARSE_XLSX: 'importer:parse-xlsx',
   BACKUP_MANAGE: 'backup:manage',
   SQLITE_DIAGNOSTIC: 'sqlite:diagnostic',
+  UPDATE_TRIGGER_INSTALL: 'update:trigger-install',
   EVENT_PUSH: 'event:push',
 } as const;
 
@@ -163,6 +164,15 @@ export const IpcEventPushPayloadSchema = z.discriminatedUnion('type', [
     transportMode: z.enum(['LOCAL_SERVER', 'LAN', 'TAILSCALE', 'OFFLINE_READONLY', 'OFFLINE']),
     latencyMs: z.number().int().min(0).nullable().optional(),
   }),
+  z.object({
+    type: z.literal('system:update-available'),
+    version: z.string().min(1),
+    releaseNotes: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal('portals:config-updated'),
+    configVersion: z.string().min(3),
+  }),
 ]);
 export type IpcEventPushPayload = z.infer<typeof IpcEventPushPayloadSchema>;
 
@@ -180,5 +190,6 @@ export interface ContabCoreBridgeApi {
     transportMode: 'LOCAL_SERVER' | 'LAN' | 'TAILSCALE' | 'OFFLINE_READONLY' | 'OFFLINE';
     latencyMs: number | null;
   }>;
+  triggerUpdateAndRestart?: () => Promise<{ ok: boolean; message?: string }>;
   onEventPush: (listener: (event: IpcEventPushPayload) => void) => () => void;
 }

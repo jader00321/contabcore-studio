@@ -68,6 +68,10 @@ export async function registerPortalsDownloadsRoutes(
     if (actor.role === 'TECH_SUPPORT') {
       return reply.code(403).send({ error: 'FORBIDDEN_ROLE' });
     }
+    const activeManifest = ctx.getActivePortalsManifest?.();
+    if (activeManifest) {
+      return activeManifest;
+    }
     return signPortalsManifest(ctx.tlsIdentity.serverIdentityPrivPem, {
       issuedAt: ctx.now().toISOString(),
     });

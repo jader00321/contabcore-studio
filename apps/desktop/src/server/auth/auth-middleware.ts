@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   canRevealSecretWithoutPass,
   type OfflineCachePolicy,
+  type PortalsConfigManifest,
   type SecretScope,
   type UserRole,
 } from '@contabcore/shared';
@@ -31,9 +32,12 @@ export interface ServerRuntimeContext {
   licenseProvider: PilotOpenLicenseProvider;
   appVersion: string;
   backupDir?: string;
+  updatesDir?: string;
   io: SocketIoServer;
   socketHub: SocketHub;
   expireDuePasses?: () => void;
+  getActivePortalsManifest?: () => PortalsConfigManifest | null;
+  setActivePortalsManifest?: (manifest: PortalsConfigManifest) => void;
   getEndpoints: () => SignedNetworkEndpointsPayload;
   now: () => Date;
   isShuttingDown: () => boolean;

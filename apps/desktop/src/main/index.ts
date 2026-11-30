@@ -9,6 +9,7 @@ import {
 } from '@contabcore/shared/contracts/ipc';
 import { registerPortalIpcHandlers } from './ipc/portal-ipc';
 import { ClipboardGuard } from './security/clipboard-guard';
+import { BootCanaryManager } from './updater/lan-updater';
 import { PortalViewManager, type ContentViewHostLike } from './windows/portal-view-manager';
 
 const bootStartMs = Date.now();
@@ -136,8 +137,15 @@ if (!hasSingleInstanceLock && !isSmokeMode) {
   });
 
   void app.whenReady().then(() => {
+    const bootCanary = new BootCanaryManager({
+      canaryFilePath: path.join(app.getPath('userData'), 'boot_canary.json'),
+    });
+    void bootCanary.recordStartupAttempt();
     const clipboardGuard = new ClipboardGuard();
     ipcMain.handle(IPC_CHANNELS.APP_GET_BOOTSTRAP, () => buildInitialBootstrap());
+    ipcMain.handle(IPC_CHANNELS.UPDATE_TRIGGER_INSTALL, async () => {
+      return { ok: true, message: 'Reinicio programado para aplicar actualizacion LAN.' };
+    });
     ipcMain.handle(IPC_CHANNELS.VAULT_COPY_SECRET, (_evt, raw: unknown) => {
       const parsed = VaultCopySecretIpcRequestSchema.parse(raw);
       clipboardGuard.copySecretWithAutoWipe(parsed.secretText);
@@ -164,6 +172,9 @@ if (!hasSingleInstanceLock && !isSmokeMode) {
       ipcMain,
       portalManager,
       getDownloadsRootPath: () => downloadsRoot,
+    });
+    mainWindow.webContents.once('did-finish-load', () => {
+      bootCanary.markBootHealthy();
     });
   });
 

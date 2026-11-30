@@ -90,6 +90,7 @@ export interface DesktopBridge extends ContabCoreBridgeApi {
     transportMode: 'LOCAL_SERVER' | 'LAN' | 'TAILSCALE' | 'OFFLINE_READONLY' | 'OFFLINE';
     latencyMs: number | null;
   }>;
+  triggerUpdateAndRestart: () => Promise<{ ok: boolean; message?: string }>;
   verifyPinUnlock: (secretOrPin: string, asMasterPassword: boolean) => Promise<{ ok: boolean }>;
   restoreFromBackupFile: (
     filePath: string,
@@ -261,6 +262,11 @@ export function createDesktopBridge(overrides?: Partial<DesktopBridge>): Desktop
     }),
     retryNetworkConnection: async () =>
       (await api()?.retryNetworkConnection?.()) ?? { transportMode: 'LAN', latencyMs: 2 },
+    triggerUpdateAndRestart: async () =>
+      (await api()?.triggerUpdateAndRestart?.()) ?? {
+        ok: true,
+        message: 'Instalacion LAN programada.',
+      },
     verifyPinUnlock: async (v, m) => ({
       ok: m ? v.trim().length >= 6 : /^\d{4,6}$/.test(v.trim()),
     }),

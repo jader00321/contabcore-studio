@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
-import type { IpcEventPushPayload, OfficialPortalCode } from '@contabcore/shared';
+import type {
+  IpcEventPushPayload,
+  OfficialPortalCode,
+  PortalsConfigManifest,
+} from '@contabcore/shared';
 import type { Rectangle, Session } from 'electron';
 import {
   archiveInlinePdf,
@@ -334,5 +338,18 @@ export class PortalViewManager {
     const tab = this.tabs.find((t) => t.viewId === viewId);
     if (!tab?.view) throw new Error(`Vista activa no encontrada para archivar PDF: ${viewId}`);
     return archiveInlinePdf(tab.view.webContents, explicitPdfUrl);
+  }
+
+  /** Actualiza dominios permitidos en vivo sin cerrar, recargar ni destruir sesiones WebContentsView activas. */
+  refreshPortalPolicies(manifest: PortalsConfigManifest): number {
+    let updatedCount = 0;
+    for (const tab of this.tabs) {
+      const updatedDef = manifest.portals.find((portal) => portal.portalCode === tab.portalCode);
+      if (updatedDef) {
+        tab.allowedDomains = updatedDef.allowedDomains;
+        updatedCount += 1;
+      }
+    }
+    return updatedCount;
   }
 }

@@ -62,6 +62,8 @@ const bridgeApi: ContabCoreBridgeApi = {
 
   retryNetworkConnection: () => ipcRenderer.invoke(IPC_CHANNELS.NETWORK_RETRY_CONNECTION),
 
+  triggerUpdateAndRestart: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_TRIGGER_INSTALL),
+
   onEventPush: (listener: (event: IpcEventPushPayload) => void): (() => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, rawPayload: unknown): void => {
       const parsed = IpcEventPushPayloadSchema.safeParse(rawPayload);

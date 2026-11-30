@@ -148,4 +148,32 @@ export class SocketHub {
   emitServerStopping(serverTimeUtc: string): void {
     this.io.emit('system:server_stopping', { serverTimeUtc });
   }
+
+  /** Emite aviso global de nueva version del binario disponible en servidor LAN. */
+  emitUpdateAvailable(payload: {
+    version: string;
+    fileName?: string;
+    sha512?: string;
+    releaseNotes?: string;
+  }): void {
+    const parsed = RealtimeEventPayloadsSchema.parse({
+      event: 'system:update_available',
+      version: payload.version,
+    });
+    this.io.emit('system:update_available', {
+      ...parsed,
+      ...(payload.fileName ? { fileName: payload.fileName } : {}),
+      ...(payload.sha512 ? { sha512: payload.sha512 } : {}),
+      ...(payload.releaseNotes ? { releaseNotes: payload.releaseNotes } : {}),
+    });
+  }
+
+  /** Emite aviso global de recarga en caliente firmada para portals.config.json. */
+  emitPortalsConfigUpdated(payload: { configVersion: string }): void {
+    const event = RealtimeEventPayloadsSchema.parse({
+      event: 'portals:config_updated',
+      configVersion: payload.configVersion,
+    });
+    this.io.emit('portals:config_updated', event);
+  }
 }
