@@ -1,0 +1,45 @@
+appId: com.contabcore.studio
+productName: ContabCore Studio
+directories:
+  output: release
+  app: apps/desktop
+npmRebuild: false
+asar: true
+asarUnpack:
+  - "**/*.node"
+files:
+  - "out/**/*"
+  - "package.json"
+  - "!src/**"
+  - "!tests/**"
+  - "!scripts/**"
+  - "!datos_prueba_anonimizados/**"
+  - "!tools/**"
+  - "!**/*.xlsx"
+  - "!**/*.xls"
+  - "!**/*.sqlite*"
+  - "!**/*.db"
+  - "!**/*.env*"
+  - "!**/*.key"
+  - "!**/*.pem"
+  - "!**/*.lic"
+  - "!**/*.ccbak"
+extraResources:
+  - from: apps/desktop/src/server/db/migrations
+    to: migrations
+    filter:
+      - "*.sql"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  signAndEditExecutable: false
+  artifactName: "ContabCore-Studio-Pilot-Setup-${version}.exe"
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: "ContabCore-Studio-Pilot-Setup-${version}.exe"
+publish:
+  - provider: generic
+    url: https://127.0.0.1:4820/updates

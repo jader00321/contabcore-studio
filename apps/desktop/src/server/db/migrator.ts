@@ -82,8 +82,12 @@ export function resolveMigrationsDir(explicitDir?: string): string {
   }
 
   const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
   const candidates = [
     path.resolve(moduleDir, 'migrations'),
+    ...(typeof resourcesPath === 'string' && resourcesPath.length > 0
+      ? [path.resolve(resourcesPath, 'migrations')]
+      : []),
     path.resolve(moduleDir, '../../src/server/db/migrations'),
     path.resolve(moduleDir, '../../../apps/desktop/src/server/db/migrations'),
     path.resolve(process.cwd(), 'apps/desktop/src/server/db/migrations'),

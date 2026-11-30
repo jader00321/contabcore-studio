@@ -18,7 +18,11 @@
     "rebuild:node": "node scripts/switch-sqlite-abi.mjs node",
     "rebuild:electron": "node scripts/switch-sqlite-abi.mjs electron",
     "build:desktop": "npm run build --workspace=@contabcore/desktop",
-    "smoke:desktop": "node scripts/smoke-desktop.mjs"
+    "smoke:desktop": "node scripts/smoke-desktop.mjs",
+    "seed:dev": "tsx scripts/seed-dev.ts",
+    "verify:hygiene": "node scripts/verify-build-hygiene.mjs",
+    "dist:pilot:prepare": "npm run build:desktop && npm run rebuild:electron && npm run verify:hygiene",
+    "dist:pilot": "node scripts/build-pilot-release.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
@@ -27,9 +31,11 @@
     "@testing-library/user-event": "^14.6.13",
     "@types/node": "^22.15.29",
     "dependency-cruiser": "^16.10.4",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.39.1",
     "jsdom": "^26.1.0",
     "prettier": "^3.5.3",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.32.1",
     "vitest": "^3.1.3"
