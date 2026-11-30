@@ -5,6 +5,14 @@ import type {
   ContabCoreBridgeApi,
   PortalLaunchBlindRequest,
 } from '@contabcore/shared/contracts/ipc';
+import type {
+  CommitImportReceipt,
+  DryRunReport,
+  ImportDryRunInput,
+  ImportTemplateRecord,
+  SaveImportTemplateInput,
+  SelectAndInspectExcelResult,
+} from '../features/importer/importer-ui-types';
 
 export interface ServerBootstrapInput {
   studioName: string;
@@ -101,6 +109,16 @@ export interface DesktopBridge extends ContabCoreBridgeApi {
     reason: string;
   }) => Promise<{ ok: boolean }>;
   openDownloadedFile: (fullPath: string) => Promise<void>;
+  selectAndInspectExcel: (input?: {
+    filePath?: string;
+    fileName?: string;
+    fileBase64?: string;
+    convertWithLibreOffice?: boolean;
+  }) => Promise<SelectAndInspectExcelResult>;
+  runImportDryRun: (input: ImportDryRunInput) => Promise<DryRunReport>;
+  commitImportBatch: (input: ImportDryRunInput) => Promise<CommitImportReceipt>;
+  listImportTemplates: () => Promise<ImportTemplateRecord[]>;
+  saveImportTemplate: (input: SaveImportTemplateInput) => Promise<ImportTemplateRecord>;
 }
 
 const makeBootstrap = (patch?: Partial<BootstrapResponse>): BootstrapResponse => ({
@@ -133,6 +151,33 @@ const makeBootstrap = (patch?: Partial<BootstrapResponse>): BootstrapResponse =>
   },
   ...patch,
 });
+
+const ZERO_COUNTS = {
+  commentsRescued: 0,
+  spacesTrimmed: 0,
+  formulasHandled: 0,
+  rucErrorsFixed: 0,
+  rowsWithoutRuc: 0,
+};
+
+const EMPTY_DRY_RUN_REPORT: DryRunReport = {
+  canCommit: true,
+  metrics: {
+    ...ZERO_COUNTS,
+    totalRowsRead: 0,
+    dniSevenDigitAlerts: 0,
+    newClientsCount: 0,
+    updateClientsCount: 0,
+    skippedCount: 0,
+    duplicatesDetected: 0,
+    duplicatesResolved: 0,
+    unresolvedDuplicatesCount: 0,
+    unresolvedRucsCount: 0,
+  },
+  duplicateGroups: [],
+  pendingRucRows: [],
+  warnings: [],
+};
 
 function genKey(): string {
   const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -209,22 +254,52 @@ export function createDesktopBridge(overrides?: Partial<DesktopBridge>): Desktop
       hibernatedViewIds: [],
       inlinePdfUrl: null,
     }),
-    reinjectPortalCredentials: async () => ({
-      ok: true,
-      status: 'AUTHENTICATED',
-    }),
+    reinjectPortalCredentials: async () => ({ ok: true, status: 'AUTHENTICATED' }),
     revealVaultSecret: async (payload) => ({
       vaultEntryId: payload.vaultEntryId,
       clientId: payload.clientId,
       usernamePlain: null,
       secretPlain: '',
     }),
-    requestTempPass: async () => ({
-      id: `pass-${Date.now()}`,
-      status: 'PENDIENTE',
-    }),
+    requestTempPass: async () => ({ id: `pass-${Date.now()}`, status: 'PENDIENTE' }),
     updateClientLifecycle: async () => ({ ok: true }),
     openDownloadedFile: async () => undefined,
+    selectAndInspectExcel: async (input) =>
+      input?.fileName?.toLowerCase().endsWith('.xls')
+        ? {
+            status: 'LEGACY_XLS_DETECTED',
+            legacy: {
+              error: 'LEGACY_XLS_DETECTED',
+              fileName: input.fileName,
+              message:
+                'Archivo binario .xls detectado. Convierte a .xlsx para preservar comentarios y colores.',
+              conversionGuide: ['Abrir en Excel o Calc', 'Guardar como Libro de Excel (.xlsx)'],
+              libreOfficeAvailable: true,
+            },
+          }
+        : { status: 'CANCELLED' },
+    runImportDryRun: async () => EMPTY_DRY_RUN_REPORT,
+    commitImportBatch: async (input) => ({
+      ...ZERO_COUNTS,
+      batchId: `batch-${Date.now()}`,
+      preImportBackupId: `bak-${Date.now()}`,
+      preImportBackupPath: `backups/pre-import-${input.fileName}.sqlite`,
+      createdCount: 0,
+      updatedCount: 0,
+      duplicatesResolved: Object.keys(input.duplicateDecisions ?? {}).length,
+    }),
+    listImportTemplates: async () => [],
+    saveImportTemplate: async (input) => ({
+      id: `tpl-${Date.now()}`,
+      name: input.name,
+      description: input.description ?? null,
+      sheetRules: input.sheetRules,
+      columnMappings: input.columnMappings,
+      isDefault: Boolean(input.isDefault),
+      createdBy: '00000000-0000-4000-8000-000000000001',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }),
     ...overrides,
   };
 }

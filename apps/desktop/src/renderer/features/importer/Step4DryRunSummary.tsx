@@ -1,0 +1,152 @@
+import { useState } from 'react';
+import { HardDrive, ShieldCheck } from 'lucide-react';
+import type {
+  DryRunReport,
+  DuplicateResolutionDecision,
+  RucPendingResolution,
+} from './importer-ui-types';
+import { DuplicateConsoleSideBySide } from './DuplicateConsoleSideBySide';
+import { MissingRucAndDniTray } from './MissingRucAndDniTray';
+
+export interface Step4DryRunSummaryProps {
+  report: DryRunReport;
+  duplicateDecisions: Record<string, DuplicateResolutionDecision>;
+  rucResolutions: Record<string, RucPendingResolution>;
+  dniFixConfirmations: Record<string, boolean>;
+  unresolvedDuplicatesCount: number;
+  unresolvedRucsCount: number;
+  canCommit: boolean;
+  isOffline: boolean;
+  isCommitting: boolean;
+  onDecideDuplicate: (groupKey: string, decision: DuplicateResolutionDecision) => void;
+  onResolveRuc: (rowKey: string, resolution: RucPendingResolution) => void;
+  onConfirmDniFix: (warningKey: string, confirmed: boolean) => void;
+  onPrev: () => void;
+  onCommit: () => void;
+}
+
+/** Paso 4: metricas Dry-Run, consola de duplicados, sub-bandeja RUC/DNI y compuerta PRE_IMPORT. */
+export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
+  const [tab, setTab] = useState<'dups' | 'rucs'>(
+    p.unresolvedDuplicatesCount > 0 ? 'dups' : 'rucs',
+  );
+  const m = p.report.metrics;
+  const formulaCount = p.report.warnings.filter((w) => w.code === 'FORMULA_ERROR_DISCARDED').length;
+  const dniCount = p.report.warnings.filter((w) => w.code === 'DNI_MISSING_LEADING_ZERO_7').length;
+  const pendingTabCount = p.unresolvedRucsCount + dniCount + formulaCount;
+  const commitDisabled =
+    !p.canCommit ||
+    p.unresolvedDuplicatesCount > 0 ||
+    p.unresolvedRucsCount > 0 ||
+    p.isOffline ||
+    p.isCommitting;
+
+  const chips: Array<[string, string]> = [
+    [`+${m.newClientsCount} Nuevos`, 'bg-emerald-50 text-emerald-900 border-emerald-200'],
+    [`~${m.updateClientsCount} Actualiz.`, 'bg-blue-50 text-blue-900 border-blue-200'],
+    [`${m.commentsRescued} Comentarios Rescatados`, 'bg-slate-100 text-slate-800 border-slate-200'],
+    [`${m.spacesTrimmed} Espacios Limpios`, 'bg-slate-100 text-slate-800 border-slate-200'],
+    [`${m.formulasHandled} Formulas/#REF!`, 'bg-slate-100 text-slate-800 border-slate-200'],
+    [`${m.rucErrorsFixed} Digitos Corregidos`, 'bg-slate-100 text-slate-800 border-slate-200'],
+    [
+      `${p.unresolvedDuplicatesCount} Duplicados Pend.`,
+      p.unresolvedDuplicatesCount > 0
+        ? 'bg-amber-100 text-amber-950 border-amber-300'
+        : 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    ],
+    [
+      `${p.unresolvedRucsCount} Sin RUC / Mod 11`,
+      p.unresolvedRucsCount > 0
+        ? 'bg-amber-100 text-amber-950 border-amber-300'
+        : 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    ],
+  ];
+
+  return (
+    <div data-testid="importer-step-4" className="space-y-4">
+      <div className="rounded-lg border border-slate-200 bg-white p-3">
+        <p className="mb-2 text-[11px] font-bold uppercase text-slate-700">
+          Resumen de Saneamiento Automatico (Dry-Run)
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {chips.map(([label, cls]) => (
+            <span
+              key={label}
+              className={`tabular-fiscal rounded border px-2 py-1 text-[11px] font-semibold ${cls}`}
+            >
+              {label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          data-testid="importer-tab-duplicates"
+          onClick={() => setTab('dups')}
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'dups' ? 'bg-blue-800 text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
+        >
+          Consola de Duplicados ({p.report.duplicateGroups.length})
+        </button>
+        <button
+          type="button"
+          data-testid="importer-tab-pending-ruc"
+          onClick={() => setTab('rucs')}
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'rucs' ? 'bg-blue-800 text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
+        >
+          Pendientes RUC / DNI 7d / #REF! ({pendingTabCount})
+        </button>
+      </div>
+
+      {tab === 'dups' ? (
+        <DuplicateConsoleSideBySide
+          groups={p.report.duplicateGroups}
+          decisions={p.duplicateDecisions}
+          onDecide={p.onDecideDuplicate}
+        />
+      ) : (
+        <MissingRucAndDniTray
+          pendingRucRows={p.report.pendingRucRows}
+          rucResolutions={p.rucResolutions}
+          warnings={p.report.warnings}
+          dniFixConfirmations={p.dniFixConfirmations}
+          onResolveRuc={p.onResolveRuc}
+          onConfirmDniFix={p.onConfirmDniFix}
+        />
+      )}
+
+      <div
+        data-testid="importer-pre-import-notice"
+        className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-950"
+      >
+        <HardDrive className="h-4 w-4 shrink-0 text-blue-800" strokeWidth={1.75} />
+        <span>
+          Al confirmar se creara automaticamente el Respaldo Preventivo obligatorio PRE_IMPORT
+          (RN-18) antes de la transaccion atomica SQLite + Boveda AES-256-GCM.
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+        <button
+          type="button"
+          data-testid="importer-prev-btn"
+          onClick={p.onPrev}
+          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
+        >
+          Paso 3
+        </button>
+        <button
+          type="button"
+          data-testid="importer-commit-btn"
+          disabled={commitDisabled}
+          onClick={p.onCommit}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <ShieldCheck className="h-4 w-4" />
+          {p.isCommitting ? 'Creando respaldo PRE_IMPORT e importando...' : 'Confirmar Importacion'}
+        </button>
+      </div>
+    </div>
+  );
+}

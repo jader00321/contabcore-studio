@@ -12,6 +12,7 @@ import {
 } from '../../hooks/useWorkspaceStore';
 import { DailyBoardCoordinator } from '../board-0-9/DailyBoardCoordinator';
 import { ClientDrawer360Coordinator } from '../clients/ClientDrawer360Coordinator';
+import { ImportWizardCoordinator } from '../importer/ImportWizardCoordinator';
 import { MultiSessionCoordinator } from '../portals/MultiSessionCoordinator';
 import { OmniSearchModal } from './OmniSearchModal';
 import { OverlayOcclusionProvider, useOverlayOcclusion } from './OverlayOcclusionProvider';
@@ -290,6 +291,13 @@ function AppShellInner({ bridge, bootstrap }: AppShellCoordinatorProps) {
               onOpenOmniSearch={openOmni}
               onNavigateToBoard={() => setActiveRoute('board')}
               onOpenClient360={(cid) => openDrawer360(cid, 'vault')}
+            />
+          ) : activeRoute === 'importer' ? (
+            <ImportWizardCoordinator
+              bridge={bridge}
+              currentUser={currentUser}
+              isContingencyOffline={isContingencyOffline}
+              onNavigateToBoard={() => setActiveRoute('board')}
             />
           ) : (
             <section className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-slate-100 p-8 text-center">

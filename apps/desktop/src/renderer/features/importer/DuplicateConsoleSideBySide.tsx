@@ -1,0 +1,231 @@
+import { useState } from 'react';
+import { AlertTriangle, CheckCircle2, GitMerge } from 'lucide-react';
+import type {
+  DuplicateAction,
+  DuplicateGroupReport,
+  DuplicateResolutionDecision,
+  DuplicateSideBySideRecord,
+} from './importer-ui-types';
+
+export interface DuplicateConsoleSideBySideProps {
+  groups: readonly DuplicateGroupReport[];
+  decisions: Record<string, DuplicateResolutionDecision>;
+  onDecide: (groupKey: string, decision: DuplicateResolutionDecision) => void;
+}
+
+const FIELDS: ReadonlyArray<[keyof DuplicateSideBySideRecord, string]> = [
+  ['razonSocial', 'Razon Social'],
+  ['lifecycleStatus', 'Estado'],
+  ['posibleRetorno', 'Posible Retorno'],
+  ['regimen', 'Regimen'],
+  ['plameMode', 'PLAME'],
+  ['esPrico', 'PRICO'],
+  ['sireAfecto', 'SIRE'],
+  ['dniTitular', 'DNI Titular'],
+  ['telefono', 'Telefono'],
+  ['direccion', 'Direccion'],
+  ['vaultSummary', 'Boveda (Sin Secretos)'],
+  ['tags', 'Etiquetas'],
+  ['notesCount', 'Notas'],
+];
+const ACTION_LABELS: Record<DuplicateAction, string> = {
+  CONSERVAR_A: 'Conservar A',
+  CONSERVAR_B: 'Conservar B',
+  FUSIONAR_INTELIGENTE: 'Fusionado',
+  UPSERT_ACTUALIZAR_EXISTENTE: 'Upsert',
+  OMITIR_AMBAS: 'Omitido',
+};
+const BTNS: ReadonlyArray<[DuplicateAction, string, string]> = [
+  ['CONSERVAR_A', 'Conservar A', 'importer-dup-btn-keep-a'],
+  ['CONSERVAR_B', 'Conservar B', 'importer-dup-btn-keep-b'],
+  ['FUSIONAR_INTELIGENTE', 'Fusionar Inteligente (Recomendado)', 'importer-dup-btn-merge'],
+  ['UPSERT_ACTUALIZAR_EXISTENTE', 'Actualizar Existente (Upsert)', 'importer-dup-btn-upsert'],
+  ['OMITIR_AMBAS', 'Omitir Ambas', 'importer-dup-btn-omit'],
+];
+
+const fmtVault = (list: string[]) =>
+  list.length === 0
+    ? '(Sin credenciales)'
+    : list
+        .map((item) => {
+          const [portal = 'PORTAL', user = '-', state = 'EMPTY'] = item.split(':');
+          return `${portal} (${user}): ${state === 'SET' ? '(Presente — Cifrada al grabar)' : '(Vacia)'}`;
+        })
+        .join(' | ');
+
+const fmtField = (rec: DuplicateSideBySideRecord, key: keyof DuplicateSideBySideRecord) => {
+  if (key === 'vaultSummary') return fmtVault(rec.vaultSummary);
+  if (key === 'tags') return rec.tags.join(', ') || '(Ninguna)';
+  if (typeof rec[key] === 'boolean') return rec[key] ? 'Si' : 'No';
+  return rec[key] === null ? '(Vacio)' : String(rec[key]);
+};
+
+const mergePreview = (g: DuplicateGroupReport) => {
+  const status =
+    g.sideA.lifecycleStatus === 'ACTIVO'
+      ? 'ACTIVO'
+      : g.sideB.lifecycleStatus === 'ACTIVO'
+        ? 'ACTIVO'
+        : g.sideA.lifecycleStatus;
+  const vaults = Array.from(
+    new Set([...g.sideA.vaultSummary, ...g.sideB.vaultSummary].filter((v) => v.endsWith(':SET'))),
+  );
+  const tags = Array.from(new Set([...g.sideA.tags, ...g.sideB.tags]));
+  return {
+    status,
+    vaults: fmtVault(vaults),
+    tags: tags.join(', ') || '(Ninguna)',
+    notes: g.sideA.notesCount + g.sideB.notesCount,
+  };
+};
+
+/** Consola interactiva Lado a Lado de RUCs duplicados (DOC-05 §6.2, DOC-04 §9.1). */
+export function DuplicateConsoleSideBySide({
+  groups,
+  decisions,
+  onDecide,
+}: DuplicateConsoleSideBySideProps) {
+  const [selectedKey, setSelectedKey] = useState<string>(groups[0]?.groupKey ?? '');
+  const active = groups.find((g) => g.groupKey === selectedKey) ?? groups[0];
+  const pendingCount = groups.filter(
+    (g) => !(decisions[g.groupKey]?.action ?? g.resolvedAction),
+  ).length;
+
+  if (groups.length === 0) {
+    return (
+      <div
+        data-testid="importer-dup-console"
+        className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-900"
+      >
+        <CheckCircle2 className="h-4 w-4" /> Sin duplicados RUC detectados en este lote.
+      </div>
+    );
+  }
+
+  const activeAction = active
+    ? (decisions[active.groupKey]?.action ?? active.resolvedAction)
+    : null;
+  const diffSet = new Set(active?.diffFields.map((d) => d.field) ?? []);
+  const preview = active ? mergePreview(active) : null;
+
+  return (
+    <div data-testid="importer-dup-console" className="grid gap-4 lg:grid-cols-12">
+      <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 lg:col-span-4">
+        <p className="text-xs font-bold text-slate-800">
+          Cola de Duplicados ({pendingCount} pendientes / {groups.length})
+        </p>
+        <div className="max-h-80 space-y-1.5 overflow-y-auto">
+          {groups.map((g) => {
+            const act = decisions[g.groupKey]?.action ?? g.resolvedAction;
+            const on = active?.groupKey === g.groupKey;
+            const cls = on ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white';
+            return (
+              <button
+                key={g.groupKey}
+                type="button"
+                data-testid={`importer-dup-item-${g.ruc}`}
+                onClick={() => setSelectedKey(g.groupKey)}
+                className={`flex w-full items-center justify-between rounded-md border px-2.5 py-2 text-left text-xs ${cls}`}
+              >
+                <span className="tabular-fiscal font-bold text-slate-900">{g.ruc}</span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${act ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}
+                >
+                  {act ? ACTION_LABELS[act] : 'Pendiente'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {active && (
+        <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 text-xs">
+            <div>
+              <span className="tabular-fiscal font-bold text-slate-900">RUC: {active.ruc}</span>
+              <span className="ml-2 text-slate-600">
+                ({active.sourceKind} · {active.occurrenceCount} ocurrencias)
+              </span>
+            </div>
+            <span className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-900">
+              Recomendado: {ACTION_LABELS[active.recommendedAction]}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded border border-slate-200 bg-slate-50 p-2">
+              <p className="font-bold text-slate-900">REGISTRO A</p>
+              <p className="text-[11px] text-slate-600">{active.sideA.originLabel}</p>
+            </div>
+            <div className="rounded border border-slate-200 bg-slate-50 p-2">
+              <p className="font-bold text-slate-900">REGISTRO B</p>
+              <p className="text-[11px] text-slate-600">{active.sideB.originLabel}</p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded border border-slate-200">
+            <table className="w-full text-left text-[11px]">
+              <tbody>
+                {FIELDS.map(([key, label]) => {
+                  const valA = fmtField(active.sideA, key);
+                  const valB = fmtField(active.sideB, key);
+                  const diff = diffSet.has(String(key)) || valA !== valB;
+                  return (
+                    <tr
+                      key={String(key)}
+                      className={`border-t border-slate-100 ${diff ? 'bg-[#FEF3C7]' : ''}`}
+                    >
+                      <td className="w-36 px-2.5 py-1.5 font-semibold text-slate-800">
+                        <span className="inline-flex items-center gap-1">
+                          {diff && <AlertTriangle className="h-3 w-3 text-amber-700" />}
+                          {label}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-1.5 text-slate-900">{valA}</td>
+                      <td className="px-2.5 py-1.5 text-slate-900">{valB}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {preview && (activeAction === 'FUSIONAR_INTELIGENTE' || !activeAction) && (
+            <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-2.5 text-[11px] text-blue-950">
+              <p className="flex items-center gap-1 font-bold">
+                <GitMerge className="h-3.5 w-3.5" /> Vista previa Fusion Inteligente:
+              </p>
+              <p className="mt-1">
+                Estado: {preview.status} · Boveda unida: {preview.vaults} · Etiquetas:{' '}
+                {preview.tags} · Notas combinadas: {preview.notes}
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {BTNS.map(([act, label, testId]) => {
+              const sel = activeAction === act;
+              const cls = sel
+                ? 'bg-blue-800 text-white border-blue-800'
+                : act === 'OMITIR_AMBAS'
+                  ? 'border-red-300 bg-white text-red-800 hover:bg-red-50'
+                  : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50';
+              return (
+                <button
+                  key={act}
+                  type="button"
+                  data-testid={testId}
+                  onClick={() => onDecide(active.groupKey, { action: act })}
+                  className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold ${cls}`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

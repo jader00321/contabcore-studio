@@ -1,0 +1,184 @@
+import { useState } from 'react';
+import { AlertTriangle, CheckCircle2, FileWarning, ShieldAlert } from 'lucide-react';
+import { isValidRucMod11, sanitizeInvisibleSpaces } from '@contabcore/shared';
+import type {
+  PendingRucRowReport,
+  RucPendingResolution,
+  SanitizerWarning,
+} from './importer-ui-types';
+
+export interface MissingRucAndDniTrayProps {
+  pendingRucRows: readonly PendingRucRowReport[];
+  rucResolutions: Record<string, RucPendingResolution>;
+  warnings: readonly SanitizerWarning[];
+  dniFixConfirmations: Record<string, boolean>;
+  onResolveRuc: (rowKey: string, resolution: RucPendingResolution) => void;
+  onConfirmDniFix: (warningKey: string, confirmed: boolean) => void;
+}
+
+const BTN = 'rounded border px-2.5 py-1 text-xs font-semibold disabled:opacity-50';
+
+/** Sub-bandeja interactiva de filas sin RUC / Modulo 11, alertas DNI 7 digitos y formulas rotas. */
+export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const dniWarnings = p.warnings.filter((w) => w.code === 'DNI_MISSING_LEADING_ZERO_7');
+  const formulaWarnings = p.warnings.filter((w) => w.code === 'FORMULA_ERROR_DISCARDED');
+
+  return (
+    <div data-testid="importer-missing-ruc-tray" className="space-y-4">
+      <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+          <ShieldAlert className="h-4 w-4 text-amber-700" />
+          Filas sin RUC o con Modulo 11 invalido ({p.pendingRucRows.length})
+        </h3>
+        {p.pendingRucRows.length === 0 ? (
+          <p className="text-xs font-medium text-emerald-800">
+            Todas las filas cuentan con RUC valido o resuelto.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {p.pendingRucRows.map((row) => {
+              const res = p.rucResolutions[row.rowKey] ?? row.resolution;
+              const draft = drafts[row.rowKey] ?? (res?.action === 'FIX_RUC' ? res.fixedRuc : '');
+              const cleaned = sanitizeInvisibleSpaces(draft);
+              const modOk = cleaned.length > 0 && isValidRucMod11(cleaned);
+              const badge = !res
+                ? 'Pendiente'
+                : res.action === 'FIX_RUC'
+                  ? `RUC: ${res.fixedRuc}`
+                  : res.action === 'IMPORT_AS_EN_TRAMITE'
+                    ? 'EN_TRAMITE'
+                    : 'Omitida';
+              return (
+                <div
+                  key={row.rowKey}
+                  className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-slate-900">{row.razonSocial}</span>
+                      <span className="ml-2 text-slate-600">
+                        {row.sheetName} · Fila {row.rowNumber} ({row.reason})
+                      </span>
+                    </div>
+                    <span
+                      className={`rounded px-2 py-0.5 text-[11px] font-semibold ${res ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}
+                    >
+                      {badge}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={11}
+                      data-testid={`importer-ruc-input-${row.rowKey}`}
+                      value={draft}
+                      onChange={(e) =>
+                        setDrafts((prev) => ({ ...prev, [row.rowKey]: e.target.value }))
+                      }
+                      placeholder="Corregir RUC (11 digitos)"
+                      className="tabular-fiscal w-44 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                    />
+                    {cleaned.length > 0 && (
+                      <span
+                        className={`text-[11px] font-semibold ${modOk ? 'text-emerald-700' : 'text-red-700'}`}
+                      >
+                        {modOk ? 'Modulo 11 OK' : 'RUC invalido Mod 11'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      data-testid={`importer-ruc-fix-btn-${row.rowKey}`}
+                      disabled={!modOk}
+                      onClick={() =>
+                        p.onResolveRuc(row.rowKey, { action: 'FIX_RUC', fixedRuc: cleaned })
+                      }
+                      className={`${BTN} border-blue-700 bg-blue-800 text-white`}
+                    >
+                      Aplicar RUC
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`importer-ruc-tramite-btn-${row.rowKey}`}
+                      onClick={() => p.onResolveRuc(row.rowKey, { action: 'IMPORT_AS_EN_TRAMITE' })}
+                      className={`${BTN} border-slate-300 bg-white text-slate-800`}
+                    >
+                      Importar como EN_TRAMITE (Sin RUC)
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`importer-ruc-skip-btn-${row.rowKey}`}
+                      onClick={() => p.onResolveRuc(row.rowKey, { action: 'SKIP' })}
+                      className={`${BTN} border-red-300 bg-white text-red-800`}
+                    >
+                      Omitir Fila
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-4">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
+          <AlertTriangle className="h-4 w-4 text-amber-700" />
+          Alertas de DNI numerico de 7 digitos ({dniWarnings.length})
+        </h3>
+        {dniWarnings.length === 0 ? (
+          <p className="text-xs text-slate-700">Sin alertas de cero inicial perdido en DNIs.</p>
+        ) : (
+          <div className="space-y-1.5">
+            {dniWarnings.map((w) => {
+              const key = `${w.sheet}:${w.rowNumber}:${w.field ?? 'dni_titular'}`;
+              const confirmed = Boolean(p.dniFixConfirmations[key]);
+              const targetDni = w.suggestedValue ?? '0xxxxxxx';
+              return (
+                <div
+                  key={key}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-200 bg-white px-3 py-2 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold text-amber-950">
+                      Posible cero inicial perdido por Excel — {w.sheet}!Fila {w.rowNumber}
+                    </p>
+                    <p className="text-[11px] text-slate-600">{w.detail}</p>
+                  </div>
+                  {confirmed ? (
+                    <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-900">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Confirmado {targetDni}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid={`importer-dni-fix-btn-${key}`}
+                      onClick={() => p.onConfirmDniFix(key, true)}
+                      className={`${BTN} border-amber-700 bg-amber-100 text-amber-950`}
+                    >
+                      Aplicar {targetDni}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+        <p className="flex items-center gap-1.5 font-bold text-slate-900">
+          <FileWarning className="h-4 w-4 text-slate-600" />
+          Formulas rotas (#REF! / #VALUE!) neutralizadas a NULL ({formulaWarnings.length})
+        </p>
+        {formulaWarnings.length > 0 && (
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[11px] text-slate-600">
+            {formulaWarnings.slice(0, 6).map((w, i) => (
+              <li key={`${w.sheet}-${w.rowNumber}-${i}`}>{w.detail}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
