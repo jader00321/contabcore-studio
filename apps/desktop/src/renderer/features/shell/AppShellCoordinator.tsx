@@ -4,6 +4,7 @@ import type { BootstrapResponse, IpcEventPushPayload } from '@contabcore/shared/
 import type { AdminBridgeApi } from '../../services/admin-bridge';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import type { DiagnosticsBridge } from '../../services/diagnostics-bridge';
+import type { HierarchyBridgeApi } from '../../services/hierarchy-bridge';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { isOfflineReadOnly } from '../../services/contingency-guard';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
@@ -29,6 +30,7 @@ export interface AppShellCoordinatorProps {
   diagnosticsBridge?: DiagnosticsBridge;
   adminBridge?: AdminBridgeApi;
   operationsBridge?: OperationsBridgeApi;
+  hierarchyBridge?: HierarchyBridgeApi;
 }
 
 function useOccludedOverlay(id: string, blocked = false) {
@@ -60,6 +62,7 @@ function AppShellInner({
   diagnosticsBridge,
   adminBridge,
   operationsBridge,
+  hierarchyBridge,
 }: AppShellCoordinatorProps) {
   const { isOverlayReady, acquireOcclusion, releaseOcclusion, subscribeShortcuts } =
     useOverlayOcclusion();
@@ -164,6 +167,7 @@ function AppShellInner({
 
   return (
     <div
+      data-testid="shell-root-container"
       data-selected-client-360={selectedClientIdFor360 ?? ''}
       className="flex h-screen flex-col overflow-x-hidden bg-slate-50 text-slate-900"
     >
@@ -222,13 +226,13 @@ function AppShellInner({
           onToggleCollapse={s.toggleSidebar}
         />
 
-        <main className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4">
-          <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
-            <div>
-              <h1 className="text-base font-bold text-slate-900">{activeNavMeta.label}</h1>
-              <p className="text-xs text-slate-600">{activeNavMeta.description}</p>
+        <main className="flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-bold text-slate-900">{activeNavMeta.label}</h1>
+              <p className="truncate text-xs text-slate-600">{activeNavMeta.description}</p>
             </div>
-            <span className="tabular-fiscal rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+            <span className="tabular-fiscal shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
               Rol activo: {currentUser.role}
             </span>
           </div>
@@ -243,6 +247,7 @@ function AppShellInner({
             diagnosticsBridge={diagnosticsBridge}
             adminBridge={adminBridge}
             operationsBridge={operationsBridge}
+            hierarchyBridge={hierarchyBridge}
             onSelectRoute={s.setActiveRoute}
             onOpenOmniSearch={omni.open}
             onOpenClient360={openDrawer360}
@@ -297,6 +302,7 @@ export function AppShellCoordinator({
   diagnosticsBridge,
   adminBridge,
   operationsBridge,
+  hierarchyBridge,
 }: AppShellCoordinatorProps) {
   const setTransportMode = useAuthSessionStore((st) => st.setTransportMode);
   const pushNotification = useAuthSessionStore((st) => st.pushNotification);
@@ -329,6 +335,7 @@ export function AppShellCoordinator({
         diagnosticsBridge={diagnosticsBridge}
         adminBridge={adminBridge}
         operationsBridge={operationsBridge}
+        hierarchyBridge={hierarchyBridge}
       />
     </OverlayOcclusionProvider>
   );

@@ -6,11 +6,13 @@ import type { AppRouteId } from '../../hooks/useAuthSessionStore';
 import type { AdminBridgeApi } from '../../services/admin-bridge';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import type { DiagnosticsBridge } from '../../services/diagnostics-bridge';
+import type { HierarchyBridgeApi } from '../../services/hierarchy-bridge';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { AdminCenterCoordinator } from '../admin/AdminCenterCoordinator';
 import { DailyBoardCoordinator } from '../board-0-9/DailyBoardCoordinator';
 import { CampaignsBoardCoordinator } from '../campaigns/CampaignsBoardCoordinator';
 import { DiagnosticsCoordinator } from '../diagnostics/DiagnosticsCoordinator';
+import { HierarchyHubCoordinator } from '../hierarchy/HierarchyHubCoordinator';
 import { ImportWizardCoordinator } from '../importer/ImportWizardCoordinator';
 import { MultiSessionCoordinator } from '../portals/MultiSessionCoordinator';
 
@@ -24,6 +26,7 @@ export interface ShellContentRouterProps {
   diagnosticsBridge?: DiagnosticsBridge;
   adminBridge?: AdminBridgeApi;
   operationsBridge?: OperationsBridgeApi;
+  hierarchyBridge?: HierarchyBridgeApi;
   onSelectRoute: (route: AppRouteId) => void;
   onOpenOmniSearch: () => void;
   onOpenClient360: (clientId: string, tab: 'summary' | 'vault') => void;
@@ -56,6 +59,7 @@ export function ShellContentRouter({
   diagnosticsBridge,
   adminBridge,
   operationsBridge,
+  hierarchyBridge,
   onSelectRoute,
   onOpenOmniSearch,
   onOpenClient360,
@@ -81,6 +85,15 @@ export function ShellContentRouter({
         isContingencyOffline={isContingencyOffline}
         operationsBridge={operationsBridge}
         onLaunchClientPortal={(c, code) => onLaunchClientPortal(c, code)}
+      />
+    );
+  }
+  if (activeRoute === 'hierarchy') {
+    return (
+      <HierarchyHubCoordinator
+        currentUser={currentUser}
+        isContingencyOffline={isContingencyOffline}
+        hierarchyBridge={hierarchyBridge}
       />
     );
   }
