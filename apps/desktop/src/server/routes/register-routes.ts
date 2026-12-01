@@ -6,6 +6,7 @@ import { registerBackupsRoutes } from './backups.routes';
 import { registerClientsRoutes } from './clients.routes';
 import { registerDiagnosticsRoutes } from './diagnostics.routes';
 import { registerImporterRoutes } from './importer.routes';
+import { registerOperationsCampaignsRoutes } from './operations-campaigns.routes';
 import { registerPassesRoutes } from './passes.routes';
 import { registerPortalsDownloadsRoutes } from './portals-downloads.routes';
 import { registerStudioUsersRoutes } from './studio-users.routes';
@@ -27,6 +28,7 @@ export async function registerAllServerRoutes(
     (instance: FastifyInstance, runtimeCtx: ServerRuntimeContext) =>
       registerPassesRoutes(instance, runtimeCtx, tempPassService),
     registerImporterRoutes,
+    registerOperationsCampaignsRoutes,
     registerPortalsDownloadsRoutes,
     registerUpdatesRoutes,
     registerSyncRoutes,
