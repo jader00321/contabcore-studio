@@ -122,11 +122,11 @@ export function MemorySecretRevealRow({
   return (
     <div
       data-testid={`vault-memory-row-${entry.portalCode}`}
-      className="space-y-2 rounded-lg border border-blue-200 bg-white p-3"
+      className="space-y-2 rounded-lg border border-brand-border bg-white p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-          <KeyRound className="h-3.5 w-3.5 text-blue-800" strokeWidth={1.75} />
+          <KeyRound className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
           <span>{entry.label}</span>
           <span className="tabular-fiscal rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
             {entry.portalCode}
@@ -173,7 +173,7 @@ export function MemorySecretRevealRow({
           {revealedSecret !== null ? (
             <EyeOff className="h-3.5 w-3.5" />
           ) : (
-            <Eye className="h-3.5 w-3.5 text-blue-800" />
+            <Eye className="h-3.5 w-3.5 text-brand" />
           )}
           <span>
             {revealedSecret !== null ? 'Ocultar' : loadingReveal ? 'Descifrando...' : 'Revelar'}

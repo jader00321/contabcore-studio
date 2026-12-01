@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { isBrandAccentWcagCompliant } from '@contabcore/shared';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { OnboardingWizardCoordinator } from './features/onboarding/OnboardingWizardCoordinator';
@@ -12,6 +11,7 @@ import { createDesktopBridge, type DesktopBridge } from './services/desktop-brid
 import { createDiagnosticsBridge, type DiagnosticsBridge } from './services/diagnostics-bridge';
 import { createHierarchyBridge, type HierarchyBridgeApi } from './services/hierarchy-bridge';
 import { createOperationsBridge, type OperationsBridgeApi } from './services/operations-bridge';
+import { applyBrandAccentTheme } from './styles/brand-theme';
 
 export interface AppProps {
   bridge?: DesktopBridge;
@@ -68,8 +68,8 @@ export function App({
   useEffect(() => {
     const syncCssAccent = (b: BootstrapResponse) => {
       const hex = b.studioSettingsPublic?.brandAccentHex;
-      if (hex && isBrandAccentWcagCompliant(hex) && typeof document !== 'undefined') {
-        document.documentElement.style.setProperty('--cc-brand-primary', hex);
+      if (hex) {
+        applyBrandAccentTheme(hex);
       }
     };
     if (initialBootstrap) {

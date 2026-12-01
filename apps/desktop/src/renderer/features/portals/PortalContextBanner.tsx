@@ -33,7 +33,7 @@ export function PortalContextBanner({
         </span>
 
         {tab.tempPassExpiresAt && (
-          <span className="tabular-fiscal inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-900">
+          <span className="tabular-fiscal inline-flex items-center gap-1 rounded bg-brand-soft px-2 py-0.5 font-semibold text-brand-text">
             <Timer className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Pase Temporal Activo</span>
           </span>

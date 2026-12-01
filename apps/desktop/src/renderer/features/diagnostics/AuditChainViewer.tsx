@@ -72,7 +72,7 @@ export function AuditChainViewer({
               disabled={verifyGuard.disabled || verifying}
               title={verifyGuard.title}
               onClick={onVerifyChain}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {verifying ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
@@ -195,7 +195,7 @@ export function AuditChainViewer({
                   <td className="tabular-fiscal whitespace-nowrap px-3 py-2 font-mono text-[11px] text-slate-600">
                     {row.createdAt}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] font-semibold text-blue-900">
+                  <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] font-semibold text-brand-text">
                     {row.eventType}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-slate-700">

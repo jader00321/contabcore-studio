@@ -101,7 +101,7 @@ export function LinkEvidencePopover({
                     data-testid={`evidence-download-option-${d.id}`}
                     className={`flex cursor-pointer items-start gap-2 rounded-md border p-2 ${
                       selectedId === d.id
-                        ? 'border-blue-600 bg-blue-50 text-blue-950'
+                        ? 'border-brand bg-brand-soft text-brand-text'
                         : 'border-slate-200 bg-white'
                     }`}
                   >
@@ -114,7 +114,7 @@ export function LinkEvidencePopover({
                       className="mt-0.5"
                     />
                     <FolderDown
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-800"
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand"
                       strokeWidth={1.75}
                     />
                     <div className="min-w-0 flex-1">

@@ -113,7 +113,7 @@ export function WhiteLabelSettingsForm({
         className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm"
       >
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2.5">
-          <Palette className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+          <Palette className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <h3 className="text-sm font-bold text-slate-900">
             Identidad del Estudio (studio_settings)
           </h3>
@@ -176,7 +176,7 @@ export function WhiteLabelSettingsForm({
             data-testid="admin-whitelabel-save-btn"
             disabled={!hydrated || rucInvalid || !contrastOk || guard.disabled || saving}
             title={guard.title}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

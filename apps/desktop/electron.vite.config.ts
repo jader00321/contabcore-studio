@@ -21,18 +21,25 @@ if (/PRIVATE KEY/i.test(bakedVendorPublicKeyPem)) {
   throw new Error('FORBIDDEN_PRIVATE_KEY_INPUT: prohibido hornear llaves privadas en el bundle.');
 }
 
-function copyMigrationsPlugin() {
+function copyMainAssetsPlugin() {
   return {
-    name: 'contabcore-copy-migrations',
+    name: 'contabcore-copy-main-assets',
     closeBundle() {
       const srcDir = path.resolve(desktopDir, 'src/server/db/migrations');
       const dstDir = path.resolve(desktopDir, 'out/main/migrations');
-      if (!fs.existsSync(srcDir)) return;
-      fs.mkdirSync(dstDir, { recursive: true });
-      for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
-        if (entry.isFile() && entry.name.endsWith('.sql')) {
-          fs.copyFileSync(path.join(srcDir, entry.name), path.join(dstDir, entry.name));
+      if (fs.existsSync(srcDir)) {
+        fs.mkdirSync(dstDir, { recursive: true });
+        for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+          if (entry.isFile() && entry.name.endsWith('.sql')) {
+            fs.copyFileSync(path.join(srcDir, entry.name), path.join(dstDir, entry.name));
+          }
         }
+      }
+      const iconSrc = path.resolve(desktopDir, '../../build/icon.png');
+      const iconDst = path.resolve(desktopDir, 'out/main/icon.png');
+      if (fs.existsSync(iconSrc)) {
+        fs.mkdirSync(path.dirname(iconDst), { recursive: true });
+        fs.copyFileSync(iconSrc, iconDst);
       }
     },
   };
@@ -46,7 +53,7 @@ export default defineConfig({
     },
     plugins: [
       externalizeDepsPlugin({ exclude: ['@contabcore/shared', 'zod'] }),
-      copyMigrationsPlugin(),
+      copyMainAssetsPlugin(),
     ],
     resolve: {
       alias: {

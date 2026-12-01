@@ -81,7 +81,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
       >
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
           <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
-            <Users className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+            <Users className="h-4 w-4 text-brand" strokeWidth={1.75} />
             Asignacion Masiva de Carteras
           </span>
           <button
@@ -131,7 +131,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
               type="button"
               data-testid={`bulk-assign-mode-${m}`}
               onClick={() => setMode(m)}
-              className={`rounded-lg border px-3 py-1 font-semibold ${mode === m ? 'border-blue-800 bg-blue-800 text-white' : 'border-slate-300 bg-slate-50 text-slate-800'}`}
+              className={`rounded-lg border px-3 py-1 font-semibold ${mode === m ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-slate-50 text-slate-800'}`}
             >
               {lbl}
             </button>
@@ -216,7 +216,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
             data-testid="hierarchy-bulk-assign-submit-btn"
             disabled={guard.disabled || p.busy || !activeUserId || targets.length === 0}
             title={guard.title}
-            className="rounded-lg bg-blue-800 px-3.5 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-lg bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
           >
             {p.busy ? 'Asignando...' : 'Confirmar Asignacion'}
           </button>

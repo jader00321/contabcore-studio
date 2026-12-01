@@ -42,7 +42,7 @@ export function TabNotesTimeline({
         >
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
-              <MessageSquarePlus className="h-3.5 w-3.5 text-blue-800" strokeWidth={1.75} />
+              <MessageSquarePlus className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
               Nueva Nota Operativa
             </span>
             <select
@@ -76,7 +76,7 @@ export function TabNotesTimeline({
               data-testid="client-note-submit-btn"
               disabled={!canCompose || content.trim().length === 0}
               title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
-              className="rounded bg-blue-800 px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded bg-brand px-3 py-1 font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               Guardar Nota
             </button>

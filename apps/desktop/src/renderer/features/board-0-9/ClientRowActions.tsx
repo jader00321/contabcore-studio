@@ -84,7 +84,7 @@ export function ClientRowActions({
               ? 'cursor-not-allowed text-slate-400'
               : keyRejected
                 ? 'text-amber-800 hover:bg-amber-50'
-                : 'text-blue-800 hover:bg-blue-50'
+                : 'text-brand hover:bg-brand-soft'
           }`}
         >
           <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
@@ -137,7 +137,7 @@ export function ClientRowActions({
                       setMenuOpen(false);
                       onLaunchPortal(client, portal.portalCode, 'RNP_OSCE');
                     }}
-                    className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 hover:bg-blue-50"
+                    className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-soft"
                   >
                     RNP / OSCE
                   </button>
@@ -162,7 +162,7 @@ export function ClientRowActions({
                   setMenuOpen(false);
                   onLaunchPortal(client, portal.portalCode);
                 }}
-                className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] text-slate-800 hover:bg-blue-50"
+                className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] text-slate-800 hover:bg-brand-soft"
               >
                 <span className="truncate">
                   [{String(portal.sortOrder).padStart(2, '0')}] {portal.displayName}

@@ -15,6 +15,7 @@ import {
   LicenseProviderFactoryError,
   resolveLicenseMode,
 } from '../../apps/desktop/src/server/licensing/provider-factory';
+import { isBlockedProdInput } from '../../apps/desktop/src/main/windows/window-hardening';
 import { resolveCommercialPublicKeyForBuild } from '../../scripts/build-release.mjs';
 import { runDevSeed } from '../../scripts/seed-dev';
 import {
@@ -49,7 +50,11 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
     expect(report.passed).toBe(true);
     expect(report.missingExclusions).toHaveLength(0);
     expect(report.missingRebuildFalse).toBe(false);
-    expect(ymlContent).toContain('signAndEditExecutable: false');
+    expect(ymlContent).toContain('signExecutable: false');
+    expect(ymlContent).not.toContain('signAndEditExecutable: false');
+    expect(ymlContent).toContain('icon: build/icon.ico');
+    expect(ymlContent).toContain('installerIcon: build/icon.ico');
+    expect(ymlContent).toContain('uninstallerIcon: build/icon.ico');
     for (const pat of REQUIRED_PACKAGING_EXCLUSIONS) expect(ymlContent).toContain(pat);
 
     const bad = auditPackagingConfig('appId: test\nnpmRebuild: true\nfiles:\n  - "out/**/*"\n');
@@ -324,5 +329,47 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
       if (prevEnvMode === undefined) delete process.env.CONTABCORE_LICENSE_MODE;
       else process.env.CONTABCORE_LICENSE_MODE = prevEnvMode;
     }
+  });
+
+  it('valida activos de icono propio (>= 256x256 PNG + ICO) y bloqueo DevTools/recarga en produccion', () => {
+    const svgPath = path.resolve(process.cwd(), 'build', 'icon.svg');
+    const pngPath = path.resolve(process.cwd(), 'build', 'icon.png');
+    const icoPath = path.resolve(process.cwd(), 'build', 'icon.ico');
+    expect(fs.existsSync(svgPath)).toBe(true);
+    expect(fs.existsSync(pngPath)).toBe(true);
+    expect(fs.existsSync(icoPath)).toBe(true);
+
+    const pngBuf = fs.readFileSync(pngPath);
+    expect(pngBuf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))).toBe(true);
+    expect(pngBuf.readUInt32BE(16)).toBe(256);
+    expect(pngBuf.readUInt32BE(20)).toBe(256);
+
+    const icoBuf = fs.readFileSync(icoPath);
+    expect(icoBuf.readUInt16LE(0)).toBe(0);
+    expect(icoBuf.readUInt16LE(2)).toBe(1);
+    const frameCount = icoBuf.readUInt16LE(4);
+    expect(frameCount).toBeGreaterThanOrEqual(5);
+    const frameSizes = Array.from({ length: frameCount }, (_, idx) => {
+      const rawWidth = icoBuf.readUInt8(6 + idx * 16);
+      return rawWidth === 0 ? 256 : rawWidth;
+    });
+    expect(frameSizes).toContain(256);
+    expect(frameSizes).toContain(32);
+
+    // En produccion empaquetada bloquea DevTools y recarga, pero permite Ctrl+Shift+R operativo
+    expect(isBlockedProdInput({ type: 'keyDown', key: 'F12' }, true)).toBe(true);
+    expect(isBlockedProdInput({ type: 'keyDown', key: 'F5' }, true)).toBe(true);
+    expect(
+      isBlockedProdInput({ type: 'keyDown', key: 'I', control: true, shift: true }, true),
+    ).toBe(true);
+    expect(isBlockedProdInput({ type: 'keyDown', key: 'I', meta: true, alt: true }, true)).toBe(
+      true,
+    );
+    expect(isBlockedProdInput({ type: 'keyDown', key: 'r', control: true }, true)).toBe(true);
+    expect(
+      isBlockedProdInput({ type: 'keyDown', key: 'R', control: true, shift: true }, true),
+    ).toBe(false);
+    expect(isBlockedProdInput({ type: 'keyDown', key: 'k', control: true }, true)).toBe(false);
+    expect(isBlockedProdInput({ type: 'keyDown', key: 'F12' }, false)).toBe(false);
   });
 });

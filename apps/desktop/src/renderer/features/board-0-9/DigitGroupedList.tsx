@@ -72,7 +72,7 @@ export function DigitGroupedList({
           }
         }}
         onKeyDown={(e) => handleRowKeyDown(e, client)}
-        className="cc-row-compact flex items-center justify-between gap-2 border-t border-slate-200 bg-white hover:bg-blue-50/50 focus:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600"
+        className="cc-row-compact flex items-center justify-between gap-2 border-t border-slate-200 bg-white hover:bg-brand-soft focus:bg-brand-soft focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="tabular-fiscal w-5 shrink-0 text-center font-bold text-slate-700">
@@ -119,7 +119,7 @@ export function DigitGroupedList({
           {client.tags.map((tag) => (
             <span
               key={tag}
-              className="shrink-0 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-900"
+              className="shrink-0 rounded border border-brand-border bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand-text"
             >
               {tag}
             </span>

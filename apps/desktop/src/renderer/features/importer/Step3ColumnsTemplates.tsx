@@ -27,10 +27,10 @@ export interface Step3ColumnsTemplatesProps {
 
 const TYPES: CustomFieldType[] = ['TEXT', 'NUMBER', 'DATE', 'BOOLEAN', 'SELECT'];
 const INP = 'rounded border border-slate-300 bg-white px-2 py-1 text-xs';
-const PRI = 'rounded bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50';
+const PRI = 'rounded bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50';
 const SEC =
   'inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800';
-const TPL_B = `${SEC} border-blue-700 text-blue-800 disabled:opacity-50`;
+const TPL_B = `${SEC} border-brand text-brand disabled:opacity-50`;
 const TD = 'tabular-fiscal px-3 py-2 text-slate-600';
 
 /** Paso 3: mapeo inteligente de columnas, campos dinamicos y guardado de plantillas. */
@@ -70,7 +70,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
   const actDis = isCustom ? !label.trim() : p.isOffline || p.tplStatus.saving || !tplName.trim();
   const actClick = isCustom ? submitCustom : () => p.onSaveTemplate(tplName.trim(), isDefault);
   const tabCls = (n: string) =>
-    `rounded-md px-3 py-1.5 font-semibold ${sheet?.name === n ? 'bg-blue-800 text-white' : 'border border-slate-300 bg-white text-slate-700'}`;
+    `rounded-md px-3 py-1.5 font-semibold ${sheet?.name === n ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'}`;
 
   return (
     <div data-testid="importer-step-3" className="space-y-3">
@@ -115,7 +115,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
       {panel !== 'none' && sheet && (
         <div
           data-testid={isCustom ? 'importer-custom-field-form' : 'importer-save-template-form'}
-          className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 text-xs"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-border bg-brand-soft p-2.5 text-xs"
         >
           <input
             data-testid={isCustom ? 'importer-custom-field-label' : 'importer-template-name-input'}

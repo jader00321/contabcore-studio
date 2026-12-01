@@ -58,7 +58,7 @@ export function HierarchyHubCoordinator({
                 onClick={() => c.setActiveTab('executive')}
                 className={`rounded-lg border px-3 py-1.5 font-semibold ${
                   c.activeTab === 'executive'
-                    ? 'border-blue-800 bg-blue-800 text-white'
+                    ? 'border-brand bg-brand text-white'
                     : 'border-slate-300 bg-slate-50 text-slate-800'
                 }`}
               >
@@ -72,7 +72,7 @@ export function HierarchyHubCoordinator({
               onClick={() => c.setActiveTab('triage')}
               className={`rounded-lg border px-3 py-1.5 font-semibold ${
                 c.activeTab === 'triage'
-                  ? 'border-blue-800 bg-blue-800 text-white'
+                  ? 'border-brand bg-brand text-white'
                   : 'border-slate-300 bg-slate-50 text-slate-800'
               }`}
             >
@@ -86,7 +86,7 @@ export function HierarchyHubCoordinator({
                 onClick={() => c.setActiveTab('orders')}
                 className={`rounded-lg border px-3 py-1.5 font-semibold ${
                   c.activeTab === 'orders'
-                    ? 'border-blue-800 bg-blue-800 text-white'
+                    ? 'border-brand bg-brand text-white'
                     : 'border-slate-300 bg-slate-50 text-slate-800'
                 }`}
               >
@@ -100,7 +100,7 @@ export function HierarchyHubCoordinator({
                 onClick={() => c.setActiveTab('my-orders')}
                 className={`rounded-lg border px-3 py-1.5 font-semibold ${
                   c.activeTab === 'my-orders'
-                    ? 'border-blue-800 bg-blue-800 text-white'
+                    ? 'border-brand bg-brand text-white'
                     : 'border-slate-300 bg-slate-50 text-slate-800'
                 }`}
               >
@@ -117,7 +117,7 @@ export function HierarchyHubCoordinator({
             onClick={c.openBulk}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
           >
-            <Users className="h-3.5 w-3.5 text-blue-800" strokeWidth={1.75} />
+            <Users className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
             <span>Asignacion Masiva de Carteras</span>
           </button>
         </div>

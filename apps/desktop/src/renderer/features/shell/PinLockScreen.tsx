@@ -102,7 +102,7 @@ export function PinLockScreen({
                 )
               }
               placeholder={requiresMasterPassword ? 'Contrasena maestra...' : '****'}
-              className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-center text-base font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-center text-base font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
             />
           </label>
 
@@ -117,7 +117,7 @@ export function PinLockScreen({
             type="submit"
             disabled={checking}
             data-testid="pin-lock-submit-btn"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
             <span>{checking ? 'Validando...' : 'Desbloquear Sesion'}</span>

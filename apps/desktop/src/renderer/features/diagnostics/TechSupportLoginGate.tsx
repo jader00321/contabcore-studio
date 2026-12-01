@@ -56,7 +56,7 @@ export function TechSupportLoginGate({
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 placeholder="tech"
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-blue-700 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-brand focus:outline-none"
               />
             </label>
 
@@ -69,7 +69,7 @@ export function TechSupportLoginGate({
                 onChange={(e) => setTechnicalKey(e.target.value)}
                 required
                 placeholder="Ingrese clave TECH_SUPPORT"
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-blue-700 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-brand focus:outline-none"
               />
             </label>
 

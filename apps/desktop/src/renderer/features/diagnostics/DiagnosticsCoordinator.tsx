@@ -199,7 +199,7 @@ export function DiagnosticsCoordinator({
               onClick={() => onNavigateRoute?.('audit')}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                 activeRoute === 'audit'
-                  ? 'border-blue-800 bg-blue-800 text-white'
+                  ? 'border-brand bg-brand text-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -213,7 +213,7 @@ export function DiagnosticsCoordinator({
               onClick={() => onNavigateRoute?.('sqlite-console')}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                 activeRoute === 'sqlite-console'
-                  ? 'border-blue-800 bg-blue-800 text-white'
+                  ? 'border-brand bg-brand text-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >

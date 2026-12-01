@@ -185,7 +185,7 @@ export function ClientDrawer360Coordinator({
                     data-testid={`client-360-tab-${tab.id}`}
                     onClick={() => setActiveTab(tab.id)}
                     className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs font-semibold ${
-                      active ? 'bg-blue-800 text-white' : 'text-slate-700 hover:bg-slate-100'
+                      active ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     {tab.label}

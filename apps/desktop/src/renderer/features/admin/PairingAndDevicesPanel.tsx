@@ -64,7 +64,7 @@ export function PairingAndDevicesPanel({
     <section className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
         <div className="flex items-center gap-2">
-          <Link2 className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+          <Link2 className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <div>
             <h3 className="text-sm font-bold text-slate-900">
               Emparejamiento y Equipos Autorizados
@@ -94,15 +94,17 @@ export function PairingAndDevicesPanel({
       {pairingCode && (
         <div
           data-testid="admin-pairing-code-display"
-          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3.5 py-2.5"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-border bg-brand-soft px-3.5 py-2.5"
         >
           <div>
-            <p className="text-[11px] font-medium text-blue-900">Codigo de vinculacion vigente:</p>
-            <p className="tabular-fiscal font-mono text-lg font-bold tracking-widest text-blue-950">
+            <p className="text-[11px] font-medium text-brand-text">
+              Codigo de vinculacion vigente:
+            </p>
+            <p className="tabular-fiscal font-mono text-lg font-bold tracking-widest text-brand-text">
               {pairingCode.code.slice(0, 3)} {pairingCode.code.slice(3)}
             </p>
           </div>
-          <span className="tabular-fiscal inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2.5 py-1 font-mono text-xs font-semibold text-blue-900">
+          <span className="tabular-fiscal inline-flex items-center gap-1 rounded-md border border-brand-border bg-white px-2.5 py-1 font-mono text-xs font-semibold text-brand-text">
             <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
             Expira en {formatRemaining(pairingCode.expiresAt, nowMs)}
           </span>

@@ -4,6 +4,7 @@ import { isBrandAccentWcagCompliant } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
 export interface LoginScreenProps {
   bridge: DesktopBridge;
@@ -13,7 +14,7 @@ export interface LoginScreenProps {
 }
 
 const CLS_INPUT =
-  'w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none';
+  'w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-brand focus:outline-none';
 const CLS_RETRY =
   'inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-400 bg-white px-3 py-1.5 font-semibold text-red-900 hover:bg-red-100 disabled:opacity-50';
 
@@ -40,10 +41,8 @@ export function LoginScreen({
     Boolean(bootstrap.serverError?.includes('EADDRINUSE')) || bootstrap.serverState === 'ERROR';
 
   useEffect(() => {
-    if (typeof document !== 'undefined' && rawAccent && isBrandAccentWcagCompliant(rawAccent)) {
-      document.documentElement.style.setProperty('--cc-brand-primary', rawAccent);
-    }
-  }, [rawAccent]);
+    applyBrandAccentTheme(accentColor);
+  }, [accentColor]);
 
   const handleRetryServer = async () => {
     setRetrying(true);
@@ -88,10 +87,7 @@ export function LoginScreen({
     >
       <div className="w-full max-w-md space-y-5 rounded-2xl border border-slate-300 bg-white p-6 shadow-md">
         <header className="flex items-center gap-3 border-b border-slate-200 pb-4">
-          <div
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
-            style={{ backgroundColor: accentColor }}
-          >
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand text-white">
             <Building2 className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
@@ -203,8 +199,7 @@ export function LoginScreen({
             type="submit"
             data-testid="login-submit-btn"
             disabled={submitting || serverDown}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
-            style={{ backgroundColor: accentColor }}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
             <span>{submitting ? 'Validando sesion...' : 'Iniciar Sesion Segura'}</span>

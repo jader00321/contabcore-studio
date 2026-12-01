@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isBrandAccentWcagCompliant } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { AdminBridgeApi } from '../services/admin-bridge';
@@ -14,6 +13,7 @@ import type {
 import { useAuthSessionStore } from './useAuthSessionStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import type { BoardClientItem } from './workspace-tab-policy';
+import { applyBrandAccentTheme } from '../styles/brand-theme';
 
 const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -164,12 +164,7 @@ export function useWorkspaceLoader({
     ])
       .then(([{ settings, license }, srv]) => {
         if (!active) return;
-        if (
-          typeof document !== 'undefined' &&
-          isBrandAccentWcagCompliant(settings.brandAccentHex)
-        ) {
-          document.documentElement.style.setProperty('--cc-brand-primary', settings.brandAccentHex);
-        }
+        applyBrandAccentTheme(settings.brandAccentHex);
         const auth = useAuthSessionStore.getState();
         auth.syncStudioIdentity(settings, license);
         if (srv) {

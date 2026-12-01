@@ -70,7 +70,7 @@ export function BlindActionRow({
           }
           data-testid="vault-blind-launch-btn"
           onClick={() => onLaunchBlind(entry)}
-          className="inline-flex items-center gap-1.5 rounded-md bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>Abrir en Acceso Ciego</span>

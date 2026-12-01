@@ -72,12 +72,30 @@ export function applyShellIpcEvent(event: IpcEventPushPayload, ctx: ShellBridgeE
     ctx.updatePortalTab(event.viewId, { inlinePdfUrl: event.available ? 'inline://pdf' : null });
   } else if (event.type === 'shortcut:triggered') {
     if (event.shortcut === 'REINJECT_CREDENTIALS' && ctx.activeTabId) {
-      void ctx.bridge.reinjectPortalCredentials(ctx.activeTabId);
+      const targetTabId = ctx.activeTabId;
+      ctx.updatePortalTab(targetTabId, { isLoading: true });
+      void ctx.bridge
+        .reinjectPortalCredentials(targetTabId)
+        .then((res) => {
+          ctx.updatePortalTab(targetTabId, {
+            isLoading: false,
+            captchaRequired: res?.status === 'CAPTCHA_REQUIRED',
+            keyRejected: res?.status === 'CREDENTIALS_REJECTED',
+          });
+        })
+        .catch(() => {
+          ctx.updatePortalTab(targetTabId, { isLoading: false });
+        });
     } else if (event.shortcut === 'SWITCH_TAB_LAST' && ctx.tabs.length > 0) {
-      ctx.switchPortalTab(ctx.tabs[ctx.tabs.length - 1]!.id);
+      const targetId = ctx.tabs[ctx.tabs.length - 1]!.id;
+      ctx.switchPortalTab(targetId);
+      void ctx.bridge.switchPortalTab({ target: targetId });
     } else if (event.shortcut.startsWith('SWITCH_TAB_')) {
       const target = ctx.tabs[Number(event.shortcut.replace('SWITCH_TAB_', '')) - 1];
-      if (target) ctx.switchPortalTab(target.id);
+      if (target) {
+        ctx.switchPortalTab(target.id);
+        void ctx.bridge.switchPortalTab({ target: target.id });
+      }
     }
   }
 }

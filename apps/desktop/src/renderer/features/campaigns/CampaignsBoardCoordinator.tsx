@@ -129,7 +129,7 @@ export function CampaignsBoardCoordinator({
                 disabled={guardBtn.disabled}
                 title={guardBtn.title}
                 onClick={c.openCreateModal}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
               >
                 <CalendarPlus className="h-4 w-4" strokeWidth={1.75} />
                 <span>Generar Campanas Mensuales</span>

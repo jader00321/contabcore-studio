@@ -98,7 +98,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
       <section className={BACKUP_CARD}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <HardDrive className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+            <HardDrive className="h-4 w-4 text-brand" strokeWidth={1.75} />
             <div>
               <h3 className="text-sm font-bold text-slate-900">
                 1. Respaldo Local Exclusivo PC Principal ({localCount} / {p.retentionLimit} copias)
@@ -118,7 +118,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
             onClick={() =>
               void runAction('local', p.onCreateLocalBackup, 'Respaldo local .ccbak generado.')
             }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy === 'local' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Crear Respaldo Local Ahora
@@ -190,7 +190,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
       <section className={BACKUP_CARD}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Cloud className="h-4 w-4 text-blue-700" strokeWidth={1.75} />
+            <Cloud className="h-4 w-4 text-brand" strokeWidth={1.75} />
             <div className="text-xs">
               <p className="text-sm font-bold text-slate-900">
                 3. Google Drive OAuth ($0/mes) y Restauracion .ccbak
@@ -224,7 +224,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
                   setNotice('Paquete cifrado subido a Google Drive.');
                 })
               }
-              className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-900 disabled:opacity-50"
+              className="rounded-lg border border-brand-border bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-text disabled:opacity-50"
             >
               Subir a Drive
             </button>

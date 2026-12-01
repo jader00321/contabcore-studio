@@ -1,6 +1,22 @@
 @import 'tailwindcss';
 @import './tokens.css';
 
+@theme inline {
+  --color-brand: var(--cc-brand-primary);
+  --color-brand-hover: var(--cc-brand-primary-hover);
+  --color-brand-soft: var(--cc-brand-soft);
+  --color-brand-soft-hover: var(--cc-brand-soft-hover);
+  --color-brand-border: var(--cc-brand-border);
+  --color-brand-text: var(--cc-brand-text);
+  --color-brand-ring: var(--cc-brand-ring);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
   margin: 0;
   font-family: var(--cc-font-ui);
@@ -17,4 +33,9 @@ body {
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
   color: var(--cc-text-primary);
+}
+
+.cc-input:focus {
+  outline: none;
+  border-color: var(--cc-brand-primary);
 }

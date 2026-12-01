@@ -206,7 +206,7 @@ export function AdminCenterCoordinator({
               data-testid={`admin-tab-${tab.id}`}
               onClick={() => setSubTab(tab.id)}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                active ? 'bg-blue-800 text-white' : 'text-slate-700 hover:bg-slate-100'
+                active ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'
               }`}
             >
               <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />

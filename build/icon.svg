@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="ContabCore Studio">
+  <defs>
+    <linearGradient id="ccBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E40AF"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="36" fill="url(#ccBg)"/>
+  <rect x="28" y="28" width="200" height="200" rx="28" fill="none" stroke="#BFDBFE" stroke-opacity="0.35" stroke-width="6"/>
+  <path d="M114 96a35 35 0 1 0 0 54" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/>
+  <path d="M196 96a35 35 0 1 0 0 54" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/>
+  <rect x="66" y="194" width="124" height="14" rx="7" fill="#F59E0B"/>
+  <circle cx="195" cy="67" r="13" fill="#FBBF24"/>
+</svg>

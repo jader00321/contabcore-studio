@@ -73,7 +73,7 @@ export function BossExecutiveDashboard({
           disabled={guard.disabled}
           title={guard.title}
           onClick={onOpenEmitOrderModal}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3.5 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
         >
           <Megaphone className="h-4 w-4" strokeWidth={1.75} />
           <span>Emitir Orden Directa</span>
@@ -85,7 +85,7 @@ export function BossExecutiveDashboard({
         className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
       >
         <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-          <Crown className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+          <Crown className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <h2 className="text-sm font-bold text-slate-900">
             Centro de Decisiones Finales ({onlyEscalated.length} ESCALADO_JEFE)
           </h2>
@@ -166,7 +166,7 @@ export function BossExecutiveDashboard({
                     <div className="h-2 overflow-hidden rounded-full bg-slate-200">
                       <div
                         style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                        className="h-full bg-blue-800"
+                        className="h-full bg-brand"
                       />
                     </div>
                   </div>

@@ -93,7 +93,7 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
                       onClick={() =>
                         p.onResolveRuc(row.rowKey, { action: 'FIX_RUC', fixedRuc: cleaned })
                       }
-                      className={`${BTN} border-blue-700 bg-blue-800 text-white`}
+                      className={`${BTN} border-brand bg-brand text-white`}
                     >
                       Aplicar RUC
                     </button>

@@ -93,7 +93,7 @@ export function NotificationPopover({
               onClick={() => setActiveTab(id)}
               className={`inline-flex items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
                 isSelected
-                  ? 'bg-white text-blue-900 shadow-xs'
+                  ? 'bg-white text-brand-text shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -112,15 +112,15 @@ export function NotificationPopover({
       {activeTab === 'system' && (
         <div className="mb-2 space-y-2">
           {availableUpdate && (
-            <div className="rounded-lg border border-blue-200 bg-blue-50 p-2.5 text-xs">
+            <div className="rounded-lg border border-brand-border bg-brand-soft p-2.5 text-xs">
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-bold text-blue-950">
-                  <DownloadCloud className="h-4 w-4 text-blue-700" />
+                <span className="inline-flex items-center gap-1.5 font-bold text-brand-text">
+                  <DownloadCloud className="h-4 w-4 text-brand" />
                   <span>Actualizacion LAN v{availableUpdate.version}</span>
                 </span>
               </div>
               {availableUpdate.releaseNotes && (
-                <p className="mb-2 text-[11px] text-blue-900">{availableUpdate.releaseNotes}</p>
+                <p className="mb-2 text-[11px] text-brand-text">{availableUpdate.releaseNotes}</p>
               )}
               <button
                 type="button"
@@ -128,7 +128,7 @@ export function NotificationPopover({
                 disabled={updateGuard.disabled || installingUpdate}
                 title={updateGuard.title}
                 onClick={() => void handleTriggerRestart()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>
@@ -157,7 +157,7 @@ export function NotificationPopover({
               key={n.id}
               onClick={() => onMarkNotificationRead(n.id)}
               className={`cursor-pointer rounded border p-2 text-xs ${
-                n.read ? 'border-slate-200 bg-slate-50' : 'border-blue-200 bg-blue-50'
+                n.read ? 'border-slate-200 bg-slate-50' : 'border-brand-border bg-brand-soft'
               }`}
             >
               <p className="font-semibold text-slate-900">{n.title}</p>

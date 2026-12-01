@@ -118,7 +118,7 @@ export function DuplicateConsoleSideBySide({
           {groups.map((g) => {
             const act = decisions[g.groupKey]?.action ?? g.resolvedAction;
             const on = active?.groupKey === g.groupKey;
-            const cls = on ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white';
+            const cls = on ? 'border-brand bg-brand-soft' : 'border-slate-200 bg-white';
             return (
               <button
                 key={g.groupKey}
@@ -148,7 +148,7 @@ export function DuplicateConsoleSideBySide({
                 ({active.sourceKind} · {active.occurrenceCount} ocurrencias)
               </span>
             </div>
-            <span className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-900">
+            <span className="rounded bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-text">
               Recomendado: {ACTION_LABELS[active.recommendedAction]}
             </span>
           </div>
@@ -192,7 +192,7 @@ export function DuplicateConsoleSideBySide({
           </div>
 
           {preview && (activeAction === 'FUSIONAR_INTELIGENTE' || !activeAction) && (
-            <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-2.5 text-[11px] text-blue-950">
+            <div className="rounded-lg border border-brand-border bg-brand-soft p-2.5 text-[11px] text-brand-text">
               <p className="flex items-center gap-1 font-bold">
                 <GitMerge className="h-3.5 w-3.5" /> Vista previa Fusion Inteligente:
               </p>
@@ -207,7 +207,7 @@ export function DuplicateConsoleSideBySide({
             {BTNS.map(([act, label, testId]) => {
               const sel = activeAction === act;
               const cls = sel
-                ? 'bg-blue-800 text-white border-blue-800'
+                ? 'bg-brand text-white border-brand'
                 : act === 'OMITIR_AMBAS'
                   ? 'border-red-300 bg-white text-red-800 hover:bg-red-50'
                   : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50';

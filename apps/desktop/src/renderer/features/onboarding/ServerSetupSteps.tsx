@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { isValidRucMod11 } from '@contabcore/shared';
 import type { ServerBootstrapInput } from '../../services/desktop-bridge';
+import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
 const PALETTES =
   'Azul Institucional:#1E40AF,Indigo Contable:#3730A3,Verde Esmeralda:#047857,Pizarra Carbon:#334155,Borgona Juridico:#881337,Petroleo:#0F766E'
@@ -56,6 +57,10 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
   });
   const set = <K extends keyof typeof f>(k: K, val: (typeof f)[K]) =>
     setF((p) => ({ ...p, [k]: val }));
+
+  useEffect(() => {
+    applyBrandAccentTheme(f.brandAccentHex);
+  }, [f.brandAccentHex]);
   const rucTrim = f.studioRuc.trim();
   const rucValid = rucTrim === '' ? null : isValidRucMod11(rucTrim);
   const contrastRatio = hexContrastWithWhite(f.brandAccentHex);
@@ -127,10 +132,10 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
     <form onSubmit={handleSubmitForm} className="space-y-4">
       <div className="flex items-center justify-between border-b border-slate-200 pb-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-          <span className={phase === 1 ? 'rounded bg-blue-800 px-2 py-1 text-white' : 'px-2 py-1'}>
+          <span className={phase === 1 ? 'rounded bg-brand px-2 py-1 text-white' : 'px-2 py-1'}>
             1. Estudio
           </span>
-          <span className={phase === 2 ? 'rounded bg-blue-800 px-2 py-1 text-white' : 'px-2 py-1'}>
+          <span className={phase === 2 ? 'rounded bg-brand px-2 py-1 text-white' : 'px-2 py-1'}>
             2. SUPERADMIN
           </span>
         </div>
@@ -189,7 +194,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
                   key={hex}
                   type="button"
                   onClick={() => set('brandAccentHex', hex)}
-                  className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-xs ${f.brandAccentHex.toUpperCase() === hex ? 'border-slate-900 bg-white ring-2 ring-blue-600' : 'border-slate-300 bg-white'}`}
+                  className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-xs ${f.brandAccentHex.toUpperCase() === hex ? 'border-slate-900 bg-white ring-2 ring-brand' : 'border-slate-300 bg-white'}`}
                 >
                   <span className="h-3 w-3 rounded-full" style={{ backgroundColor: hex }} /> {name}
                 </button>
@@ -208,7 +213,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
               type="button"
               data-testid="onboarding-server-step1-next-btn"
               onClick={handlePhase1Next}
-              className="rounded-lg bg-blue-800 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              className="rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
             >
               Continuar a Cuenta Principal
             </button>
@@ -238,7 +243,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
               type="submit"
               disabled={submitting}
               data-testid="onboarding-server-submit-btn"
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-800 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
               {submitting ? 'Generando Boveda DPAPI...' : 'Generar VMK y Recovery Key'}

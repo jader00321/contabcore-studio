@@ -39,7 +39,7 @@ export function ServerOneClickCard({
     <section className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
         <div className="flex items-center gap-2">
-          <Server className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+          <Server className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <div>
             <h3 className="text-sm font-bold text-slate-900">Estado del Servidor (PC Principal)</h3>
             <p className="text-xs text-slate-600">
@@ -62,7 +62,7 @@ export function ServerOneClickCard({
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
           <p className="flex items-center gap-1 font-medium text-slate-600">
-            <Network className="h-3.5 w-3.5 text-blue-700" strokeWidth={1.75} />
+            <Network className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
             IP LAN Oficina
           </p>
           <p className="tabular-fiscal mt-1 font-mono font-semibold text-slate-900">
@@ -98,7 +98,7 @@ export function ServerOneClickCard({
             title={toggleTitle}
             onClick={() => void onToggleServer(isRunning ? 'STOP' : 'START')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
-              isRunning ? 'bg-red-700 hover:bg-red-800' : 'bg-blue-800 hover:bg-blue-900'
+              isRunning ? 'bg-red-700 hover:bg-red-800' : 'bg-brand hover:bg-brand-hover'
             }`}
           >
             {toggling ? (

@@ -64,7 +64,7 @@ export function EmitDirectOrderModal({
       >
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
           <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
-            <Megaphone className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+            <Megaphone className="h-4 w-4 text-brand" strokeWidth={1.75} />
             Emitir Orden Directa del Jefe
           </span>
           <button
@@ -185,7 +185,7 @@ export function EmitDirectOrderModal({
               instructions.trim().length < 5
             }
             title={guard.title}
-            className="rounded-lg bg-blue-800 px-3.5 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-lg bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
           >
             {busy ? 'Emitiendo...' : 'Emitir Orden Directa'}
           </button>

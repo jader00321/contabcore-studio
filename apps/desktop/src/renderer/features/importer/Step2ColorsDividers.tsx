@@ -57,7 +57,7 @@ export function Step2ColorsDividers({
             key={s.name}
             type="button"
             onClick={() => onSelectActiveSheet(s.name)}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold ${activeSheet?.name === s.name ? 'bg-blue-800 text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold ${activeSheet?.name === s.name ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
           >
             {s.name}
           </button>
@@ -69,7 +69,7 @@ export function Step2ColorsDividers({
           <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                <Palette className="h-4 w-4 text-blue-700" strokeWidth={1.75} />
+                <Palette className="h-4 w-4 text-brand" strokeWidth={1.75} />
                 Colores detectados en {activeSheet.name}
               </h3>
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
@@ -199,7 +199,7 @@ export function Step2ColorsDividers({
           type="button"
           data-testid="importer-next-btn"
           onClick={onNext}
-          className="rounded-lg bg-blue-800 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+          className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
         >
           Continuar a Paso 3 (Mapeo y Plantillas)
         </button>

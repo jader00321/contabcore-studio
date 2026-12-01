@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
 import { LicenseManagementCard } from '../../apps/desktop/src/renderer/features/admin/LicenseManagementCard';
 import { WhiteLabelSettingsForm } from '../../apps/desktop/src/renderer/features/admin/WhiteLabelSettingsForm';
+import { ServerSetupSteps } from '../../apps/desktop/src/renderer/features/onboarding/ServerSetupSteps';
 import {
   DEFAULT_ADMIN_LICENSE,
   DEFAULT_ADMIN_SETTINGS,
@@ -21,7 +22,17 @@ function buildSnapshot(overrides?: Partial<LicenseStatusSnapshot>): LicenseStatu
 
 describe('F4-S2 UI Marca Blanca WCAG >= 4.5:1 y Gestion de Licencia 1-Clic', () => {
   beforeEach(() => {
-    document.documentElement.style.removeProperty('--cc-brand-primary');
+    for (const prop of [
+      '--cc-brand-primary',
+      '--cc-brand-primary-hover',
+      '--cc-brand-soft',
+      '--cc-brand-soft-hover',
+      '--cc-brand-border',
+      '--cc-brand-text',
+      '--cc-brand-ring',
+    ]) {
+      document.documentElement.style.removeProperty(prop);
+    }
     vi.restoreAllMocks();
   });
 
@@ -56,12 +67,54 @@ describe('F4-S2 UI Marca Blanca WCAG >= 4.5:1 y Gestion de Licencia 1-Clic', () 
     expect(screen.queryByTestId('brand-accent-wcag-error')).toBeNull();
     expect(screen.getByTestId('brand-accent-contrast-badge')).toHaveTextContent('5.48:1');
     expect(document.documentElement.style.getPropertyValue('--cc-brand-primary')).toBe('#047857');
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-primary-hover')).toMatch(
+      /^#[0-9a-f]{6}$/i,
+    );
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-soft')).toMatch(
+      /^#[0-9a-f]{6}$/i,
+    );
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-soft-hover')).toMatch(
+      /^#[0-9a-f]{6}$/i,
+    );
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-border')).toMatch(
+      /^#[0-9a-f]{6}$/i,
+    );
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-text')).toMatch(
+      /^#[0-9a-f]{6}$/i,
+    );
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-ring')).toBe(
+      'rgba(4, 120, 87, 0.45)',
+    );
     const saveBtn = screen.getByTestId('admin-whitelabel-save-btn');
+    expect(saveBtn).toHaveClass('bg-brand');
+    expect(saveBtn.className).not.toMatch(/blue-/);
     expect(saveBtn).toBeEnabled();
 
     await userEvent.click(saveBtn);
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ brandAccentHex: '#047857' })),
+    );
+  });
+
+  it('aplica tokens --cc-brand-* en vivo desde Onboarding Paso 1 (ServerSetupSteps)', async () => {
+    render(
+      <ServerSetupSteps
+        submitting={false}
+        errorMessage={null}
+        onBack={vi.fn()}
+        onSubmit={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-primary')).toBe('#1E40AF');
+    const nextBtn = screen.getByTestId('onboarding-server-step1-next-btn');
+    expect(nextBtn).toHaveClass('bg-brand');
+    expect(nextBtn.className).not.toMatch(/blue-/);
+
+    await userEvent.click(screen.getByRole('button', { name: /Verde Esmeralda/i }));
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-primary')).toBe('#047857');
+    expect(document.documentElement.style.getPropertyValue('--cc-brand-ring')).toBe(
+      'rgba(4, 120, 87, 0.45)',
     );
   });
 

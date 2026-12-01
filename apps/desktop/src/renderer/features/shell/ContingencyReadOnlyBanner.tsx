@@ -31,7 +31,7 @@ export function ContingencyReadOnlyBanner({
         <div
           role="status"
           data-testid="contingency-readonly-banner"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-xs font-semibold text-amber-950"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-xs font-semibold text-amber-950"
         >
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 font-bold">

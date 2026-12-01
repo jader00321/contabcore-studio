@@ -91,9 +91,9 @@ export function DynamicClientsTable({
       {sortField !== field ? (
         <ArrowUpDown className="h-3 w-3 text-slate-400" />
       ) : sortDir === 'asc' ? (
-        <ArrowUp className="h-3 w-3 text-blue-800" />
+        <ArrowUp className="h-3 w-3 text-brand" />
       ) : (
-        <ArrowDown className="h-3 w-3 text-blue-800" />
+        <ArrowDown className="h-3 w-3 text-brand" />
       )}
     </button>
   );
@@ -104,12 +104,12 @@ export function DynamicClientsTable({
       className="overflow-hidden rounded-lg border border-slate-300 bg-white"
     >
       {canMultiSelect && selectedIds.size > 0 && (
-        <div className="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-950">
+        <div className="flex items-center justify-between border-b border-brand-border bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-text">
           <span>{selectedIds.size} contribuyentes seleccionados</span>
           <button
             type="button"
             onClick={() => setSelectedIds(new Set())}
-            className="rounded border border-blue-300 bg-white px-2 py-0.5 text-[11px]"
+            className="rounded border border-brand-border bg-white px-2 py-0.5 text-[11px]"
           >
             Deseleccionar
           </button>
@@ -158,7 +158,7 @@ export function DynamicClientsTable({
                 }
               }}
               onKeyDown={(e) => handleKeyDown(e, client)}
-              className="cc-row-compact border-t border-slate-200 hover:bg-blue-50/50 focus:bg-blue-50 focus:outline-none"
+              className="cc-row-compact border-t border-slate-200 hover:bg-brand-soft focus:bg-brand-soft focus:outline-none"
             >
               {canMultiSelect && (
                 <td className="px-2" onClick={(e) => e.stopPropagation()}>
@@ -193,7 +193,7 @@ export function DynamicClientsTable({
                   {client.tags.map((t) => (
                     <span
                       key={t}
-                      className="rounded border border-blue-200 bg-blue-50 px-1 py-0.5 text-[10px] font-semibold text-blue-900"
+                      className="rounded border border-brand-border bg-brand-soft px-1 py-0.5 text-[10px] font-semibold text-brand-text"
                     >
                       {t}
                     </span>

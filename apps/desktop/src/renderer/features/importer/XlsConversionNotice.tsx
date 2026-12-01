@@ -56,7 +56,7 @@ export function XlsConversionNotice({
             disabled={isConverting || isOffline || legacy.libreOfficeAvailable === false}
             title={isOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             onClick={onConvertWithLibreOffice}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isConverting ? 'animate-spin' : ''}`} />
             {isConverting ? 'Convirtiendo con LibreOffice Calc...' : 'Convertir localmente a .xlsx'}
@@ -97,7 +97,7 @@ export function XlsConversionNotice({
           type="button"
           data-testid="importer-xls-reselect-btn"
           onClick={onSelectConvertedXlsx}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-700 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-brand bg-white px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-soft"
         >
           <FileSpreadsheet className="h-3.5 w-3.5" strokeWidth={1.75} />
           Seleccionar archivo .xlsx convertido

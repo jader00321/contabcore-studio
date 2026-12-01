@@ -142,7 +142,7 @@ export function TabTaxSummary({
         {editing ? (
           <form
             onSubmit={handleSubmit}
-            className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/50 p-3 text-xs"
+            className="space-y-2 rounded-lg border border-brand-border bg-brand-soft p-3 text-xs"
           >
             <label className="block font-medium text-slate-700">
               Telefono
@@ -167,7 +167,7 @@ export function TabTaxSummary({
                 type="submit"
                 disabled={isContingencyOffline}
                 title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
-                className="rounded bg-blue-800 px-3 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded bg-brand px-3 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Guardar Cambios
               </button>

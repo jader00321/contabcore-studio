@@ -151,7 +151,7 @@ export function TabObligationsEvidences({
                       <button
                         type="button"
                         onClick={() => void bridge.openDownloadedFile(d.fullPath)}
-                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-50"
+                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-brand hover:bg-brand-soft"
                       >
                         <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
                         <span>Abrir Archivo</span>

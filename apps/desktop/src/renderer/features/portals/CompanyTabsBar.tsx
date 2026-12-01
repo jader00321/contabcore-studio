@@ -40,7 +40,7 @@ export function CompanyTabsBar({
                 data-testid={`portal-tab-${tab.id}`}
                 className={`group flex max-w-[230px] shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold transition-colors ${
                   active
-                    ? 'border-blue-700 bg-white text-blue-950 shadow-sm'
+                    ? 'border-brand bg-white text-brand-text shadow-sm'
                     : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-white'
                 }`}
               >
@@ -83,7 +83,7 @@ export function CompanyTabsBar({
           onClick={onOpenRucModal}
           className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50"
         >
-          <Plus className="h-3.5 w-3.5 text-blue-800" strokeWidth={1.75} />
+          <Plus className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
           <span>Abrir RUC</span>
           <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[10px]">
             Ctrl+K

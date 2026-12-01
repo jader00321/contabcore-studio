@@ -61,7 +61,7 @@ export function WorkerOrdersAndFindingsView(p: WorkerOrdersAndFindingsViewProps)
     <div data-testid="hierarchy-worker-view" className="grid grid-cols-1 gap-4 xl:grid-cols-12">
       <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 xl:col-span-6">
         <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-          <Megaphone className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+          <Megaphone className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <h2 className="text-sm font-bold text-slate-900">
             Mis Ordenes Directas ({sortedOrders.length})
           </h2>
@@ -112,7 +112,7 @@ export function WorkerOrdersAndFindingsView(p: WorkerOrdersAndFindingsViewProps)
                           disabled={guard.disabled || p.busyKey === `ack-${ord.id}`}
                           title={guard.title}
                           onClick={() => void p.onAckOrder(ord.id)}
-                          className="rounded-md bg-blue-800 px-2.5 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                          className="rounded-md bg-brand px-2.5 py-1 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
                         >
                           Acusar Lectura
                         </button>

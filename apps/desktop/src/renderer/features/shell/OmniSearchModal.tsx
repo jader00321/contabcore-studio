@@ -149,16 +149,13 @@ export function OmniSearchModal({
                   onClick={() => activateEntry(entry, false)}
                   className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${
                     idx === selectedIndex
-                      ? 'bg-blue-50 text-blue-950 ring-2 ring-blue-600'
+                      ? 'bg-brand-soft text-brand-text ring-2 ring-brand'
                       : 'text-slate-800 hover:bg-slate-50'
                   }`}
                 >
                   {entry.kind === 'client' ? (
                     <span className="flex items-center gap-2 truncate">
-                      <Building2
-                        className="h-3.5 w-3.5 shrink-0 text-blue-700"
-                        strokeWidth={1.75}
-                      />
+                      <Building2 className="h-3.5 w-3.5 shrink-0 text-brand" strokeWidth={1.75} />
                       <span className="tabular-fiscal font-semibold">
                         {entry.client.ruc ?? entry.client.dniTitular ?? 'SIN RUC'}
                       </span>

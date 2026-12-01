@@ -199,7 +199,7 @@ export function TempPassRequestModal({
               type="submit"
               disabled={submitDisabled}
               data-testid="temp-pass-submit-btn"
-              className="rounded-lg bg-blue-800 px-3 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? 'Enviando...' : 'Enviar Solicitud'}
             </button>

@@ -179,7 +179,7 @@ function AppShellInner({
     <div
       data-testid="shell-root-container"
       data-selected-client-360={selectedClientIdFor360 ?? ''}
-      className="flex h-screen flex-col overflow-x-hidden bg-slate-50 text-slate-900"
+      className="flex h-screen flex-col overflow-x-hidden overflow-y-hidden bg-slate-50 text-slate-900"
     >
       <TopBar
         bootstrap={bootstrap}
@@ -226,7 +226,7 @@ function AppShellInner({
         onDismissPurgeNotice={() => s.setCachePurgeNotice(null)}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <SidebarNav
           userRole={currentUser.role}
           activeRoute={s.activeRoute}
@@ -235,8 +235,8 @@ function AppShellInner({
           onToggleCollapse={s.toggleSidebar}
         />
 
-        <main className="flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-4">
+          <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
             <div className="min-w-0">
               <h1 className="truncate text-base font-bold text-slate-900">{activeNavMeta.label}</h1>
               <p className="truncate text-xs text-slate-600">{activeNavMeta.description}</p>

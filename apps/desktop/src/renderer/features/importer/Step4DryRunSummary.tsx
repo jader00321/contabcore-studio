@@ -44,7 +44,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
 
   const chips: Array<[string, string]> = [
     [`+${m.newClientsCount} Nuevos`, 'bg-emerald-50 text-emerald-900 border-emerald-200'],
-    [`~${m.updateClientsCount} Actualiz.`, 'bg-blue-50 text-blue-900 border-blue-200'],
+    [`~${m.updateClientsCount} Actualiz.`, 'bg-brand-soft text-brand-text border-brand-border'],
     [`${m.commentsRescued} Comentarios Rescatados`, 'bg-slate-100 text-slate-800 border-slate-200'],
     [`${m.spacesTrimmed} Espacios Limpios`, 'bg-slate-100 text-slate-800 border-slate-200'],
     [`${m.formulasHandled} Formulas/#REF!`, 'bg-slate-100 text-slate-800 border-slate-200'],
@@ -86,7 +86,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           type="button"
           data-testid="importer-tab-duplicates"
           onClick={() => setTab('dups')}
-          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'dups' ? 'bg-blue-800 text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'dups' ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
         >
           Consola de Duplicados ({p.report.duplicateGroups.length})
         </button>
@@ -94,7 +94,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           type="button"
           data-testid="importer-tab-pending-ruc"
           onClick={() => setTab('rucs')}
-          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'rucs' ? 'bg-blue-800 text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'rucs' ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
         >
           Pendientes RUC / DNI 7d / #REF! ({pendingTabCount})
         </button>
@@ -119,9 +119,9 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
 
       <div
         data-testid="importer-pre-import-notice"
-        className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-950"
+        className="flex items-center gap-2 rounded-lg border border-brand-border bg-brand-soft px-3 py-2 text-xs font-medium text-brand-text"
       >
-        <HardDrive className="h-4 w-4 shrink-0 text-blue-800" strokeWidth={1.75} />
+        <HardDrive className="h-4 w-4 shrink-0 text-brand" strokeWidth={1.75} />
         <span>
           Al confirmar se creara automaticamente el Respaldo Preventivo obligatorio PRE_IMPORT
           (RN-18) antes de la transaccion atomica SQLite + Boveda AES-256-GCM.

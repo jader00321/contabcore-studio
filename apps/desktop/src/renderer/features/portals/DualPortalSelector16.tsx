@@ -24,9 +24,7 @@ export function DualPortalSelector16({
         aria-pressed={value === 'RNP_OSCE'}
         onClick={() => onChange('RNP_OSCE')}
         className={`rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
-          value === 'RNP_OSCE'
-            ? 'bg-blue-800 text-white shadow-sm'
-            : 'text-slate-700 hover:bg-white'
+          value === 'RNP_OSCE' ? 'bg-brand text-white shadow-sm' : 'text-slate-700 hover:bg-white'
         }`}
       >
         RNP / OSCE

@@ -73,7 +73,7 @@ export function SunatScheduleEditorModal({
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2">
-            <CalendarCheck2 className="h-5 w-5 text-blue-800" strokeWidth={1.75} />
+            <CalendarCheck2 className="h-5 w-5 text-brand" strokeWidth={1.75} />
             <h3 className="text-sm font-bold text-slate-900">
               Editor Anual de Cronogramas SUNAT (sunat_schedules)
             </h3>
@@ -221,7 +221,7 @@ export function SunatScheduleEditorModal({
             }
             title={mutGuard.title}
             onClick={() => void handleBulkSave()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3.5 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>{saving ? 'Guardando...' : 'Guardar Cronograma'}</span>

@@ -11,6 +11,7 @@ import { ClientPairingSteps } from './ClientPairingSteps';
 import { RecoveryKeyCeremonyStep } from './RecoveryKeyCeremonyStep';
 import { RoleSelectStep } from './RoleSelectStep';
 import { ServerSetupSteps } from './ServerSetupSteps';
+import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
 type OnboardingStage =
   | 'role-select'
@@ -50,11 +51,8 @@ export function OnboardingWizardCoordinator({
     setErrorMessage(null);
     try {
       const result = await bridge.bootstrapServerStudio(input);
-      if (typeof document !== 'undefined' && result.bootstrap.studioSettingsPublic) {
-        document.documentElement.style.setProperty(
-          '--cc-brand-primary',
-          result.bootstrap.studioSettingsPublic.brandAccentHex,
-        );
+      if (result.bootstrap.studioSettingsPublic) {
+        applyBrandAccentTheme(result.bootstrap.studioSettingsPublic.brandAccentHex);
       }
       setPendingServerResult(result);
       setStage('recovery-ceremony');
@@ -85,7 +83,7 @@ export function OnboardingWizardCoordinator({
       <div className="w-full max-w-4xl rounded-2xl border border-slate-300 bg-white p-6 shadow-sm sm:p-8">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-800 text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand text-white">
               <Building2 className="h-5 w-5" strokeWidth={1.75} />
             </div>
             <div>
@@ -154,7 +152,7 @@ export function OnboardingWizardCoordinator({
                 type="button"
                 data-testid="onboarding-finish-board-btn"
                 onClick={() => enterWorkspace('board')}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
               >
                 <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />
                 Ir al Tablero 0-9
@@ -221,7 +219,7 @@ export function OnboardingWizardCoordinator({
             )}
             <button
               type="submit"
-              className="rounded-lg bg-blue-800 px-4 py-2 text-xs font-semibold text-white"
+              className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white"
             >
               Validar y Restaurar Boveda
             </button>

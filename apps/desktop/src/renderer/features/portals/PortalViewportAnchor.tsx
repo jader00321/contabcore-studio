@@ -62,7 +62,7 @@ export function PortalViewportAnchor({
       {activeTab?.isLoading && !isOccluded && (
         <div
           data-testid="portal-loading-bar"
-          className="absolute left-0 right-0 top-0 h-[2px] animate-pulse bg-blue-700"
+          className="absolute left-0 right-0 top-0 h-[2px] animate-pulse bg-brand"
         />
       )}
 
@@ -78,7 +78,7 @@ export function PortalViewportAnchor({
         </div>
       ) : activeTab ? (
         <div className="space-y-1.5">
-          <Globe className="mx-auto h-8 w-8 text-blue-800" strokeWidth={1.75} />
+          <Globe className="mx-auto h-8 w-8 text-brand" strokeWidth={1.75} />
           <p className="text-sm font-semibold text-slate-900">{activeTab.razonSocial}</p>
           <p className="tabular-fiscal text-xs text-slate-600">
             Portal: {activeTab.portalCode} · Particion: {activeTab.partitionId}

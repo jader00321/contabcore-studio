@@ -84,7 +84,7 @@ export function CollisionWarningDialog({
             type="button"
             data-testid="collision-cancel-btn"
             onClick={onCancel}
-            className="rounded-lg bg-blue-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 focus:outline-2 focus:outline-offset-2 focus:outline-blue-800"
+            className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover focus:outline-2 focus:outline-offset-2 focus:outline-brand"
           >
             Cancelar y Volver
           </button>

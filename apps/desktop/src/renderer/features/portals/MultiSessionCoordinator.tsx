@@ -234,7 +234,7 @@ export function MultiSessionCoordinator({
           <button
             type="button"
             onClick={onNavigateToBoard}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
           >
             <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.75} /> Ir al Tablero 0-9
           </button>
@@ -311,7 +311,7 @@ export function MultiSessionCoordinator({
               <h3 className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
                 {railModal === 'pass' ? (
                   <>
-                    <KeyRound className="h-4 w-4 text-blue-800" /> Solicitar Pase Temporal
+                    <KeyRound className="h-4 w-4 text-brand" /> Solicitar Pase Temporal
                   </>
                 ) : railModal === 'issue' ? (
                   <>
@@ -356,7 +356,7 @@ export function MultiSessionCoordinator({
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white"
+                    className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white"
                   >
                     Enviar
                   </button>

@@ -94,7 +94,7 @@ export function UpdatesAndPortalsPanel({
         className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm"
       >
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2.5">
-          <Upload className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+          <Upload className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <h3 className="text-sm font-bold text-slate-900">
             Distribucion Auto-Actualizacion LAN (/updates/)
           </h3>
@@ -168,7 +168,7 @@ export function UpdatesAndPortalsPanel({
             disabled={guard.disabled || busy !== null || !manifestJson.trim()}
             title={guard.title}
             onClick={() => void handlePortalsPublish()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy === 'portals' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Difundir Selectores en Caliente

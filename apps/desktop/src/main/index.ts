@@ -20,6 +20,7 @@ import { buildDefaultLicenseSnapshot, ServerRuntimeHost } from './runtime/server
 import { ClipboardGuard } from './security/clipboard-guard';
 import { BootCanaryManager } from './updater/lan-updater';
 import { PortalViewManager, type ContentViewHostLike } from './windows/portal-view-manager';
+import { applyMainWindowHardening, resolveMainWindowIcon } from './windows/window-hardening';
 
 const bootStartMs = Date.now();
 const isSmokeMode = process.env.CONTABCORE_SMOKE_EXIT === '1';
@@ -42,12 +43,15 @@ function createMainWindow(): BrowserWindow {
   const preloadPath = path.join(appRoot, 'out', 'preload', 'preload-app.js');
   const rendererHtml = path.join(appRoot, 'out', 'renderer', 'index.html');
 
+  const icon = resolveMainWindowIcon(appRoot);
   const win = new BrowserWindow({
     width: 1366,
     height: 768,
     minWidth: 1280,
     minHeight: 720,
     show: !isSmokeMode,
+    autoHideMenuBar: true,
+    ...(icon ? { icon } : {}),
     title: 'ContabCore Studio',
     webPreferences: {
       preload: preloadPath,
@@ -57,6 +61,11 @@ function createMainWindow(): BrowserWindow {
       webSecurity: true,
       devTools: !app.isPackaged && !isSmokeMode,
     },
+  });
+
+  applyMainWindowHardening(win, {
+    isPackaged: app.isPackaged,
+    isSmokeMode,
   });
 
   if (isSmokeMode) {

@@ -65,7 +65,7 @@ export function ScheduleCsvPanel({
           disabled={disabled || saving || !csvText.trim()}
           title={disabledTitle}
           onClick={() => void handleSubmit()}
-          className="inline-flex items-center justify-center gap-1.5 self-end rounded-lg border border-blue-700 bg-white px-3 py-2 font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 self-end rounded-lg border border-brand bg-white px-3 py-2 font-semibold text-brand hover:bg-brand-soft disabled:opacity-50"
         >
           <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>Importar CSV</span>

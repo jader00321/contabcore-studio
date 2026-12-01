@@ -133,7 +133,7 @@ export function WorkerFindingsAndPassesPanel({
               description.trim().length < 5
             }
             title={guard.title}
-            className="rounded-lg bg-blue-800 px-3 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:col-span-2"
+            className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50 sm:col-span-2"
           >
             Enviar Hallazgo a Triaje
           </button>

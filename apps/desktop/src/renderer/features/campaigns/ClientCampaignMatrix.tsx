@@ -173,7 +173,7 @@ export function ClientCampaignMatrix({
                         disabled={linkGuard.disabled}
                         title={linkGuard.title}
                         onClick={() => onOpenLinkEvidence(item)}
-                        className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-900 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded border border-brand-border bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-text hover:bg-brand-soft-hover disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Link2 className="h-3 w-3" strokeWidth={1.75} />
                         <span>Vincular Constancia</span>

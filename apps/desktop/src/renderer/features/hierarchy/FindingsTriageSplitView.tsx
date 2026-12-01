@@ -95,7 +95,7 @@ export function FindingsTriageSplitView({
                   }}
                   className={`w-full rounded-lg border p-2.5 text-left transition-colors ${
                     active
-                      ? 'border-blue-700 bg-blue-50/70'
+                      ? 'border-brand bg-brand-soft'
                       : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >

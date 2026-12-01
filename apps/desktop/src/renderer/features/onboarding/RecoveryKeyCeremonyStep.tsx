@@ -125,7 +125,7 @@ export function RecoveryKeyCeremonyStep({
             data-testid="onboarding-recovery-checkbox"
             checked={confirmedSaved}
             onChange={(e) => setConfirmedSaved(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-400 text-blue-800"
+            className="h-4 w-4 rounded border-slate-400 accent-brand text-brand"
           />
           <span>Confirmo que guarde la Recovery Key fuera de esta PC</span>
         </label>
@@ -139,7 +139,7 @@ export function RecoveryKeyCeremonyStep({
             value={lastFourInput}
             onChange={(e) => setLastFourInput(e.target.value.toUpperCase())}
             placeholder="XXXX"
-            className="tabular-fiscal mt-1 block w-40 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="tabular-fiscal mt-1 block w-40 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
           />
         </label>
       </div>
@@ -150,7 +150,7 @@ export function RecoveryKeyCeremonyStep({
           disabled={!canProceed}
           data-testid="onboarding-recovery-finish-btn"
           onClick={onCompleteCeremony}
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-45"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-45"
         >
           <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
           Confirmar y Activar Servidor

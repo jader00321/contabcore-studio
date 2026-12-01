@@ -33,15 +33,18 @@ extraResources:
     filter:
       - "*.sql"
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch:
         - x64
-  signAndEditExecutable: false
+  signExecutable: false
   artifactName: "ContabCore-Studio-Pilot-Setup-${version}.exe"
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
   artifactName: "ContabCore-Studio-Pilot-Setup-${version}.exe"
 publish:
   - provider: generic

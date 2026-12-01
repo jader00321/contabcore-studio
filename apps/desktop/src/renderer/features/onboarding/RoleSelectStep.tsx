@@ -24,7 +24,7 @@ export function RoleSelectStep({
         <section className="flex flex-col justify-between rounded-xl border border-slate-300 bg-white p-6 shadow-sm">
           <div>
             <div className="mb-3 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-800 text-white">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand text-white">
                 <Server className="h-5 w-5" strokeWidth={1.75} />
               </div>
               <div>
@@ -45,7 +45,7 @@ export function RoleSelectStep({
             type="button"
             data-testid="onboarding-select-server-btn"
             onClick={onSelectServer}
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand"
           >
             <span>Configurar PC Principal</span>
             <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
@@ -76,7 +76,7 @@ export function RoleSelectStep({
             type="button"
             data-testid="onboarding-select-client-btn"
             onClick={onSelectClient}
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-brand"
           >
             <span>Conectar a PC Principal</span>
             <ArrowRight className="h-4 w-4" strokeWidth={1.75} />

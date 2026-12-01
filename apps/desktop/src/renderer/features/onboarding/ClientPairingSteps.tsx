@@ -108,7 +108,7 @@ export function ClientPairingSteps({
                   setPort(srv.port);
                   if (srv.transportHint === 'TAILSCALE') setNodeRole('CLIENT_REMOTE');
                 }}
-                className="flex justify-between rounded border border-slate-300 bg-white px-3 py-2 text-xs hover:border-blue-600"
+                className="flex justify-between rounded border border-slate-300 bg-white px-3 py-2 text-xs hover:border-brand"
               >
                 <span className="font-semibold text-slate-900">{srv.serverName}</span>
                 <span className="tabular-fiscal text-slate-600">
@@ -195,7 +195,7 @@ export function ClientPairingSteps({
           type="submit"
           disabled={submitting || attemptsRemaining <= 0}
           data-testid="onboarding-pairing-submit-btn"
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-800 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
         >
           <ShieldCheck className="h-4 w-4" />{' '}
           {submitting ? 'Verificando TLS...' : 'Verificar y Vincular Equipo'}

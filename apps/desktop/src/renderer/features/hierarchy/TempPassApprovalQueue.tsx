@@ -49,7 +49,7 @@ export function TempPassApprovalQueue({
     >
       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
         <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
-          <KeyRound className="h-4 w-4 text-blue-800" strokeWidth={1.75} />
+          <KeyRound className="h-4 w-4 text-brand" strokeWidth={1.75} />
           Solicitudes de Pases Temporales ({pending.length})
         </span>
       </div>
@@ -120,7 +120,7 @@ export function TempPassApprovalQueue({
                           durationPreset: opt.preset,
                         })
                       }
-                      className="rounded-md bg-blue-800 px-2.5 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                      className="rounded-md bg-brand px-2.5 py-1 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
                     >
                       {opt.label}
                     </button>

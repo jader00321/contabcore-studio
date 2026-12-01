@@ -56,7 +56,7 @@ export function SqliteMaintenanceConsole(p: SqliteMaintenanceConsoleProps) {
   const cards = p.status
     ? ([
         ['Journal Mode', p.status.journalMode.toUpperCase(), Activity, 'text-emerald-700'],
-        ['Tamano Base', kb(p.status.dbSizeBytes), HardDrive, 'text-blue-700'],
+        ['Tamano Base', kb(p.status.dbSizeBytes), HardDrive, 'text-brand'],
         ['Archivo WAL', kb(p.status.walSizeBytes), Sparkles, 'text-amber-700'],
         ['Schema SQLite', `v${p.status.schemaVersion}`, ShieldCheck, 'text-slate-700'],
       ] as const)
@@ -158,9 +158,9 @@ export function SqliteMaintenanceConsole(p: SqliteMaintenanceConsoleProps) {
               disabled={expGuard.disabled || p.runningCommand !== null}
               title={expGuard.title}
               onClick={() => void p.onExportSanitizedLogs()}
-              className="flex flex-col items-start gap-1 rounded-lg border border-blue-300 bg-blue-50 p-3 text-left hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex flex-col items-start gap-1 rounded-lg border border-brand-border bg-brand-soft p-3 text-left hover:bg-brand-soft-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <span className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-brand-text">
                 {p.runningCommand === 'export-logs' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
@@ -168,9 +168,7 @@ export function SqliteMaintenanceConsole(p: SqliteMaintenanceConsoleProps) {
                 )}
                 Exportar Logs Sanitizados
               </span>
-              <span className="text-[11px] text-blue-800">
-                Redacta RUCs, DNIs, correos y llaves.
-              </span>
+              <span className="text-[11px] text-brand">Redacta RUCs, DNIs, correos y llaves.</span>
             </button>
           </div>
         </section>

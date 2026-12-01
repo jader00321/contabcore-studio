@@ -154,8 +154,8 @@ export function PortalToolsRail({
                         }
                         className={`flex w-full items-center justify-between gap-1.5 rounded-md border px-2 py-1 text-left text-[11px] font-medium transition-colors ${
                           isActive
-                            ? 'border-blue-700 bg-blue-800 text-white'
-                            : 'border-slate-200 bg-white text-slate-800 hover:border-blue-400 hover:bg-blue-50'
+                            ? 'border-brand bg-brand text-white'
+                            : 'border-slate-200 bg-white text-slate-800 hover:border-brand hover:bg-brand-soft'
                         } disabled:cursor-not-allowed disabled:opacity-50`}
                       >
                         <span className="truncate">
@@ -200,7 +200,7 @@ export function PortalToolsRail({
           className="flex w-full items-center justify-between rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
         >
           <span className="inline-flex items-center gap-1.5">
-            <RefreshCw className="h-3.5 w-3.5 text-blue-800" strokeWidth={1.75} />
+            <RefreshCw className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
             <span>Re-inyectar credenciales</span>
           </span>
           <kbd className="font-mono text-[10px] text-slate-500">Ctrl+Shift+R</kbd>
@@ -245,7 +245,7 @@ export function PortalToolsRail({
             title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             data-testid="portal-btn-request-pass"
             onClick={onRequestTempPass}
-            className="flex w-full items-center gap-1.5 rounded-md bg-blue-800 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex w-full items-center gap-1.5 rounded-md bg-brand px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
           >
             <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Solicitar Pase Temporal</span>

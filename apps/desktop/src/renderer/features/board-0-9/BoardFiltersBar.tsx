@@ -63,14 +63,14 @@ export function BoardFiltersBar({
                 onClick={() => onPatchFilters({ activeTab: tab.id })}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   active
-                    ? 'bg-blue-800 text-white'
+                    ? 'bg-brand text-white'
                     : 'border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
                   className={`tabular-fiscal rounded px-1.5 py-0.5 text-[11px] ${
-                    active ? 'bg-blue-700 text-white' : 'bg-slate-200 text-slate-800'
+                    active ? 'bg-brand-hover text-white' : 'bg-slate-200 text-slate-800'
                   }`}
                 >
                   {tabCounts[tab.id]}
@@ -96,7 +96,7 @@ export function BoardFiltersBar({
               onChange={(e) => {
                 if (!isWorker) onPatchFilters({ onlyMyPortfolio: e.target.checked });
               }}
-              className="h-3.5 w-3.5 rounded border-slate-400 text-blue-800"
+              className="h-3.5 w-3.5 rounded border-slate-400 accent-brand text-brand"
             />
             <span>Solo Mi Cartera</span>
             {isWorker && <Lock className="h-3 w-3 text-slate-500" strokeWidth={1.75} />}
@@ -115,12 +115,12 @@ export function BoardFiltersBar({
           >
             {filters.viewMode === 'GROUPS_0_9' ? (
               <>
-                <LayoutGrid className="h-3.5 w-3.5 text-blue-800" strokeWidth={1.75} />
+                <LayoutGrid className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
                 <span>Vista: Grupos 0-9</span>
               </>
             ) : (
               <>
-                <Table2 className="h-3.5 w-3.5 text-blue-800" strokeWidth={1.75} />
+                <Table2 className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
                 <span>Vista: Tabla Dinamica</span>
               </>
             )}
@@ -140,7 +140,7 @@ export function BoardFiltersBar({
             value={filters.search}
             onChange={(e) => onPatchFilters({ search: e.target.value })}
             placeholder="Buscar RUC, Razon Social, DNI, telefono o etiqueta..."
-            className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
           />
         </div>
 

@@ -5,6 +5,7 @@ import {
   CERTIFIED_BRAND_ACCENT_PALETTE,
   isBrandAccentWcagCompliant,
 } from '@contabcore/shared';
+import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
 export interface BrandAccentSelectorProps {
   value: string;
@@ -28,15 +29,13 @@ export function BrandAccentSelector({
   const normalized = value.trim().toUpperCase();
 
   useEffect(() => {
-    if (hydrated && compliant && typeof document !== 'undefined') {
-      document.documentElement.style.setProperty('--cc-brand-primary', value.trim());
+    if (hydrated && compliant) {
+      applyBrandAccentTheme(value);
     }
   }, [compliant, hydrated, value]);
 
   const applyColor = (nextHex: string) => {
-    if (isBrandAccentWcagCompliant(nextHex, '#FFFFFF') && typeof document !== 'undefined') {
-      document.documentElement.style.setProperty('--cc-brand-primary', nextHex.trim());
-    }
+    applyBrandAccentTheme(nextHex);
     onChange(nextHex);
   };
 

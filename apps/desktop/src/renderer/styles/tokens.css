@@ -10,8 +10,12 @@
   --cc-text-muted: #64748b;
 
   --cc-brand-primary: #1e40af;
-  --cc-brand-primary-hover: #1d4ed8;
-  --cc-brand-soft: #eff6ff;
+  --cc-brand-primary-hover: color-mix(in srgb, var(--cc-brand-primary) 86%, #000000);
+  --cc-brand-soft: color-mix(in srgb, var(--cc-brand-primary) 10%, #ffffff);
+  --cc-brand-soft-hover: color-mix(in srgb, var(--cc-brand-primary) 16%, #ffffff);
+  --cc-brand-border: color-mix(in srgb, var(--cc-brand-primary) 32%, #ffffff);
+  --cc-brand-text: color-mix(in srgb, var(--cc-brand-primary) 82%, #000000);
+  --cc-brand-ring: color-mix(in srgb, var(--cc-brand-primary) 45%, transparent);
 
   --cc-status-ok: #15803d;
   --cc-status-ok-bg: #dcfce7;

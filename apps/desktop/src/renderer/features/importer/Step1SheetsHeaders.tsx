@@ -87,9 +87,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
           {inspection.sheets.map((s) => {
             const prof = sheetConfigs[s.name]?.profile ?? s.suggestedProfile;
             const cls =
-              active?.name === s.name
-                ? 'border-blue-600 bg-blue-50/70'
-                : 'border-slate-200 bg-white';
+              active?.name === s.name ? 'border-brand bg-brand-soft' : 'border-slate-200 bg-white';
             return (
               <div key={s.name} className={`rounded-lg border p-2.5 text-xs ${cls}`}>
                 <div className="flex items-center justify-between gap-2">
@@ -154,7 +152,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                   Fusion 2 niveles (fila {cfg.headerRowIndex + 1})
                 </label>
                 {cfg.subHeaderRowIndex !== null && (
-                  <span className="rounded bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-900">
+                  <span className="rounded bg-brand-soft-hover px-2 py-0.5 text-[11px] font-semibold text-brand-text">
                     Filas {cfg.headerRowIndex}-{cfg.subHeaderRowIndex}
                   </span>
                 )}
@@ -180,7 +178,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                       return (
                         <tr
                           key={row.rowNumber}
-                          className={`border-t border-slate-100 ${isHdr ? 'bg-blue-50 font-semibold text-blue-950' : ''}`}
+                          className={`border-t border-slate-100 ${isHdr ? 'bg-brand-soft font-semibold text-brand-text' : ''}`}
                         >
                           <td className="tabular-fiscal px-2 py-1 text-slate-600">
                             {row.rowNumber}
@@ -207,7 +205,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
           data-testid="importer-next-btn"
           disabled={!hasActive}
           onClick={p.onNext}
-          className="rounded-lg bg-blue-800 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+          className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
         >
           Continuar a Paso 2 (Colores y Divisores)
         </button>

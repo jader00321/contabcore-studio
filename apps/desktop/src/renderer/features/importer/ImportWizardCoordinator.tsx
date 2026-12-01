@@ -46,7 +46,7 @@ const STEPS = [
   [4, 'Duplicados y Dry-Run', ShieldCheck],
 ] as const;
 const PRI =
-  'inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-4 py-2 text-xs font-semibold text-white';
+  'inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white';
 
 /** Coordinador de Pantalla 4: Asistente Universal de Importacion Excel 4 Pasos (DOC-05 §6.2). */
 export function ImportWizardCoordinator({
@@ -223,7 +223,7 @@ export function ImportWizardCoordinator({
           const active = ui.phase === 'wizard' && ui.step === id;
           const done = (ui.phase === 'wizard' && ui.step > id) || ui.phase === 'success';
           const cls = active
-            ? 'border-blue-700 bg-blue-50 text-blue-950'
+            ? 'border-brand bg-brand-soft text-brand-text'
             : done
               ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
               : 'border-slate-200 bg-slate-50 text-slate-600';
@@ -284,7 +284,7 @@ export function ImportWizardCoordinator({
 
       {ui.phase === 'loading' && (
         <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-10 text-xs font-semibold text-slate-700">
-          <Loader2 className="h-5 w-5 animate-spin text-blue-700" />
+          <Loader2 className="h-5 w-5 animate-spin text-brand" />
           <span>{ui.msg}</span>
         </div>
       )}

@@ -103,14 +103,34 @@ describe('F3-S4 Responsivo Anti-Overflow (1280x720, 1366x768, 1920x1080) y Cero 
 
         expect(await screen.findByTestId(spec.sentinelTestId)).toBeInTheDocument();
         const shellRoot = screen.getByTestId('shell-root-container');
-        expect(shellRoot).toHaveClass('overflow-x-hidden');
+        expect(shellRoot).toHaveClass('h-screen', 'overflow-x-hidden', 'overflow-y-hidden');
         expect(shellRoot.scrollWidth).toBeLessThanOrEqual(shellRoot.clientWidth);
 
+        const mainEl = container.querySelector('main');
+        expect(mainEl).not.toBeNull();
+        expect(mainEl).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto');
+
         expect(screen.getByTestId('topbar-omnisearch-trigger')).toBeVisible();
-        expect(screen.getByTestId(`sidebar-nav-${spec.route}`)).toBeVisible();
-        expect(screen.getByTestId('shell-sidebar-nav')).toHaveClass(
-          collapseSidebar ? 'w-[64px]' : 'w-[228px]',
-        );
+        const activeNavBtn = screen.getByTestId(`sidebar-nav-${spec.route}`);
+        expect(activeNavBtn).toBeVisible();
+        expect(activeNavBtn).toHaveClass('bg-brand');
+        expect(activeNavBtn.getAttribute('title')).toBeTruthy();
+
+        const toggleBtn = screen.getByTestId('sidebar-toggle-btn');
+        expect(toggleBtn).toBeVisible();
+        const expectedToggleLabel = collapseSidebar
+          ? 'Expandir barra lateral (Ctrl+B)'
+          : 'Colapsar barra lateral (Ctrl+B)';
+        expect(toggleBtn).toHaveAttribute('title', expectedToggleLabel);
+        expect(toggleBtn).toHaveAttribute('aria-label', expectedToggleLabel);
+
+        const sidebar = screen.getByTestId('shell-sidebar-nav');
+        expect(sidebar).toHaveClass(collapseSidebar ? 'w-[64px]' : 'w-[228px]');
+        expect(sidebar).toHaveClass('h-full', 'min-h-0', 'overflow-hidden');
+        if (collapseSidebar) {
+          expect(activeNavBtn.getAttribute('title')).toContain('—');
+          expect(activeNavBtn.getAttribute('aria-label')).toContain('—');
+        }
 
         if (spec.route === 'board') {
           expect(screen.getByTestId(`client-launch-btn-${H_CLIENTS[0]!.ruc}`)).toBeInTheDocument();
