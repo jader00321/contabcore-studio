@@ -7,6 +7,7 @@ import type {
   SqliteDiagnosticRunResultDto,
   SqliteDiagnosticsStatusDto,
 } from '@contabcore/shared/contracts/api';
+import { createBridgeTransport } from './bridge-transport';
 
 export interface AuditLogsQueryInput {
   from?: string;
@@ -44,43 +45,23 @@ export interface DiagnosticsBridgeOptions {
   getAccessToken?: () => string | null;
 }
 
-async function reqJson<T>(
-  url: string,
-  method: 'GET' | 'POST',
-  token: string | null | undefined,
-  body?: unknown,
-): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(url, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
-  if (!res.ok) throw new Error(data.message ?? data.error ?? `HTTP ${res.status}`);
-  return data as T;
-}
-
-/** Construye adaptador HTTP/IPC seguro de Diagnostico SQLite y Auditoria SHA-256 (Pantalla 8). */
+/** Construye adaptador IPC/HTTP de Diagnostico SQLite y Auditoria SHA-256 (sin mocks en Electron). */
 export function createDiagnosticsBridge(
   overrides?: Partial<DiagnosticsBridge>,
   options?: DiagnosticsBridgeOptions,
 ): DiagnosticsBridge {
-  const base = options?.baseUrl?.replace(/\/$/, '');
-  const tok = (t?: string | null) => t ?? options?.getAccessToken?.() ?? null;
+  const transport = createBridgeTransport(options);
+
   const defaults: DiagnosticsBridge = {
     listAuditLogs: async (q = {}) => {
-      if (!base) return { total: 0, limit: q.limit ?? 50, offset: q.offset ?? 0, items: [] };
-      const qs = new URLSearchParams(
-        Object.entries(q).flatMap(([k, v]) => (v !== undefined ? [[k, String(v)]] : [])),
-      ).toString();
-      return reqJson(`${base}/api/v1/audit/logs${qs ? `?${qs}` : ''}`, 'GET', tok());
+      if (transport.isLiveMode) {
+        return transport.request('GET', '/api/v1/audit/logs', undefined, { query: q });
+      }
+      return { total: 0, limit: q.limit ?? 50, offset: q.offset ?? 0, items: [] };
     },
     verifyAuditChain: async () =>
-      base
-        ? reqJson(`${base}/api/v1/audit/verify-chain`, 'POST', tok())
+      transport.isLiveMode
+        ? transport.request('POST', '/api/v1/audit/verify-chain', {})
         : {
             valid: true,
             totalEntries: 0,
@@ -88,9 +69,11 @@ export function createDiagnosticsBridge(
             reason: null,
             verifiedAt: new Date().toISOString(),
           },
-    getSqliteStatus: async (t) =>
-      base
-        ? reqJson(`${base}/api/v1/diagnostics/sqlite/status`, 'GET', tok(t))
+    getSqliteStatus: async (techToken) =>
+      transport.isLiveMode
+        ? transport.request('GET', '/api/v1/diagnostics/sqlite/status', undefined, {
+            overrideToken: techToken ?? undefined,
+          })
         : {
             journalMode: 'wal',
             dbSizeBytes: 0,
@@ -101,7 +84,7 @@ export function createDiagnosticsBridge(
             vaultEncryptionNote: 'Cifrado AES-256-GCM activo en vault_entries.',
           },
     authenticateTechSupport: async ({ username, technicalKey, deviceId }) => {
-      if (!base) {
+      if (!transport.isLiveMode) {
         if (technicalKey.trim().length < 6) throw new Error('Llave tecnica invalida.');
         return {
           accessToken: 'local-tech-session-token',
@@ -116,25 +99,29 @@ export function createDiagnosticsBridge(
           },
         };
       }
-      const res = await reqJson<{ token?: string; accessToken?: string; user: AuthUserProfile }>(
-        `${base}/api/v1/auth/login`,
-        'POST',
-        null,
-        {
-          username: username.trim(),
-          password: technicalKey,
-          deviceId: deviceId ?? 'LOCAL-SERVER-MAIN',
-        },
-      );
+      const res = await transport.request<{
+        token?: string;
+        accessToken?: string;
+        user: AuthUserProfile;
+      }>('POST', '/api/v1/auth/login', {
+        username: username.trim(),
+        password: technicalKey,
+        deviceId: deviceId ?? 'LOCAL-SERVER-MAIN',
+      });
       const accessToken = res.accessToken ?? res.token ?? '';
       if (res.user.role !== 'TECH_SUPPORT' || !accessToken) {
         throw new Error('La credencial no corresponde al rol TECH_SUPPORT.');
       }
       return { accessToken, user: res.user };
     },
-    runSqliteCommand: async (command, t) =>
-      base
-        ? reqJson(`${base}/api/v1/diagnostics/sqlite/run`, 'POST', tok(t), { command })
+    runSqliteCommand: async (command, techToken) =>
+      transport.isLiveMode
+        ? transport.request(
+            'POST',
+            '/api/v1/diagnostics/sqlite/run',
+            { command },
+            { overrideToken: techToken ?? undefined },
+          )
         : {
             command,
             ok: true,
@@ -143,9 +130,11 @@ export function createDiagnosticsBridge(
             summary: `${command} ok`,
             details: 'ok',
           },
-    exportSanitizedLogs: async (t) =>
-      base
-        ? reqJson(`${base}/api/v1/diagnostics/logs/export-sanitized`, 'POST', tok(t))
+    exportSanitizedLogs: async (techToken) =>
+      transport.isLiveMode
+        ? transport.request('POST', '/api/v1/diagnostics/logs/export-sanitized', undefined, {
+            overrideToken: techToken ?? undefined,
+          })
         : {
             fileName: 'contabcore_sanitized_logs.json',
             sanitizedContent: '{}',
@@ -153,5 +142,6 @@ export function createDiagnosticsBridge(
             exportedAt: new Date().toISOString(),
           },
   };
+
   return { ...defaults, ...overrides };
 }

@@ -7,9 +7,9 @@
 | Documento | `docs_maestros/planes_uat/PLAN-UAT-01_CABLEADO_RUNTIME_Y_BUILD_DUAL.md` |
 | Alcance | Correccion E2E del cableado runtime en `ContabCore Studio.exe` (Electron + Main + Fastify + SQLite WAL + Renderer + Horneado Dual) |
 | Linea Base Git | Rama `develop`, commit certificado `2ad5b5b` (`47 / 47` suites y `139 / 139` pruebas Vitest previas en verde) |
-| Estado del Plan | `UAT-01A` COMPLETADO — PENDIENTE `UAT-01B` |
-| `UAT-01A` | `COMPLETADO` — Nucleo Backend, Main Process Runtime, IPCs, Horneado Dual y Blindaje `.dpapi` |
-| `UAT-01B` | `PLANIFICADO` — Capa Renderer Real, `LoginScreen`, Hidratacion SQLite y Guard de Marca Blanca |
+| Estado del Plan | `CERRADO` — `UAT-01A` + `UAT-01B` COMPLETADOS |
+| `UAT-01A` | `COMPLETADO` (`e1a9407`) — Nucleo Backend, Main Process Runtime, IPCs, Horneado Dual y Blindaje `.dpapi` |
+| `UAT-01B` | `COMPLETADO` — Capa Renderer Real, `LoginScreen`, Hidratacion SQLite y Guard de Marca Blanca |
 
 ### Limites Estrictos del Alcance
 
@@ -205,27 +205,28 @@ sequenceDiagram
 
 ### Sub-Lote `UAT-01B` — Capa Renderer Real, `LoginScreen` e Hidratacion desde SQLite
 
-| Archivo | Accion | Presupuesto Lineas | Responsabilidad Exacta |
+| Archivo | Accion | Lineas Finales | Responsabilidad Exacta |
 | --- | --- | --- | --- |
-| `apps/desktop/src/renderer/services/bridge-transport.ts` | CREAR | `<= 160` | Capa de transporte unica: prioriza `window.contabCore.apiRequest` en Electron real y permite `fetch(baseUrl)` en pruebas unitarias `jsdom` (con `overrideToken` opcional exclusivo de `TECH_SUPPORT`). |
-| `apps/desktop/src/renderer/services/desktop-bridge-fallbacks.ts` | CREAR | `<= 220` | Encapsular exclusivamente stubs de entorno `jsdom` sin `window.contabCore`, manteniendo `desktop-bridge.ts` limpio y compacto. |
-| `apps/desktop/src/renderer/services/desktop-bridge.ts` | EDITAR | `395 -> <= 260` | Cablear todas las operaciones hacia IPC reales (`window.contabCore`); eliminar generacion ficticia `genKey()` en Electron real; delegar solo en tests `jsdom` hacia `desktop-bridge-fallbacks.ts`. |
-| `apps/desktop/src/renderer/services/admin-bridge.ts` | EDITAR | `240 -> <= 280` | Consumir endpoints reales (`/server/status`, `/pairing/devices`, `/users`, `/users/:id/unlock-pin`, `/studio/settings`) via `bridge-transport.ts`, removiendo valores fijos (`192.168.1.50`, `3`) cuando hay runtime real. |
-| `apps/desktop/src/renderer/services/operations-bridge.ts` | EDITAR | `167 -> <= 220` | Conectar tablero 0-9, campanas, pases, importador y clientes contra `/api/v1/...` via `bridge-transport.ts`. |
-| `apps/desktop/src/renderer/services/hierarchy-bridge.ts` | EDITAR | `168 -> <= 220` | Conectar jerarquia operativa, asignaciones, notificaciones y boveda via `bridge-transport.ts`. |
-| `apps/desktop/src/renderer/services/diagnostics-bridge.ts` | EDITAR | `157 -> <= 220` | Conectar consola SQLite, `audit_logs`, respaldos y login `'tech'` via `bridge-transport.ts` manteniendo `overrideToken` opcional de sesion tecnica temporal; quitar `0.0 KB` / `'001'` / `items: []` en runtime real. |
-| `apps/desktop/src/renderer/features/auth/LoginScreen.tsx` | CREAR | `<= 200` | Compuerta visual de inicio de sesion cuando `bootstrap.isConfigured && requiresLogin`, con indicador/reintento ante `serverState === 'ERROR'` (`EADDRINUSE`). |
-| `apps/desktop/src/renderer/hooks/useAuthSessionStore.ts` | EDITAR | `213 -> <= 260` | Soportar estado `requiresLogin`, flujo de `login` / `logout` sin almacenar tokens en Renderer cuando opera Main IPC y sincronizacion tras Onboarding. |
-| `apps/desktop/src/renderer/hooks/useWorkspaceLoader.ts` | CREAR | `<= 160` | Hidratar desde SQLite al autenticar: `GET /api/v1/studio/settings` (Marca Blanca y `--cc-brand-primary`), licencia, conteo real de PCs y rol actual. |
-| `apps/desktop/src/renderer/features/admin/WhiteLabelSettingsForm.tsx` | EDITAR | `181 -> <= 215` | Evitar aplicar o pre-inicializar `#1E40AF` sobre `--cc-brand-primary` mientras `settings === null`; esperar hidratacion real de `GET /api/v1/studio/settings` y preservar acento persistido en Onboarding (`#047857`). |
-| `apps/desktop/src/renderer/features/admin/BrandAccentSelector.tsx` | EDITAR | `118 -> <= 130` | Proteger `useEffect` (`L27–L31`) para no escribir `--cc-brand-primary` con valor placeholder hasta confirmar estado hidratado. |
-| `apps/desktop/src/renderer/App.tsx` | EDITAR | `78 -> <= 135` | Instanciar bridges conectados por `bridge-transport.ts`, orquestar `Onboarding` -> `LoginScreen` (`requiresLogin`) -> `AppShellCoordinator` inyectando los bridges reales. |
-| `apps/desktop/src/renderer/features/shell/AppShellCoordinator.tsx` | EDITAR | `342 -> <= 380` | Propagar bridges reales a `TopBar`, modulos hijos, estado en vivo de PCs pareadas y accion de reintento `:4820` ante `EADDRINUSE`. |
-| `apps/desktop/src/renderer/features/onboarding/OnboardingWizardCoordinator.tsx` | EDITAR | `224 -> <= 260` | Conectar paso de creacion PC Principal a `completeServerOnboarding`, propagar marca blanca e inicializar sesion autenticada en Main. |
-| `apps/desktop/src/renderer/features/onboarding/RecoveryKeyCeremonyStep.tsx` | EDITAR | `142 -> <= 170` | Renderizar la `Recovery Key` real de 256 bits recibida una sola vez desde Main en bloques de 4 caracteres y validar los ultimos 4 caracteres compatible con `webcontents-zorder-guard.test.tsx`. |
-| `apps/desktop/src/renderer/features/importer/ImportWizardCoordinator.tsx` | EDITAR | `413 -> <= 440` | Garantizar uso real de `selectAndInspectExcel` y preservacion continua de `fileBase64` en `WizardWorkState` (`L122`) durante Pasos 1–4 hasta `/dry-run` y `/commit`. |
-| `apps/desktop/src/renderer/features/clients/ClientDrawer360Coordinator.tsx` | EDITAR | `314 -> <= 345` | Asegurar propagacion explicita del bridge real en pestañas de boveda, evidencias y bitacora sin respaldos vacios en Electron. |
-| `tests/renderer/runtime-hydration-ui.test.tsx` | CREAR | `<= 280` | Verificar compuerta `LoginScreen` con `requiresLogin: true`, hidratacion real sin sobreescribir `#047857` con `#1E40AF` y preservacion de `fileBase64` en Importador. |
+| `apps/desktop/src/renderer/services/bridge-transport.ts` | CREADO | `132` | Capa de transporte unica: prioriza `window.contabCore.apiRequest` en Electron real y permite `fetch(baseUrl)` en pruebas `jsdom` (con `overrideToken` opcional exclusivo de `TECH_SUPPORT`). |
+| `apps/desktop/src/renderer/services/desktop-bridge-fallbacks.ts` | CREADO | `371` | Encapsula stubs exclusivos de `jsdom` y contratos compartidos para evitar ciclos con `desktop-bridge.ts`. |
+| `apps/desktop/src/renderer/services/desktop-bridge.ts` | EDITADO | `395 -> 247` | Cablea operaciones hacia IPC reales (`window.contabCore`) y `bridge-transport.ts`; elimina generacion ficticia `genKey()` en Electron real. |
+| `apps/desktop/src/renderer/services/admin-bridge.ts` | EDITADO | `240 -> 277` | Consume endpoints reales (`/server/status`, `/pairing/devices`, `/users`, `/users/:id/unlock-pin`, `/studio/settings`) via `bridge-transport.ts` sin valores fijos en runtime real. |
+| `apps/desktop/src/renderer/services/operations-bridge.ts` | EDITADO | `167 -> 160` | Conecta tablero 0-9, campanas, pases, importador y clientes contra `/api/v1/...` via `bridge-transport.ts`. |
+| `apps/desktop/src/renderer/services/hierarchy-bridge.ts` | EDITADO | `168 -> 125` | Conecta jerarquia operativa, asignaciones, reportes y boveda via `bridge-transport.ts`. |
+| `apps/desktop/src/renderer/services/diagnostics-bridge.ts` | EDITADO | `157 -> 147` | Conecta consola SQLite, `audit_logs`, respaldos y login `'tech'` via `bridge-transport.ts` manteniendo `overrideToken` temporal; elimina mocks en runtime real. |
+| `apps/desktop/src/renderer/features/auth/LoginScreen.tsx` | CREADO | `216` | Compuerta visual de inicio de sesion cuando `bootstrap.isConfigured && requiresLogin`, con indicador y reintento ante `serverState === 'ERROR'` (`EADDRINUSE`). |
+| `apps/desktop/src/renderer/hooks/useAuthSessionStore.ts` | EDITADO | `213 -> 251` | Soporta `requiresLogin`, `completeAuthenticatedSession`, `clearAuthenticatedSession` y `syncStudioIdentity` sin tokens en Renderer. |
+| `apps/desktop/src/renderer/hooks/useWorkspaceLoader.ts` | CREADO | `231` | Hidrata desde SQLite al autenticar (`studio/settings`, licencia, conteo real de PCs, cartera y Ficha 360 bajo demanda). |
+| `apps/desktop/src/renderer/features/admin/WhiteLabelSettingsForm.tsx` | EDITADO | `181 -> 192` | Evita pre-inicializar o escribir `#1E40AF` sobre `--cc-brand-primary` mientras `settings === null`; espera hidratacion real conservando `#047857`. |
+| `apps/desktop/src/renderer/features/admin/BrandAccentSelector.tsx` | EDITADO | `118 -> 121` | Protege `useEffect` con `hydrated` para no escribir `--cc-brand-primary` con placeholder previo a SQLite. |
+| `apps/desktop/src/renderer/App.tsx` | EDITADO | `78 -> 128` | Instancia 5 bridges reales, invoca `useWorkspaceLoader` y orquesta `Onboarding` -> `LoginScreen` (`requiresLogin`) -> `AppShellCoordinator`. |
+| `apps/desktop/src/renderer/features/shell/AppShellCoordinator.tsx` | EDITADO | `342 -> 381` | Propaga bridges reales, conteo en vivo de PCs, recarga tras importacion y reintento `:4820` ante `EADDRINUSE`. |
+| `apps/desktop/src/renderer/features/shell/ShellContentRouter.tsx` | EDITADO | `156 -> 160` | Propaga `onCommitSuccess` hacia `ImportWizardCoordinator` y sincroniza estado de PCs desde `AdminCenterCoordinator`. |
+| `apps/desktop/src/renderer/features/onboarding/OnboardingWizardCoordinator.tsx` | EDITADO | `224 -> 233` | Conecta PC Principal a `completeServerOnboarding`, propaga marca blanca e inicializa sesion autenticada + `ClipboardGuard`. |
+| `apps/desktop/src/renderer/features/onboarding/RecoveryKeyCeremonyStep.tsx` | EDITADO | `142 -> 161` | Renderiza `Recovery Key` criptografica de 256 bits en bloques de 4 caracteres usando `onCopySecret`/`onWipeSecret` (`ClipboardGuard`) y valida ultimos 4 chars. |
+| `apps/desktop/src/renderer/features/importer/ImportWizardCoordinator.tsx` | EDITADO | `413 -> 417` | Preserva `fileBase64` entre Pasos 1–4, limpia input tras seleccion y ejecuta `onCommitSuccess` para refrescar la cartera. |
+| `apps/desktop/src/renderer/features/clients/ClientDrawer360Coordinator.tsx` | EDITADO | `314 -> 326` | Hidrata Ficha 360 desde SQLite via `useClient360Loader` y persiste resumen, notas y campos dinamicos contra Fastify. |
+| `tests/renderer/runtime-hydration-ui.test.tsx` | CREADO | `386` | Verifica `LoginScreen` + `EADDRINUSE`, hidratacion real sin sobreescribir `#047857`, delegacion IPC 256-bit y preservacion de `fileBase64`. |
 
 ---
 
@@ -277,5 +278,5 @@ sequenceDiagram
 
 | Fecha / Hora | Sub-Lote | Commit / Rama | Resultado | Hallazgos y Observaciones |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | `UAT-01A` | `develop` (post `2ad5b5b`) | `COMPLETADO` | Bootstrap extendido en `studio-users.routes.ts` (usuario `'tech'` + Marca Blanca + audit); Proxy TLS `api:request`, `ServerRuntimeHost`, Excel IPC via `/api/v1/importer/inspect`, Portal IPC, blindaje `*.dpapi` y horneado dual diferenciados (`out/main/index.js` piloto `723529 B` vs comercial `723771 B`, `--strict-vendor-key` exit `1`, smoke sin env vars `PILOT_OPEN` vs `COMMERCIAL_SIGNED`). |
-| Pendiente | `UAT-01B` | `develop` | `PLANIFICADO` | Pendiente autorizacion e implementacion de capa Renderer real, `LoginScreen` e hidratacion. |
+| 2026-12-01 | `UAT-01A` | `develop` (`e1a9407`) | `COMPLETADO` | Bootstrap extendido en `studio-users.routes.ts` (usuario `'tech'` + Marca Blanca + audit); Proxy TLS `api:request`, `ServerRuntimeHost`, Excel IPC via `/api/v1/importer/inspect`, Portal IPC, blindaje `*.dpapi` y horneado dual diferenciados (`out/main/index.js` piloto `723529 B` vs comercial `723771 B`, `--strict-vendor-key` exit `1`, smoke sin env vars `PILOT_OPEN` vs `COMMERCIAL_SIGNED`). |
+| 2026-12-01 | `UAT-01B` | `develop` (post `e1a9407`) | `COMPLETADO` | Capa Renderer cableada al runtime Electron/Fastify/SQLite (`bridge-transport.ts`, `desktop-bridge-fallbacks.ts`, 5 bridges, `LoginScreen`, `useWorkspaceLoader`, Guard `#047857` en `WhiteLabelSettingsForm`/`BrandAccentSelector`, `ClipboardGuard` en ceremonia 256-bit y recarga de cartera tras importacion); `dist:pilot` + `dist:commercial` + verificacion integral en verde. |

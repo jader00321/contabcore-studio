@@ -35,6 +35,7 @@ export interface ImportWizardCoordinatorProps {
   currentUser: AuthUserProfile;
   isContingencyOffline: boolean;
   onNavigateToBoard: () => void;
+  onCommitSuccess?: () => Promise<void> | void;
 }
 
 type Phase = 'empty' | 'loading' | 'legacy_xls' | 'wizard' | 'success';
@@ -53,6 +54,7 @@ export function ImportWizardCoordinator({
   currentUser,
   isContingencyOffline,
   onNavigateToBoard,
+  onCommitSuccess,
 }: ImportWizardCoordinatorProps) {
   const isAuth = currentUser.role === 'SUPERADMIN' || currentUser.role === 'OPERATIONAL_ADMIN';
   const [ui, setUi] = useState({
@@ -134,6 +136,7 @@ export function ImportWizardCoordinator({
 
   const onFileInput = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
+    e.target.value = '';
     if (f)
       await selectFile({
         fileName: f.name,
@@ -191,6 +194,7 @@ export function ImportWizardCoordinator({
     try {
       const receipt = await bridge.commitImportBatch(buildImportRunPayload(w, tplId));
       setW((p) => ({ ...p, receipt }));
+      await onCommitSuccess?.();
       setUi((u) => ({ ...u, committing: false, phase: 'success' }));
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'Error en importacion.';

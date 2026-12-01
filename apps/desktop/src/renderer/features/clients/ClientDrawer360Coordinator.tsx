@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Building2, X } from 'lucide-react';
 import type { ClientLifecycleStatus, OfficialPortalCode } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
+import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
 import {
   createEmptyClient360Bundle,
   getDefaultPortalForClient,
-  useWorkspaceStore,
-  type BoardClientItem,
 } from '../../hooks/useWorkspaceStore';
+import { useClient360Loader } from '../../hooks/useWorkspaceLoader';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { ClientHeaderControls } from './ClientHeaderControls';
@@ -49,6 +49,7 @@ export function ClientDrawer360Coordinator({
   onLaunchPortal,
 }: ClientDrawer360CoordinatorProps) {
   const occlusion = useOptionalOverlayOcclusion();
+  useClient360Loader(bridge, currentUser.role === 'TECH_SUPPORT' ? null : clientId);
   const [activeTab, setActiveTab] = useState<DrawerTabId>(initialTab);
   const [expanded, setExpanded] = useState(false);
   const [pendingLifecycle, setPendingLifecycle] = useState<ClientLifecycleStatus | null>(null);
@@ -200,13 +201,14 @@ export function ClientDrawer360Coordinator({
                   detail={detail}
                   userRole={currentUser.role}
                   isContingencyOffline={isContingencyOffline}
-                  onSaveSummary={(patch) =>
+                  onSaveSummary={(patch) => {
                     updateClientRecord(
                       client.id,
                       { telefono: patch.telefono },
                       { direccion: patch.direccion },
-                    )
-                  }
+                    );
+                    void bridge.updateClientSummary(client.id, patch).catch(() => undefined);
+                  }}
                 />
               )}
 
@@ -234,18 +236,25 @@ export function ClientDrawer360Coordinator({
                   history={detail.lifecycleHistory}
                   userRole={currentUser.role}
                   isContingencyOffline={isContingencyOffline}
-                  onAddNote={(content, noteType) =>
-                    addClientNote(client.id, {
-                      id: `note-${Date.now()}`,
-                      clientId: client.id,
-                      noteType,
-                      originSheet: null,
-                      originCell: null,
-                      content,
-                      createdByName: currentUser.fullName,
-                      createdAt: new Date().toISOString(),
-                    })
-                  }
+                  onAddNote={(content, noteType) => {
+                    const fallbackId = `note-${Date.now()}`;
+                    const nowIso = new Date().toISOString();
+                    void bridge
+                      .addClientNote(client.id, { content, noteType })
+                      .then((saved) => {
+                        addClientNote(client.id, {
+                          id: saved?.id ? String(saved.id) : fallbackId,
+                          clientId: client.id,
+                          noteType,
+                          originSheet: null,
+                          originCell: null,
+                          content,
+                          createdByName: currentUser.fullName,
+                          createdAt: saved?.created_at ? String(saved.created_at) : nowIso,
+                        });
+                      })
+                      .catch(() => undefined);
+                  }}
                 />
               )}
 
@@ -268,6 +277,9 @@ export function ClientDrawer360Coordinator({
                       df.fieldDefId === fieldDefId ? { ...df, valueText } : df,
                     );
                     updateClientRecord(client.id, {}, { dynamicFields: updated });
+                    void bridge
+                      .updateClientCustomValue(client.id, fieldDefId, valueText)
+                      .catch(() => undefined);
                   }}
                 />
               )}

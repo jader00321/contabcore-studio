@@ -1,5 +1,10 @@
 import type { CampaignDto, SunatScheduleDto, UpsertSunatScheduleEntry } from '@contabcore/shared';
 import {
+  BridgeTransportError,
+  createBridgeTransport,
+  type BridgeHttpMethod,
+} from './bridge-transport';
+import {
   EMPTY_SEMAPHORE_SUMMARY,
   mapDownloadRow,
   OperationsBridgeError,
@@ -11,52 +16,31 @@ import {
 
 export * from './operations-types';
 
-const toQs = (params: Record<string, string | number | undefined>): string => {
-  const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== '') qs.set(k, String(v));
-  }
-  const s = qs.toString();
-  return s ? `?${s}` : '';
-};
+const enc = (v: string) => encodeURIComponent(v);
 
-async function reqJson<T>(
-  url: string,
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH',
-  token: string | null,
-  body?: unknown,
-): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(url, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    message?: string;
-    error?: string;
-    details?: unknown;
-  };
-  if (!res.ok) {
-    throw new OperationsBridgeError(
-      data.message ?? data.error ?? `HTTP ${res.status}`,
-      data.error,
-      data.details,
-    );
-  }
-  return data as T;
-}
-
-/** Construye adaptador HTTP/mock modular de Campanas, Cronogramas SUNAT y Presencia (Pantalla 5). */
+/** Construye adaptador IPC/HTTP modular de Campanas, Cronogramas SUNAT y Presencia. */
 export function createOperationsBridge(
   overrides?: Partial<OperationsBridgeApi>,
   options?: OperationsBridgeOptions,
 ): OperationsBridgeApi {
-  const base = options?.baseUrl?.replace(/\/$/, '');
-  const tok = () => options?.getAccessToken?.() ?? null;
+  const transport = createBridgeTransport(options);
   let localSchedules: SunatScheduleDto[] = [];
+
+  const send = async <T>(
+    method: BridgeHttpMethod,
+    path: string,
+    body?: unknown,
+    query?: object,
+  ): Promise<T> => {
+    try {
+      return await transport.request<T>(method, path, body, query ? { query } : undefined);
+    } catch (err) {
+      if (err instanceof BridgeTransportError) {
+        throw new OperationsBridgeError(err.message, err.code, err.details);
+      }
+      throw err;
+    }
+  };
 
   const upsertLocal = (fy: number, entries: UpsertSunatScheduleEntry[]): SaveSchedulesResultDto => {
     const now = new Date().toISOString();
@@ -84,17 +68,12 @@ export function createOperationsBridge(
 
   const defaults: OperationsBridgeApi = {
     listCampaigns: async (filters = {}) =>
-      base
-        ? ((
-            await reqJson<{ items: CampaignDto[] }>(
-              `${base}/api/v1/campaigns${toQs(filters)}`,
-              'GET',
-              tok(),
-            )
-          ).items ?? [])
+      transport.isLiveMode
+        ? ((await send<{ items: CampaignDto[] }>('GET', '/api/v1/campaigns', undefined, filters))
+            .items ?? [])
         : [],
     createCampaign: async (input) => {
-      if (base) return reqJson(`${base}/api/v1/campaigns`, 'POST', tok(), input);
+      if (transport.isLiveMode) return send('POST', '/api/v1/campaigns', input);
       const now = new Date().toISOString();
       const campaign: CampaignDto = {
         id: `camp-${Date.now()}`,
@@ -112,36 +91,49 @@ export function createOperationsBridge(
       return { campaign, items: [], summary: EMPTY_SEMAPHORE_SUMMARY };
     },
     getCampaignItems: async (id, filters = {}) => {
-      if (!base) throw new OperationsBridgeError('Campana no disponible sin conexion.');
-      return reqJson(
-        `${base}/api/v1/campaigns/${encodeURIComponent(id)}/items${toQs(filters)}`,
-        'GET',
-        tok(),
-      );
+      if (!transport.isLiveMode) {
+        throw new OperationsBridgeError('Campana no disponible sin conexion.');
+      }
+      return send('GET', `/api/v1/campaigns/${enc(id)}/items`, undefined, filters);
     },
     linkCampaignEvidence: async ({ campaignId, itemId, ...body }) => {
-      if (!base) throw new OperationsBridgeError('Vincular constancia requiere conexion.');
-      const url = `${base}/api/v1/campaigns/${encodeURIComponent(campaignId)}/items/${encodeURIComponent(itemId)}/link-evidence`;
-      return reqJson(url, 'POST', tok(), body);
+      if (!transport.isLiveMode) {
+        throw new OperationsBridgeError('Vincular constancia requiere conexion.');
+      }
+      return send(
+        'POST',
+        `/api/v1/campaigns/${enc(campaignId)}/items/${enc(itemId)}/link-evidence`,
+        body,
+      );
     },
     updateCampaignItemStatus: async ({ campaignId, itemId, ...body }) => {
-      if (!base) throw new OperationsBridgeError('Actualizar estado requiere conexion.');
-      const url = `${base}/api/v1/campaigns/${encodeURIComponent(campaignId)}/items/${encodeURIComponent(itemId)}/status`;
-      return reqJson(url, 'PATCH', tok(), body);
+      if (!transport.isLiveMode) {
+        throw new OperationsBridgeError('Actualizar estado requiere conexion.');
+      }
+      return send(
+        'PATCH',
+        `/api/v1/campaigns/${enc(campaignId)}/items/${enc(itemId)}/status`,
+        body,
+      );
     },
     listClientDownloads: async (clientId, filters = {}) => {
-      if (!base) return [];
-      const url = `${base}/api/v1/downloads/client/${encodeURIComponent(clientId)}${toQs(filters)}`;
-      const res = await reqJson<{ items: Record<string, unknown>[] }>(url, 'GET', tok());
+      if (!transport.isLiveMode) return [];
+      const res = await send<{ items: Record<string, unknown>[] }>(
+        'GET',
+        `/api/v1/downloads/client/${enc(clientId)}`,
+        undefined,
+        filters,
+      );
       return (res.items ?? []).map(mapDownloadRow);
     },
     getSchedulesByYear: async (fy, filters = {}) =>
-      base
+      transport.isLiveMode
         ? ((
-            await reqJson<{ items: SunatScheduleDto[] }>(
-              `${base}/api/v1/schedules/${fy}${toQs(filters)}`,
+            await send<{ items: SunatScheduleDto[] }>(
               'GET',
-              tok(),
+              `/api/v1/schedules/${fy}`,
+              undefined,
+              filters,
             )
           ).items ?? [])
         : localSchedules.filter(
@@ -151,17 +143,18 @@ export function createOperationsBridge(
               (!filters.periodYm || s.periodYm === filters.periodYm),
           ),
     saveSchedulesBulk: async (fy, entries) =>
-      base
-        ? reqJson(`${base}/api/v1/schedules/${fy}`, 'PUT', tok(), { entries })
+      transport.isLiveMode
+        ? send('PUT', `/api/v1/schedules/${fy}`, { entries })
         : upsertLocal(fy, entries),
     importSchedulesCsv: async (fy, csvText) =>
-      base
-        ? reqJson(`${base}/api/v1/schedules/${fy}/import-csv`, 'POST', tok(), { csvText })
+      transport.isLiveMode
+        ? send('POST', `/api/v1/schedules/${fy}/import-csv`, { csvText })
         : upsertLocal(fy, parseCsvSchedulesFallback(csvText, fy)),
     getActivePresence: async (filters = {}) =>
-      base
-        ? reqJson(`${base}/api/v1/presence/active${toQs(filters)}`, 'GET', tok())
+      transport.isLiveMode
+        ? send('GET', '/api/v1/presence/active', undefined, filters)
         : { items: [] },
   };
+
   return { ...defaults, ...overrides };
 }

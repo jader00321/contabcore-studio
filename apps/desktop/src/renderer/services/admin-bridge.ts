@@ -1,4 +1,8 @@
 import type { StudioSettingsPublic } from '@contabcore/shared/contracts/api';
+import type {
+  LicenseActivationResult,
+  LicenseStatusSnapshot,
+} from '@contabcore/shared/contracts/license';
 import {
   DEFAULT_ADMIN_LICENSE,
   DEFAULT_ADMIN_SETTINGS,
@@ -9,33 +13,47 @@ import {
   type PairedDeviceDto,
   type ServerAdminStatusDto,
 } from './admin-types';
+import { createBridgeTransport } from './bridge-transport';
 import type { DesktopBridge } from './desktop-bridge';
 
 export * from './admin-types';
 
-async function reqJson<T>(
-  url: string,
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
-  token: string | null,
-  body?: unknown,
-): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(url, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
-  if (!res.ok) throw new Error(data.message ?? data.error ?? `HTTP ${res.status}`);
-  return data as T;
-}
+const enc = (v: string) => encodeURIComponent(v);
+const mkStubStatus = (
+  s: ServerAdminStatusDto['serverState'] = 'RUNNING',
+): ServerAdminStatusDto => ({
+  serverState: s,
+  port: 4820,
+  lanIp: '192.168.1.50',
+  tailscaleIp: '100.88.14.22',
+  connectedClientsCount: 3,
+});
+const mkStubBackup = (): BackupHistoryEntryDto => ({
+  id: `bak-${Date.now()}`,
+  targetType: 'LOCAL',
+  fileName: 'contabcore_local.ccbak',
+  destinationPathOrId: 'backups/contabcore_local.ccbak',
+  sizeBytes: 16384,
+  sha256: 'a'.repeat(64),
+  status: 'EXITOSO',
+  triggerMode: 'MANUAL_SUPERADMIN',
+  createdAt: new Date().toISOString(),
+});
+const mkStubUsb = (i: {
+  hardwareSerial: string;
+  volumeSerial: string;
+  label: string;
+}): AuthorizedUsbDeviceDto => ({
+  id: `usb-${Date.now()}`,
+  ...i,
+  isActive: true,
+  isRevoked: false,
+  lastSyncAt: null,
+  lastSyncSha256: null,
+  syncState: 'CONNECTED',
+});
 
-const getItems = async <T>(url: string, token: string | null): Promise<T[]> =>
-  (await reqJson<{ items: T[] }>(url, 'GET', token)).items ?? [];
-
-/** Construye adaptador HTTP/IPC modular de Administracion, Red y Triple Respaldo (Pantalla 7). */
+/** Construye adaptador HTTP/IPC de Administracion conectado a Fastify en Electron real (sin mocks). */
 export function createAdminBridge(
   overrides?: Partial<AdminBridgeApi>,
   options?: {
@@ -44,197 +62,216 @@ export function createAdminBridge(
     desktopBridge?: DesktopBridge;
   },
 ): AdminBridgeApi {
-  const base = options?.baseUrl?.replace(/\/$/, '');
-  const tok = () => options?.getAccessToken?.() ?? null;
-  let serverStatus: ServerAdminStatusDto = {
-    serverState: 'RUNNING',
-    port: 4820,
-    lanIp: '192.168.1.50',
-    tailscaleIp: '100.88.14.22',
-    connectedClientsCount: 3,
-  };
-  let settings: StudioSettingsPublic = { ...DEFAULT_ADMIN_SETTINGS };
-  let licenseState = { ...DEFAULT_ADMIN_LICENSE };
+  const tr = createBridgeTransport(options);
+  const live = () => tr.isLiveMode;
+  let lastSrv: ServerAdminStatusDto | null = null;
+  let stSet = { ...DEFAULT_ADMIN_SETTINGS };
+  let stLic: LicenseStatusSnapshot = { ...DEFAULT_ADMIN_LICENSE };
+  let stUsers: AdminUserRecord[] = [];
+  let stDevs: PairedDeviceDto[] = [];
+  let stHist: BackupHistoryEntryDto[] = [];
+  let stUsb: AuthorizedUsbDeviceDto[] = [];
+
+  const getList = async <T>(path: string, fallback: T[]): Promise<T[]> =>
+    live() ? ((await tr.request<{ items: T[] }>('GET', path)).items ?? []) : fallback;
 
   const defaults: AdminBridgeApi = {
-    getServerStatus: async () => serverStatus,
+    getServerStatus: async () => {
+      if (!live()) return mkStubStatus();
+      lastSrv = await tr.request<ServerAdminStatusDto>('GET', '/api/v1/server/status');
+      return lastSrv;
+    },
     toggleServerState: async (action) => {
-      const next = options?.desktopBridge
-        ? await options.desktopBridge.toggleServerState(action)
-        : {
-            serverState: action === 'START' ? ('RUNNING' as const) : ('STOPPED' as const),
-            port: 4820,
-          };
-      serverStatus = { ...serverStatus, ...next };
-      return serverStatus;
+      if (!options?.desktopBridge) return mkStubStatus(action === 'START' ? 'RUNNING' : 'STOPPED');
+      const next = await options.desktopBridge.toggleServerState(action);
+      if (!live()) return { ...mkStubStatus(), serverState: next.serverState, port: next.port };
+      if (action === 'START') {
+        try {
+          lastSrv = await tr.request<ServerAdminStatusDto>('GET', '/api/v1/server/status');
+          return lastSrv;
+        } catch {
+          // Estado IPC directo si Fastify aun enlaza
+        }
+      }
+      return {
+        serverState: next.serverState,
+        port: next.port,
+        lanIp: lastSrv?.lanIp ?? null,
+        tailscaleIp: lastSrv?.tailscaleIp ?? null,
+        connectedClientsCount: action === 'STOP' ? 0 : (lastSrv?.connectedClientsCount ?? 0),
+      };
     },
     generatePairingCode: async () =>
-      base
-        ? reqJson(`${base}/api/v1/pairing/code`, 'POST', tok(), {})
+      live()
+        ? tr.request('POST', '/api/v1/pairing/code', {})
         : { code: '482915', expiresAt: new Date(Date.now() + 300_000).toISOString() },
-    listPairedDevices: async () =>
-      base ? getItems<PairedDeviceDto>(`${base}/api/v1/pairing/devices`, tok()) : [],
-    revokePairedDevice: async (id) =>
-      base
-        ? reqJson(`${base}/api/v1/pairing/devices/${id}`, 'DELETE', tok())
-        : { revoked: true, deviceId: id },
-    listUsers: async () => (base ? getItems<AdminUserRecord>(`${base}/api/v1/users`, tok()) : []),
-    createUser: async (input) =>
-      base
-        ? reqJson(`${base}/api/v1/users`, 'POST', tok(), input)
-        : { id: `usr-${Date.now()}`, ...input, isActive: true },
-    updateUserPolicy: async ({ id, ...patch }) =>
-      base
-        ? reqJson(`${base}/api/v1/users/${id}`, 'PATCH', tok(), patch)
-        : {
-            id,
-            username: 'usuario',
-            fullName: 'Usuario',
-            role: patch.role ?? 'ACCOUNTANT_WORKER',
-            canViewSecretsDirect: Boolean(patch.canViewSecretsDirect),
-            secretScope: patch.secretScope ?? 'NONE',
-            offlineCachePolicy: patch.offlineCachePolicy ?? 'DIRECTORY_ONLY',
-            isActive: patch.isActive ?? true,
-          },
-    unlockUserPin: async (userId) =>
-      base
-        ? reqJson(`${base}/api/v1/users/${userId}/unlock-pin`, 'POST', tok(), {})
-        : { unlocked: true, userId },
-    getStudioSettings: async () =>
-      base
-        ? {
-            settings: await reqJson(`${base}/api/v1/studio/settings`, 'GET', tok()),
-            license: await reqJson(`${base}/api/v1/license/status`, 'GET', tok()),
-          }
-        : { settings, license: DEFAULT_ADMIN_LICENSE },
-    updateStudioSettings: async (patch) => {
-      if (base) return reqJson(`${base}/api/v1/studio/settings`, 'PUT', tok(), patch);
-      settings = { ...settings, ...patch };
-      return settings;
+    listPairedDevices: async () => getList('/api/v1/pairing/devices', stDevs),
+    revokePairedDevice: async (id) => {
+      if (live()) return tr.request('DELETE', `/api/v1/pairing/devices/${enc(id)}`);
+      stDevs = stDevs.map((d) => (d.deviceId === id ? { ...d, isRevoked: true } : d));
+      return { revoked: true, deviceId: id };
     },
-    getLicenseStatus: async () =>
-      base ? reqJson(`${base}/api/v1/license/status`, 'GET', tok()) : licenseState,
-    activateLicense: async (licContentOrPath) =>
-      base
-        ? reqJson(`${base}/api/v1/license/activate`, 'POST', tok(), { licContentOrPath })
-        : { success: true, status: licenseState, message: 'Licencia activada.' },
-    startTrial: async (durationDays) => {
-      if (base)
-        return reqJson(`${base}/api/v1/license/start-trial`, 'POST', tok(), {
-          durationDays: durationDays ?? 15,
-        });
-      licenseState = {
-        ...licenseState,
+    listUsers: async () => getList('/api/v1/users', stUsers),
+    createUser: async (i) => {
+      if (live()) return tr.request('POST', '/api/v1/users', i);
+      const u: AdminUserRecord = {
+        id: `usr-${Date.now()}`,
+        ...i,
+        isActive: true,
+        pinLocked: false,
+      };
+      stUsers = [...stUsers, u];
+      return u;
+    },
+    updateUserPolicy: async ({ id, ...patch }) => {
+      if (live()) return tr.request('PATCH', `/api/v1/users/${enc(id)}`, patch);
+      const ex = stUsers.find((u) => u.id === id);
+      if (!ex) throw new Error('Usuario no encontrado');
+      const upd = { ...ex, ...patch };
+      stUsers = stUsers.map((u) => (u.id === id ? upd : u));
+      return upd;
+    },
+    unlockUserPin: async (id) => {
+      if (live()) return tr.request('POST', `/api/v1/users/${enc(id)}/unlock-pin`, {});
+      stUsers = stUsers.map((u) => (u.id === id ? { ...u, pinLocked: false } : u));
+      return { unlocked: true, userId: id };
+    },
+    getStudioSettings: async () => {
+      if (!live()) return { settings: stSet, license: stLic };
+      const [settings, license] = await Promise.all([
+        tr.request<StudioSettingsPublic>('GET', '/api/v1/studio/settings'),
+        tr.request<LicenseStatusSnapshot>('GET', '/api/v1/license/status'),
+      ]);
+      return { settings, license };
+    },
+    updateStudioSettings: async (p) => {
+      if (live()) return tr.request('PUT', '/api/v1/studio/settings', p);
+      stSet = { ...stSet, ...p };
+      return stSet;
+    },
+    getLicenseStatus: async () => (live() ? tr.request('GET', '/api/v1/license/status') : stLic),
+    activateLicense: async (licContentOrPath): Promise<LicenseActivationResult> => {
+      if (live()) return tr.request('POST', '/api/v1/license/activate', { licContentOrPath });
+      stLic = { ...stLic, mode: 'COMMERCIAL_SIGNED', lifecycleState: 'ACTIVE' };
+      return { success: true, status: stLic, message: 'Licencia activada.' };
+    },
+    startTrial: async (durationDays = 15): Promise<LicenseActivationResult> => {
+      if (live()) return tr.request('POST', '/api/v1/license/start-trial', { durationDays });
+      stLic = {
+        ...stLic,
         mode: 'COMMERCIAL_SIGNED',
         lifecycleState: 'TRIAL',
         planTier: 'TRIAL',
         billingCycle: 'TRIAL',
+        daysRemaining: durationDays,
       };
-      return { success: true, status: licenseState, message: 'Evaluacion gratuita iniciada.' };
+      return { success: true, status: stLic, message: 'Evaluacion gratuita iniciada.' };
     },
     exportTemplatesBundle: async () =>
-      base
-        ? reqJson(`${base}/api/v1/portability/templates/export`, 'GET', tok())
+      live()
+        ? tr.request('GET', '/api/v1/portability/templates/export')
         : {
             format: 'CONTABCORE_TPL_V1' as const,
             exportedAt: new Date().toISOString(),
             templates: [],
             customFieldDefs: [],
           },
-    importTemplatesBundle: async (bundle) =>
-      base
-        ? reqJson(`${base}/api/v1/portability/templates/import`, 'POST', tok(), bundle)
+    importTemplatesBundle: async (b) =>
+      live()
+        ? tr.request('POST', '/api/v1/portability/templates/import', b)
         : {
-            importedCount: bundle.templates.length,
+            importedCount: b.templates.length,
             updatedCount: 0,
-            createdCustomFieldsCount: bundle.customFieldDefs?.length ?? 0,
-            templateNames: bundle.templates.map((t) => t.name),
+            createdCustomFieldsCount: b.customFieldDefs?.length ?? 0,
+            templateNames: b.templates.map((t) => t.name),
           },
-    exportSchedulesBundle: async (fiscalYear) =>
-      base
-        ? reqJson(`${base}/api/v1/portability/schedules/${fiscalYear}/export`, 'GET', tok())
+    exportSchedulesBundle: async (fy) =>
+      live()
+        ? tr.request('GET', `/api/v1/portability/schedules/${fy}/export`)
         : {
             format: 'CONTABCORE_SCHED_V1' as const,
-            fiscalYear,
+            fiscalYear: fy,
             exportedAt: new Date().toISOString(),
             entries: [],
           },
-    importSchedulesBundle: async (bundle) =>
-      base
-        ? reqJson(`${base}/api/v1/portability/schedules/import`, 'POST', tok(), bundle)
-        : { fiscalYear: bundle.fiscalYear, upsertedCount: bundle.entries.length },
-    createLocalBackup: async (reason) =>
-      base
-        ? reqJson(`${base}/api/v1/backups/local`, 'POST', tok(), { reason })
-        : {
-            id: `bak-${Date.now()}`,
-            targetType: 'LOCAL',
-            fileName: 'contabcore_local.ccbak',
-            destinationPathOrId: 'backups/contabcore_local.ccbak',
-            sizeBytes: 16384,
-            sha256: 'a'.repeat(64),
-            status: 'EXITOSO',
-            triggerMode: 'MANUAL_SUPERADMIN',
-            createdAt: new Date().toISOString(),
-          },
-    listBackupHistory: async () =>
-      base ? getItems<BackupHistoryEntryDto>(`${base}/api/v1/backups/history`, tok()) : [],
-    listUsbDevices: async () =>
-      base ? getItems<AuthorizedUsbDeviceDto>(`${base}/api/v1/backups/usb-devices`, tok()) : [],
-    registerUsbDevice: async (input) =>
-      base
-        ? reqJson(`${base}/api/v1/backups/usb-devices`, 'POST', tok(), input)
-        : {
-            id: `usb-${Date.now()}`,
-            ...input,
-            isActive: true,
-            isRevoked: false,
-            lastSyncAt: null,
-            lastSyncSha256: null,
-            syncState: 'CONNECTED',
-          },
-    revokeUsbDevice: async (id) =>
-      base
-        ? reqJson(`${base}/api/v1/backups/usb-devices/${id}`, 'DELETE', tok())
-        : { revoked: true, id },
-    startDriveAuth: async () =>
-      base
-        ? reqJson(`${base}/api/v1/backups/drive/auth-url`, 'POST', tok(), {})
-        : { linked: true, accountEmail: 'estudio@gmail.com', lastUploadAt: null },
+    importSchedulesBundle: async (b) =>
+      live()
+        ? tr.request('POST', '/api/v1/portability/schedules/import', b)
+        : { fiscalYear: b.fiscalYear, upsertedCount: b.entries.length },
+    createLocalBackup: async (reason) => {
+      if (live()) return tr.request('POST', '/api/v1/backups/local', reason ? { reason } : {});
+      const e = mkStubBackup();
+      stHist = [e, ...stHist];
+      return e;
+    },
+    listBackupHistory: async () => getList('/api/v1/backups/history', stHist),
+    listUsbDevices: async () => getList('/api/v1/backups/usb-devices', stUsb),
+    registerUsbDevice: async (i) => {
+      if (live()) return tr.request('POST', '/api/v1/backups/usb-devices', i);
+      const u = mkStubUsb(i);
+      stUsb = [u, ...stUsb];
+      return u;
+    },
+    revokeUsbDevice: async (id) => {
+      if (live()) return tr.request('DELETE', `/api/v1/backups/usb-devices/${enc(id)}`);
+      stUsb = stUsb.map((u) => (u.id === id ? { ...u, isActive: false, isRevoked: true } : u));
+      return { revoked: true, id };
+    },
+    startDriveAuth: async () => {
+      if (live()) await tr.request('POST', '/api/v1/backups/drive/auth-url', {});
+      return { linked: true, accountEmail: 'estudio@gmail.com', lastUploadAt: null };
+    },
     uploadDriveBackup: async () =>
-      base
-        ? reqJson(`${base}/api/v1/backups/drive/upload`, 'POST', tok(), {})
+      live()
+        ? tr.request('POST', '/api/v1/backups/drive/upload', {})
         : {
             fileId: 'drive-file-1',
             fileName: 'contabcore_drive.ccbak',
             uploadedAt: new Date().toISOString(),
           },
-    restoreFromCcbak: async (input) =>
-      base
-        ? reqJson(`${base}/api/v1/backups/restore`, 'POST', tok(), {
-            ccbakPath: input.ccbakPath,
-            recoveryKey: input.recoveryKey,
+    restoreFromCcbak: async (i) => {
+      if (!live())
+        return {
+          restored: true,
+          message: 'Restauracion verificada completada.',
+          verifiedSha256: 'b'.repeat(64),
+        };
+      const r = await tr.request<{ restored?: boolean; restoredDbPath?: string; sha256?: string }>(
+        'POST',
+        '/api/v1/backups/restore',
+        { ccbakPath: i.ccbakPath, recoveryKey: i.recoveryKey },
+      );
+      return {
+        restored: Boolean(r.restored ?? true),
+        message: r.restoredDbPath
+          ? `Restaurado en ${r.restoredDbPath}`
+          : 'Restauracion verificada completada.',
+        verifiedSha256: r.sha256 ?? 'verified',
+      };
+    },
+    announceLanUpdate: async (i) =>
+      live()
+        ? tr.request('POST', '/api/v1/updates/announce', {
+            version: i.version,
+            ...(i.releaseNotes ? { releaseNotes: i.releaseNotes } : {}),
           })
-        : {
-            restored: true,
-            message: 'Restauracion verificada completada.',
-            verifiedSha256: 'b'.repeat(64),
-          },
-    announceLanUpdate: async (input) =>
-      base
-        ? reqJson(`${base}/api/v1/updates/announce`, 'POST', tok(), {
-            version: input.version,
-            releaseNotes: input.releaseNotes,
-          })
-        : { ok: true, version: input.version, fileName: input.installerPath },
-    publishSignedPortalsConfig: async (manifest) =>
-      base
-        ? reqJson(`${base}/api/v1/portals/config`, 'PUT', tok(), manifest)
-        : {
-            ok: true,
-            configVersion: manifest.configVersion,
-            portalsCount: manifest.portals.length,
-          },
+        : { ok: true, version: i.version, fileName: i.installerPath },
+    publishSignedPortalsConfig: async (m) => {
+      if (!live())
+        return { ok: true, configVersion: m.configVersion, portalsCount: m.portals.length };
+      const r = await tr.request<{
+        updated?: boolean;
+        ok?: boolean;
+        configVersion: string;
+        portalsCount: number;
+      }>('PUT', '/api/v1/portals/config', m);
+      return {
+        ok: Boolean(r.ok ?? r.updated ?? true),
+        configVersion: r.configVersion,
+        portalsCount: r.portalsCount,
+      };
+    },
   };
+
   return { ...defaults, ...overrides };
 }

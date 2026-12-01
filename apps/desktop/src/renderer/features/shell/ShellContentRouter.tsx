@@ -45,7 +45,9 @@ export interface ShellContentRouterProps {
   onServerStateSynced?: (status: {
     serverState: 'RUNNING' | 'STOPPED' | 'ERROR';
     port: number;
+    connectedClientsCount?: number;
   }) => void;
+  onClientsImported?: () => Promise<void> | void;
 }
 
 /** Enrutador desacoplado de las vistas principales del Shell persistente. */
@@ -65,6 +67,7 @@ export function ShellContentRouter({
   onOpenClient360,
   onLaunchClientPortal,
   onServerStateSynced,
+  onClientsImported,
 }: ShellContentRouterProps) {
   if (activeRoute === 'board') {
     return (
@@ -116,6 +119,7 @@ export function ShellContentRouter({
         currentUser={currentUser}
         isContingencyOffline={isContingencyOffline}
         onNavigateToBoard={() => onSelectRoute('board')}
+        onCommitSuccess={onClientsImported}
       />
     );
   }

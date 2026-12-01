@@ -27,6 +27,7 @@ export function WhiteLabelSettingsForm({
   onActivateLicense,
   onStartTrial,
 }: WhiteLabelSettingsFormProps) {
+  const hydrated = Boolean(settings);
   const [form, setForm] = useState({
     studioName: settings?.studioName ?? '',
     studioRuc: settings?.studioRuc ?? '',
@@ -34,7 +35,7 @@ export function WhiteLabelSettingsForm({
     logoPath: settings?.logoPath ?? '',
     downloadsRootPath: settings?.downloadsRootPath ?? '',
     shiftEndTimePet: settings?.shiftEndTimePet ?? '19:00',
-    brandAccentHex: settings?.brandAccentHex ?? '#1E40AF',
+    brandAccentHex: settings?.brandAccentHex ?? '',
   });
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -134,13 +135,23 @@ export function WhiteLabelSettingsForm({
           ))}
         </div>
 
+        {!hydrated && (
+          <p
+            data-testid="whitelabel-loading-notice"
+            className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"
+          >
+            Cargando Marca Blanca desde SQLite...
+          </p>
+        )}
+
         <BrandAccentSelector
           value={form.brandAccentHex}
-          disabled={guard.disabled}
+          hydrated={hydrated}
+          disabled={guard.disabled || !hydrated}
           onChange={(brandAccentHex) => setForm({ ...form, brandAccentHex })}
         />
 
-        {(rucInvalid || !contrastOk) && (
+        {hydrated && (rucInvalid || !contrastOk) && (
           <div
             role="alert"
             data-testid="admin-whitelabel-validation-error"
@@ -163,7 +174,7 @@ export function WhiteLabelSettingsForm({
           <button
             type="submit"
             data-testid="admin-whitelabel-save-btn"
-            disabled={rucInvalid || !contrastOk || guard.disabled || saving}
+            disabled={!hydrated || rucInvalid || !contrastOk || guard.disabled || saving}
             title={guard.title}
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50"
           >

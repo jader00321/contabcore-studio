@@ -10,6 +10,7 @@ export interface BrandAccentSelectorProps {
   value: string;
   onChange: (nextHex: string) => void;
   disabled?: boolean;
+  hydrated?: boolean;
 }
 
 /**
@@ -19,16 +20,18 @@ export function BrandAccentSelector({
   value,
   onChange,
   disabled = false,
+  hydrated = true,
 }: BrandAccentSelectorProps) {
-  const ratio = calculateWcagContrastRatio(value, '#FFFFFF');
-  const compliant = isBrandAccentWcagCompliant(value, '#FFFFFF');
+  const validHex = /^#[0-9A-Fa-f]{6}$/.test(value.trim());
+  const ratio = validHex ? calculateWcagContrastRatio(value, '#FFFFFF') : 0;
+  const compliant = validHex && isBrandAccentWcagCompliant(value, '#FFFFFF');
   const normalized = value.trim().toUpperCase();
 
   useEffect(() => {
-    if (compliant && typeof document !== 'undefined') {
+    if (hydrated && compliant && typeof document !== 'undefined') {
       document.documentElement.style.setProperty('--cc-brand-primary', value.trim());
     }
-  }, [compliant, value]);
+  }, [compliant, hydrated, value]);
 
   const applyColor = (nextHex: string) => {
     if (isBrandAccentWcagCompliant(nextHex, '#FFFFFF') && typeof document !== 'undefined') {

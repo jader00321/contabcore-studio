@@ -32,6 +32,7 @@ export function OnboardingWizardCoordinator({
 }: OnboardingWizardCoordinatorProps) {
   const applyBootstrap = useAuthSessionStore((s) => s.applyBootstrap);
   const setSessionUser = useAuthSessionStore((s) => s.setSessionUser);
+  const completeAuthenticatedSession = useAuthSessionStore((s) => s.completeAuthenticatedSession);
   const setActiveRoute = useAuthSessionStore((s) => s.setActiveRoute);
 
   const [stage, setStage] = useState<OnboardingStage>('role-select');
@@ -66,8 +67,10 @@ export function OnboardingWizardCoordinator({
 
   const enterWorkspace = (targetRoute: AppRouteId) => {
     if (!pendingServerResult) return;
-    setSessionUser(pendingServerResult.adminUser);
-    applyBootstrap(pendingServerResult.bootstrap);
+    completeAuthenticatedSession({
+      user: pendingServerResult.adminUser,
+      bootstrap: pendingServerResult.bootstrap,
+    });
     setActiveRoute(targetRoute);
   };
 
@@ -117,6 +120,8 @@ export function OnboardingWizardCoordinator({
         {stage === 'recovery-ceremony' && pendingServerResult && (
           <RecoveryKeyCeremonyStep
             recoveryKey={pendingServerResult.recoveryKey}
+            onCopySecret={(secret) => bridge.copySecretWithAutoWipe(secret)}
+            onWipeSecret={() => bridge.wipeClipboardIfSecret().then(() => undefined)}
             onCompleteCeremony={() => setStage('server-ready')}
           />
         )}
@@ -164,8 +169,12 @@ export function OnboardingWizardCoordinator({
             submitPairing={(input) => bridge.completeClientPairing(input)}
             onBack={() => setStage('role-select')}
             onPairedSuccess={(result) => {
-              if (result.user) setSessionUser(result.user);
-              applyBootstrap(result.bootstrap);
+              if (result.user) {
+                completeAuthenticatedSession({ user: result.user, bootstrap: result.bootstrap });
+              } else {
+                setSessionUser(null);
+                applyBootstrap(result.bootstrap);
+              }
             }}
           />
         )}

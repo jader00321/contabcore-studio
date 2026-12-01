@@ -4,6 +4,8 @@ import { AlertTriangle, Check, Copy, Printer, ShieldCheck } from 'lucide-react';
 export interface RecoveryKeyCeremonyStepProps {
   recoveryKey: string;
   onPrint?: () => void;
+  onCopySecret?: (secretText: string) => Promise<void>;
+  onWipeSecret?: () => Promise<void>;
   onCompleteCeremony: () => void;
 }
 
@@ -11,6 +13,8 @@ export interface RecoveryKeyCeremonyStepProps {
 export function RecoveryKeyCeremonyStep({
   recoveryKey,
   onPrint,
+  onCopySecret,
+  onWipeSecret,
   onCompleteCeremony,
 }: RecoveryKeyCeremonyStepProps) {
   const [copied, setCopied] = useState(false);
@@ -20,7 +24,14 @@ export function RecoveryKeyCeremonyStep({
 
   const normalizedKey = recoveryKey.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   const expectedLast4 = normalizedKey.slice(-4);
-  const groups = recoveryKey.split('-');
+  const hyphenParts = recoveryKey
+    .split('-')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const groups =
+    hyphenParts.length > 1 && hyphenParts.every((p) => p.length === 4)
+      ? hyphenParts
+      : (normalizedKey.match(/.{1,4}/g) ?? hyphenParts);
   const lastFourMatches =
     lastFourInput.trim().toUpperCase() === expectedLast4 && expectedLast4.length === 4;
   const canProceed = confirmedSaved && lastFourMatches;
@@ -33,11 +44,19 @@ export function RecoveryKeyCeremonyStep({
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard?.writeText(recoveryKey);
+      if (onCopySecret) {
+        await onCopySecret(recoveryKey);
+      } else {
+        await navigator.clipboard?.writeText(recoveryKey);
+      }
       setCopied(true);
       if (wipeTimerRef.current !== null) clearTimeout(wipeTimerRef.current);
       wipeTimerRef.current = setTimeout(() => {
-        void navigator.clipboard?.writeText('').catch(() => undefined);
+        if (onWipeSecret) {
+          void onWipeSecret().catch(() => undefined);
+        } else {
+          void navigator.clipboard?.writeText('').catch(() => undefined);
+        }
         setCopied(false);
       }, 30_000);
     } catch {

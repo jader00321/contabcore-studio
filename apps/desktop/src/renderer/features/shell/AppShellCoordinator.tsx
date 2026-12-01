@@ -31,6 +31,7 @@ export interface AppShellCoordinatorProps {
   adminBridge?: AdminBridgeApi;
   operationsBridge?: OperationsBridgeApi;
   hierarchyBridge?: HierarchyBridgeApi;
+  onClientsImported?: () => Promise<void> | void;
 }
 
 function useOccludedOverlay(id: string, blocked = false) {
@@ -63,13 +64,22 @@ function AppShellInner({
   adminBridge,
   operationsBridge,
   hierarchyBridge,
+  onClientsImported,
 }: AppShellCoordinatorProps) {
   const { isOverlayReady, acquireOcclusion, releaseOcclusion, subscribeShortcuts } =
     useOverlayOcclusion();
   const [retryingConnection, setRetryingConnection] = useState(false);
+  const [retryingServerStart, setRetryingServerStart] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<'summary' | 'vault'>('summary');
 
   const s = useAuthSessionStore();
+  const handleRetryServerStart = useCallback(() => {
+    setRetryingServerStart(true);
+    void bridge
+      .retryServerStart()
+      .then(s.applyBootstrap)
+      .finally(() => setRetryingServerStart(false));
+  }, [bridge, s]);
   const currentUser = s.currentUser ?? SHELL_FALLBACK_ADMIN;
   const workspaceClients = useWorkspaceStore((st) => st.clients);
   const selectedClientIdFor360 = useWorkspaceStore((st) => st.selectedClientIdFor360);
@@ -189,11 +199,10 @@ function AppShellInner({
         onToggleServerPopover={serverPopover.toggle}
         onCloseServerPopover={serverPopover.close}
         onToggleServerRunning={() => {
+          if (s.serverState === 'ERROR') return handleRetryServerStart();
           void bridge
             .toggleServerState(s.serverState === 'RUNNING' ? 'STOP' : 'START')
-            .then((r) => {
-              s.setServerState(r.serverState, r.port);
-            });
+            .then((r) => s.setServerState(r.serverState, r.port));
         }}
         onToggleNotificationsPopover={notifPopover.toggle}
         onCloseNotificationsPopover={notifPopover.close}
@@ -237,6 +246,28 @@ function AppShellInner({
             </span>
           </div>
 
+          {s.serverState === 'ERROR' && (
+            <div
+              data-testid="shell-server-error-banner"
+              role="alert"
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-950"
+            >
+              <span>
+                {s.serverError ??
+                  `No se pudo enlazar el servidor local en :${s.serverPort} (EADDRINUSE).`}
+              </span>
+              <button
+                type="button"
+                data-testid="shell-retry-server-btn"
+                disabled={retryingServerStart}
+                onClick={handleRetryServerStart}
+                className="rounded border border-red-400 bg-white px-2.5 py-1 font-semibold text-red-900 hover:bg-red-100 disabled:opacity-50"
+              >
+                {retryingServerStart ? 'Reintentando...' : 'Reintentar Servidor'}
+              </button>
+            </div>
+          )}
+
           <ShellContentRouter
             activeRoute={s.activeRoute}
             activeNavMeta={activeNavMeta}
@@ -252,7 +283,13 @@ function AppShellInner({
             onOpenOmniSearch={omni.open}
             onOpenClient360={openDrawer360}
             onLaunchClientPortal={(c, code, dual) => void handleLaunchClientPortal(c, code, dual)}
-            onServerStateSynced={(st) => s.setServerState(st.serverState, st.port)}
+            onServerStateSynced={(st) => {
+              s.setServerState(st.serverState, st.port);
+              if (typeof st.connectedClientsCount === 'number') {
+                s.setConnectedClientsCount(st.connectedClientsCount);
+              }
+            }}
+            onClientsImported={onClientsImported}
           />
         </main>
       </div>
@@ -303,6 +340,7 @@ export function AppShellCoordinator({
   adminBridge,
   operationsBridge,
   hierarchyBridge,
+  onClientsImported,
 }: AppShellCoordinatorProps) {
   const setTransportMode = useAuthSessionStore((st) => st.setTransportMode);
   const pushNotification = useAuthSessionStore((st) => st.pushNotification);
@@ -336,6 +374,7 @@ export function AppShellCoordinator({
         adminBridge={adminBridge}
         operationsBridge={operationsBridge}
         hierarchyBridge={hierarchyBridge}
+        onClientsImported={onClientsImported}
       />
     </OverlayOcclusionProvider>
   );
