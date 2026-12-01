@@ -72,7 +72,7 @@ export function useHierarchyHubController(opts: {
         setTeamUsers(users);
       }
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Error cargando centro jerarquico.');
+      setErrorMessage(err instanceof Error ? err.message : 'Error cargando centro jerárquico.');
     } finally {
       setLoading(false);
     }

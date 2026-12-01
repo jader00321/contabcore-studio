@@ -29,7 +29,7 @@ export function RestoreCcbakModal({ busy, onCancel, onConfirm }: RestoreCcbakMod
         className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-4 shadow-xl"
       >
         <h4 className="text-sm font-bold text-slate-900">
-          Restauracion Verificada (.ccbak &lt; 15 min)
+          Restauración Verificada (.ccbak &lt; 15 min)
         </h4>
         <label className="mt-3 block text-xs font-medium text-slate-700">
           Ruta archivo .ccbak
@@ -44,7 +44,7 @@ export function RestoreCcbakModal({ busy, onCancel, onConfirm }: RestoreCcbakMod
           />
         </label>
         <label className="mt-2.5 block text-xs font-medium text-slate-700">
-          Recovery Key Maestra
+          Llave de Recuperación Maestra
           <input
             type="password"
             data-testid="admin-restore-key-input"
@@ -60,7 +60,7 @@ export function RestoreCcbakModal({ busy, onCancel, onConfirm }: RestoreCcbakMod
             checked={verifySha256}
             onChange={(e) => setVerifySha256(e.target.checked)}
           />
-          Exigir verificacion SHA-256 y respaldo preventivo PRE_RESTORE
+          Exigir verificación de integridad y respaldo preventivo antes de restaurar
         </label>
         <div className="mt-4 flex justify-end gap-2">
           <button
@@ -76,7 +76,7 @@ export function RestoreCcbakModal({ busy, onCancel, onConfirm }: RestoreCcbakMod
             disabled={busy}
             className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
           >
-            Ejecutar Restauracion
+            Ejecutar Restauración
           </button>
         </div>
       </form>

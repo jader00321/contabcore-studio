@@ -46,8 +46,8 @@ export function ClientPairingSteps({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!/^\d{6}$/.test(pairingCode)) return setErrorMessage('Ingrese codigo de 6 digitos.');
-    if (attemptsRemaining <= 0) return setErrorMessage('Limite de 3 intentos alcanzado.');
+    if (!/^\d{6}$/.test(pairingCode)) return setErrorMessage('Ingrese código de 6 dígitos.');
+    if (attemptsRemaining <= 0) return setErrorMessage('Límite de 3 intentos alcanzado.');
     setSubmitting(true);
     setErrorMessage(null);
     try {
@@ -57,7 +57,7 @@ export function ClientPairingSteps({
     } catch (err) {
       setAttemptsRemaining((prev) => Math.max(0, prev - 1));
       setErrorMessage(
-        err instanceof Error ? err.message : 'Codigo invalido o servidor no reachable.',
+        err instanceof Error ? err.message : 'Código inválido o equipo principal no disponible.',
       );
     } finally {
       setSubmitting(false);
@@ -68,7 +68,7 @@ export function ClientPairingSteps({
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="flex items-center justify-between border-b border-slate-200 pb-3">
         <h2 className="text-sm font-semibold text-slate-900">
-          Emparejar PC de Trabajo via TLS Pinning
+          Vincular Estación de Trabajo con la PC Principal
         </h2>
         <button
           type="button"
@@ -82,7 +82,7 @@ export function ClientPairingSteps({
       <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
         <div className="flex items-center justify-between text-xs font-medium text-slate-700">
           <span className="inline-flex items-center gap-1.5">
-            <Wifi className="h-4 w-4 text-emerald-700" /> Servidores mDNS (_contabcore._tcp.local)
+            <Wifi className="h-4 w-4 text-emerald-700" /> Equipos principales detectados en la red
           </span>
           <button
             type="button"
@@ -90,12 +90,13 @@ export function ClientPairingSteps({
             disabled={scanning}
             className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs"
           >
-            <RefreshCw className={`h-3 w-3 ${scanning ? 'animate-spin' : ''}`} /> Re-escanear
+            <RefreshCw className={`h-3 w-3 ${scanning ? 'animate-spin' : ''}`} /> Buscar de nuevo
           </button>
         </div>
         {servers.length === 0 ? (
           <p className="text-xs text-slate-600">
-            Sin anuncios mDNS. Ingrese IP LAN o Tailscale 100.x.y.z manualmente.
+            Sin equipos detectados automáticamente. Ingrese la IP de oficina o acceso remoto
+            manualmente.
           </p>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">
@@ -122,7 +123,7 @@ export function ClientPairingSteps({
 
       <div className="grid gap-4 md:grid-cols-3">
         <label className="block text-xs font-medium text-slate-700 md:col-span-2">
-          IP LAN fija o Tailscale (100.x.y.z)
+          Dirección IP de oficina o acceso remoto
           <input
             type="text"
             required
@@ -132,7 +133,7 @@ export function ClientPairingSteps({
           />
         </label>
         <label className="block text-xs font-medium text-slate-700">
-          Puerto TLS
+          Puerto de conexión segura
           <input
             type="number"
             min={1024}
@@ -151,15 +152,15 @@ export function ClientPairingSteps({
           onChange={(e) => setNodeRole(e.target.value as ClientPairingSubmitInput['nodeRole'])}
           className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
         >
-          <option value="CLIENT_LAN">Estacion Oficina LAN</option>
-          <option value="CLIENT_REMOTE">Trabajador Remoto (Tailscale)</option>
-          <option value="CLIENT_HYBRID_BOSS">Laptop Hibrida del Jefe (50/50)</option>
+          <option value="CLIENT_LAN">Estación de Oficina</option>
+          <option value="CLIENT_REMOTE">Estación Remota</option>
+          <option value="CLIENT_HYBRID_BOSS">Equipo Híbrido (Jefe del Estudio)</option>
         </select>
       </label>
 
       <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
         <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-          <span>Codigo de Emparejamiento (6 digitos)</span>
+          <span>Código de Vinculación (6 dígitos)</span>
           <span className="tabular-fiscal text-slate-600">
             Intentos restantes: {attemptsRemaining} de 3
           </span>
@@ -185,7 +186,7 @@ export function ClientPairingSteps({
         <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
           <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" />
           <span className="tabular-fiscal">
-            Huella TLS Verificada en DPAPI ({verifiedFingerprint.slice(0, 16)}...)
+            Conexión cifrada verificada en este equipo ({verifiedFingerprint.slice(0, 16)}...)
           </span>
         </div>
       )}
@@ -198,7 +199,7 @@ export function ClientPairingSteps({
           className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
         >
           <ShieldCheck className="h-4 w-4" />{' '}
-          {submitting ? 'Verificando TLS...' : 'Verificar y Vincular Equipo'}
+          {submitting ? 'Verificando conexión...' : 'Verificar y Vincular Equipo'}
         </button>
       </div>
     </form>

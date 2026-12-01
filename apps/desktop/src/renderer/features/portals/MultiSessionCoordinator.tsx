@@ -96,9 +96,9 @@ export function MultiSessionCoordinator({
         captchaRequired: res?.status === 'CAPTCHA_REQUIRED',
         keyRejected: res?.status === 'CREDENTIALS_REJECTED',
       });
-      setFeedbackMsg('Re-inyeccion ejecutada sin exponer credenciales.');
+      setFeedbackMsg('Re-inyección ejecutada sin exponer credenciales.');
     } catch {
-      updatePortalTab(activeTab.id, { isLoading: false, errorMessage: 'Error en re-inyeccion.' });
+      updatePortalTab(activeTab.id, { isLoading: false, errorMessage: 'Error en re-inyección.' });
     }
   }, [activeTab, bridge, updatePortalTab]);
 
@@ -214,7 +214,7 @@ export function MultiSessionCoordinator({
     setFeedbackMsg(
       railModal === 'pass'
         ? 'Solicitud de Pase Temporal enviada al Contador Principal.'
-        : 'Hallazgo de clave invalida registrado para triaje.',
+        : 'Hallazgo de clave inválida registrado para revisión.',
     );
     closeRailModal();
   };
@@ -226,9 +226,9 @@ export function MultiSessionCoordinator({
         className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-white p-10 text-center"
       >
         <AppWindow className="mb-3 h-9 w-9 text-slate-500" strokeWidth={1.75} />
-        <h2 className="text-sm font-bold text-slate-900">Espacio Multi-Sesion WebContentsView</h2>
+        <h2 className="text-sm font-bold text-slate-900">Espacio de Portales Multi-Sesión</h2>
         <p className="mt-1 max-w-md text-xs text-slate-600">
-          Elija un cliente con Ctrl+K o desde el Tablero 0-9 para abrir una sesion aislada por RUC.
+          Elija un cliente con Ctrl+K o desde el Tablero 0-9 para abrir una sesión aislada por RUC.
         </p>
         <div className="mt-4 flex flex-wrap justify-center gap-2.5">
           <button
@@ -315,28 +315,28 @@ export function MultiSessionCoordinator({
                   </>
                 ) : railModal === 'issue' ? (
                   <>
-                    <Flag className="h-4 w-4 text-red-700" /> Reportar Clave Invalida / Hallazgo
+                    <Flag className="h-4 w-4 text-red-700" /> Reportar Clave Inválida / Hallazgo
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="h-4 w-4 text-slate-800" /> Boveda en Memoria (Ficha 360)
+                    <ShieldCheck className="h-4 w-4 text-slate-800" /> Bóveda en Memoria (Ficha 360)
                   </>
                 )}
               </h3>
-              <button type="button" onClick={closeRailModal} aria-label="Cerrar dialogo">
+              <button type="button" onClick={closeRailModal} aria-label="Cerrar diálogo">
                 <X className="h-4 w-4 text-slate-500" />
               </button>
             </div>
 
             {railModal === 'memory-vault' ? (
               <p className="text-xs text-slate-700">
-                El descifrado efimero en memoria de <strong>{activeTab.razonSocial}</strong> se
-                gestiona en la Ficha 360 con auditoria obligatoria y autolimpieza a 30 s.
+                El descifrado efímero en memoria de <strong>{activeTab.razonSocial}</strong> se
+                gestiona en la Ficha 360 con auditoría obligatoria y autolimpieza a 30 s.
               </p>
             ) : (
               <form onSubmit={handleModalSubmit} className="space-y-3">
                 <label className="block text-xs font-medium text-slate-700">
-                  Motivo (minimo 5 caracteres)
+                  Motivo (mínimo 5 caracteres)
                   <textarea
                     required
                     minLength={5}

@@ -17,6 +17,7 @@ import {
 } from '../../services/diagnostics-bridge';
 import { AuditChainViewer } from './AuditChainViewer';
 import { SqliteMaintenanceConsole } from './SqliteMaintenanceConsole';
+import { formatUserRoleLabel } from '../../services/ui-labels';
 
 export interface DiagnosticsCoordinatorProps {
   currentUser: AuthUserProfile;
@@ -76,7 +77,7 @@ export function DiagnosticsCoordinator({
       const data = await bridge.listAuditLogs(filters);
       setLogsData(data);
     } catch (err) {
-      setAuditError(err instanceof Error ? err.message : 'Error al cargar bitacora de auditoria.');
+      setAuditError(err instanceof Error ? err.message : 'Error al cargar bitácora de auditoría.');
     } finally {
       setLoadingLogs(false);
     }
@@ -91,7 +92,7 @@ export function DiagnosticsCoordinator({
       setSqliteStatus(status);
     } catch (err) {
       setSqliteError(
-        err instanceof Error ? err.message : 'No se pudo consultar estado de SQLite WAL.',
+        err instanceof Error ? err.message : 'No se pudo consultar el estado de la base de datos.',
       );
     } finally {
       setLoadingSqlite(false);
@@ -126,7 +127,7 @@ export function DiagnosticsCoordinator({
       const session = await bridge.authenticateTechSupport(creds);
       setTechSession(session);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Credencial de soporte tecnico rechazada.');
+      setAuthError(err instanceof Error ? err.message : 'Credencial de soporte técnico rechazada.');
     } finally {
       setAuthSubmitting(false);
     }
@@ -141,7 +142,9 @@ export function DiagnosticsCoordinator({
       await loadSqliteStatus();
     } catch (err) {
       setSqliteError(
-        err instanceof Error ? err.message : 'Operacion SQLite rechazada por el servidor.',
+        err instanceof Error
+          ? err.message
+          : 'Operación de mantenimiento rechazada por el servidor.',
       );
     } finally {
       setRunningCommand(null);
@@ -173,10 +176,10 @@ export function DiagnosticsCoordinator({
       >
         <ShieldAlert className="mb-3 h-8 w-8 text-red-700" strokeWidth={1.75} />
         <p className="text-sm font-bold text-red-900">
-          Acceso restringido para el rol {currentUser.role}
+          Acceso restringido para el rol {formatUserRoleLabel(currentUser.role)}
         </p>
         <p className="mt-1 text-xs text-red-800">
-          La bitacora global SHA-256 y la consola tecnica SQLite requieren privilegios autorizados.
+          La bitácora de auditoría y la consola técnica requieren privilegios autorizados.
         </p>
       </section>
     );
@@ -204,7 +207,7 @@ export function DiagnosticsCoordinator({
               }`}
             >
               <FileCheck2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-              8A Auditoria SHA-256
+              8A Auditoría Inmutable
             </button>
           )}
           {canViewSqlite && (
@@ -218,7 +221,7 @@ export function DiagnosticsCoordinator({
               }`}
             >
               <Database className="h-3.5 w-3.5" strokeWidth={1.75} />
-              8B Consola SQLite
+              8B Consola Técnica
             </button>
           )}
         </div>

@@ -15,6 +15,7 @@ import {
   type ServerAdminStatusDto,
 } from '../../services/admin-bridge';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { formatUserRoleLabel } from '../../services/ui-labels';
 import { PairingAndDevicesPanel } from './PairingAndDevicesPanel';
 import { ServerOneClickCard } from './ServerOneClickCard';
 import { TripleBackupPanel } from './TripleBackupPanel';
@@ -44,7 +45,7 @@ const ADMIN_TABS: readonly {
   { id: 'users', label: 'Usuarios y Roles', superadminOnly: true, icon: Users },
   { id: 'whitelabel', label: 'Marca Blanca', superadminOnly: true, icon: Palette },
   { id: 'backups', label: 'Triple Respaldo', superadminOnly: false, icon: HardDrive },
-  { id: 'updates', label: 'Updates y Portales', superadminOnly: true, icon: Upload },
+  { id: 'updates', label: 'Actualizaciones y Portales', superadminOnly: true, icon: Upload },
 ];
 
 /** Coordinador modular de Pantalla 7: Centro de Administracion, Red y Triple Respaldo (DOC-05 §8.1). */
@@ -140,10 +141,12 @@ export function AdminCenterCoordinator({
       >
         <ShieldAlert className="mb-3 h-8 w-8 text-red-700" strokeWidth={1.75} />
         <p className="text-sm font-bold text-red-900">
-          Acceso restringido: rol {currentUser.role} sin permisos administrativos
+          Acceso restringido: rol {formatUserRoleLabel(currentUser.role)} sin permisos
+          administrativos
         </p>
         <p className="mt-1 text-xs text-red-800">
-          La configuracion del estudio, emparejamiento y respaldos requiere perfil administrativo.
+          La configuración del estudio, vinculación de equipos y respaldos requiere perfil
+          administrativo.
         </p>
       </section>
     );
@@ -172,7 +175,7 @@ export function AdminCenterCoordinator({
       setPairingCode(await bridge.generatePairingCode());
     } catch (err) {
       setLoadError(
-        err instanceof Error ? err.message : 'No se pudo generar codigo de emparejamiento.',
+        err instanceof Error ? err.message : 'No se pudo generar código de vinculación.',
       );
     } finally {
       setGeneratingCode(false);

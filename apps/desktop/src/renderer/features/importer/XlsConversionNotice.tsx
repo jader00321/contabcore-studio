@@ -35,7 +35,7 @@ export function XlsConversionNotice({
           </h3>
           <p className="text-xs text-amber-900">{legacy.message}</p>
           <p className="text-xs font-semibold text-amber-950">
-            Importacion directa detenida para proteger los 60 comentarios ocultos y colores de
+            Importación directa detenida para proteger los 60 comentarios ocultos y colores de
             estado.
           </p>
         </div>
@@ -44,10 +44,10 @@ export function XlsConversionNotice({
       <div className="grid gap-3 md:grid-cols-2">
         <div className="rounded-lg border border-amber-200 bg-white p-3.5">
           <p className="text-xs font-bold text-slate-900">
-            Opcion 1: Conversion automatica local ($0/mes)
+            Opción 1: Conversión automática local ($0/mes)
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            Convierte localmente via LibreOffice Calc en carpeta temporal aislada preservando
+            Convierte localmente vía LibreOffice Calc en carpeta temporal aislada preservando
             comentarios y rellenos.
           </p>
           <button
@@ -64,7 +64,7 @@ export function XlsConversionNotice({
         </div>
 
         <div className="rounded-lg border border-amber-200 bg-white p-3.5">
-          <p className="text-xs font-bold text-slate-900">Opcion 2: Guia rapida en 2 pasos</p>
+          <p className="text-xs font-bold text-slate-900">Opción 2: Guía rápida en 2 pasos</p>
           <ol className="mt-1.5 space-y-1 text-xs text-slate-700">
             <li className="flex items-center gap-1.5">
               <ArrowRight className="h-3 w-3 shrink-0 text-amber-700" />
@@ -72,7 +72,7 @@ export function XlsConversionNotice({
             </li>
             <li className="flex items-center gap-1.5">
               <ArrowRight className="h-3 w-3 shrink-0 text-amber-700" />
-              Paso 2: Guarda como Libro de Excel (.xlsx) y seleccionalo nuevamente.
+              Paso 2: Guarda como Libro de Excel (.xlsx) y selecciónalo nuevamente.
             </li>
           </ol>
           {legacy.conversionGuide.length > 0 && (

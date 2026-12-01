@@ -36,7 +36,7 @@ export function UpdatesAndPortalsPanel({
 
   const guard = getMutationGuardProps(
     isContingencyOffline,
-    'Publicar actualizacion LAN o selectores Ed25519',
+    'Publicar actualización local o adaptadores de portales',
   );
 
   const handleUpdateSubmit = async (e: FormEvent) => {
@@ -47,9 +47,9 @@ export function UpdatesAndPortalsPanel({
     setNotice(null);
     try {
       const res = await onAnnounceUpdate(upd);
-      setNotice(`Actualizacion LAN v${res.version} (${res.fileName}) difundida a terminales.`);
+      setNotice(`Actualización LAN v${res.version} (${res.fileName}) difundida a estaciones.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error anunciando actualizacion LAN.');
+      setError(err instanceof Error ? err.message : 'Error anunciando actualización LAN.');
     } finally {
       setBusy(null);
     }
@@ -63,14 +63,14 @@ export function UpdatesAndPortalsPanel({
     try {
       parsedRaw = JSON.parse(manifestJson);
     } catch {
-      setError('JSON invalido en portals.config.json.');
+      setError('Archivo JSON inválido en definición de portales.');
       return;
     }
     const validation = PortalsConfigManifestSchema.safeParse(parsedRaw);
     if (!validation.success) {
       const issue = validation.error.issues[0];
       setError(
-        `Fallo Zod en portals.config.json (${issue?.path.join('.') || 'root'}): ${issue?.message ?? 'esquema invalido'}`,
+        `Error en la definición de portales (${issue?.path.join('.') || 'raíz'}): ${issue?.message ?? 'esquema inválido'}`,
       );
       return;
     }
@@ -78,10 +78,10 @@ export function UpdatesAndPortalsPanel({
     try {
       const res = await onPublishPortals(validation.data);
       setNotice(
-        `Selectores portals.config.json v${res.configVersion} (${res.portalsCount} portales) difundidos en caliente.`,
+        `Adaptadores de portales v${res.configVersion} (${res.portalsCount} portales) difundidos en caliente.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error publicando manifiesto Ed25519.');
+      setError(err instanceof Error ? err.message : 'Error publicando manifiesto de portales.');
     } finally {
       setBusy(null);
     }
@@ -96,13 +96,13 @@ export function UpdatesAndPortalsPanel({
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2.5">
           <Upload className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <h3 className="text-sm font-bold text-slate-900">
-            Distribucion Auto-Actualizacion LAN (/updates/)
+            Distribución de Actualizaciones en Oficina
           </h3>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <input
             type="text"
-            placeholder="Version (ej. 0.2.0)"
+            placeholder="Versión (ej. 0.2.0)"
             value={upd.version}
             onChange={(e) => setUpd({ ...upd, version: e.target.value })}
             required
@@ -118,7 +118,7 @@ export function UpdatesAndPortalsPanel({
           />
           <input
             type="text"
-            placeholder="SHA-512 base64"
+            placeholder="Código verificador SHA-512"
             value={upd.sha512}
             onChange={(e) => setUpd({ ...upd, sha512: e.target.value })}
             required
@@ -128,7 +128,7 @@ export function UpdatesAndPortalsPanel({
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
           <input
             type="text"
-            placeholder="Notas de version (opcional)"
+            placeholder="Notas de versión (opcional)"
             value={upd.releaseNotes}
             onChange={(e) => setUpd({ ...upd, releaseNotes: e.target.value })}
             className="min-w-[220px] flex-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs"
@@ -141,7 +141,7 @@ export function UpdatesAndPortalsPanel({
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy === 'update' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Publicar Actualizacion LAN
+            Publicar Actualización LAN
           </button>
         </div>
       </form>
@@ -150,7 +150,7 @@ export function UpdatesAndPortalsPanel({
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2.5">
           <Globe className="h-4 w-4 text-emerald-700" strokeWidth={1.75} />
           <h3 className="text-sm font-bold text-slate-900">
-            Selectores en Caliente (portals.config.json Ed25519)
+            Actualización de Portales en Caliente
           </h3>
         </div>
         <textarea
@@ -158,7 +158,7 @@ export function UpdatesAndPortalsPanel({
           data-testid="admin-portals-json-input"
           value={manifestJson}
           onChange={(e) => setManifestJson(e.target.value)}
-          placeholder="Pegue aqui el manifiesto JSON firmado Ed25519..."
+          placeholder="Pegue aquí el paquete firmado de portales..."
           className="mt-3 w-full rounded-md border border-slate-300 p-2.5 font-mono text-[11px]"
         />
         <div className="mt-2.5 flex justify-end">

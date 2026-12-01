@@ -29,7 +29,7 @@ export function PortalContextBanner({
       <div className="flex flex-wrap items-center gap-3">
         <span className="tabular-fiscal inline-flex items-center gap-1.5 font-semibold text-slate-800">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" strokeWidth={1.75} />
-          <span>Sesion Aislada: {tab.partitionId}</span>
+          <span>Sesión Aislada: {tab.partitionId}</span>
         </span>
 
         {tab.tempPassExpiresAt && (
@@ -45,7 +45,7 @@ export function PortalContextBanner({
             className="inline-flex items-center gap-1.5 rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-950"
           >
             <ScanEye className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>Complete el CAPTCHA y pulse Ingresar en la pagina</span>
+            <span>Complete el CAPTCHA y pulse Ingresar en la página</span>
           </span>
         )}
 

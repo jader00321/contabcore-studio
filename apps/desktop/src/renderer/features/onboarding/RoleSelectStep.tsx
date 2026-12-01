@@ -16,7 +16,7 @@ export function RoleSelectStep({
     <div className="space-y-6">
       <div className="text-center">
         <p className="text-sm text-slate-600">
-          Bienvenido a ContabCore Studio. Seleccione como operara este equipo Windows:
+          Bienvenido a ContabCore Studio. Seleccione cómo operará este equipo Windows:
         </p>
       </div>
 
@@ -35,9 +35,9 @@ export function RoleSelectStep({
               </div>
             </div>
             <ul className="space-y-2 text-xs text-slate-700">
-              <li>Aloja la base SQLite WAL y la Boveda AES-256-GCM</li>
-              <li>Recomendado en PC fija con cable Ethernet LAN</li>
-              <li>Opera tambien como estacion contable en estudio</li>
+              <li>Aloja la base de datos del estudio y la bóveda cifrada de claves</li>
+              <li>Recomendado en PC fija con cable de red en oficina</li>
+              <li>Opera también como estación contable en el estudio</li>
             </ul>
           </div>
 
@@ -62,13 +62,13 @@ export function RoleSelectStep({
                 <h2 className="text-sm font-bold tracking-wide text-slate-900">
                   CONECTAR COMO PC DE TRABAJO
                 </h2>
-                <p className="text-xs text-slate-600">Cliente LAN o Remoto</p>
+                <p className="text-xs text-slate-600">Estación de Oficina o Remota</p>
               </div>
             </div>
             <ul className="space-y-2 text-xs text-slate-700">
-              <li>Se conecta a la PC Principal en oficina o por Tailscale</li>
-              <li>Verificacion criptografica TLS Pinning en DPAPI</li>
-              <li>Ideal para contadores y laptop hibrida del Jefe</li>
+              <li>Se conecta a la PC Principal en oficina o de forma remota</li>
+              <li>Conexión cifrada protegida en este equipo</li>
+              <li>Ideal para contadores y laptop híbrida del jefe del estudio</li>
             </ul>
           </div>
 
@@ -87,7 +87,7 @@ export function RoleSelectStep({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
         <span className="inline-flex items-center gap-2 font-medium">
           <RotateCcw className="h-4 w-4 text-slate-600" strokeWidth={1.75} />
-          Desea recuperar un estudio tras falla fisica?
+          ¿Desea recuperar un estudio tras una falla física?
         </span>
         <button
           type="button"

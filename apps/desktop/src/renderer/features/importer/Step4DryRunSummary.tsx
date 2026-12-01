@@ -44,11 +44,14 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
 
   const chips: Array<[string, string]> = [
     [`+${m.newClientsCount} Nuevos`, 'bg-emerald-50 text-emerald-900 border-emerald-200'],
-    [`~${m.updateClientsCount} Actualiz.`, 'bg-brand-soft text-brand-text border-brand-border'],
+    [
+      `~${m.updateClientsCount} Por actualizar`,
+      'bg-brand-soft text-brand-text border-brand-border',
+    ],
     [`${m.commentsRescued} Comentarios Rescatados`, 'bg-slate-100 text-slate-800 border-slate-200'],
     [`${m.spacesTrimmed} Espacios Limpios`, 'bg-slate-100 text-slate-800 border-slate-200'],
-    [`${m.formulasHandled} Formulas/#REF!`, 'bg-slate-100 text-slate-800 border-slate-200'],
-    [`${m.rucErrorsFixed} Digitos Corregidos`, 'bg-slate-100 text-slate-800 border-slate-200'],
+    [`${m.formulasHandled} Fórmulas corregidas`, 'bg-slate-100 text-slate-800 border-slate-200'],
+    [`${m.rucErrorsFixed} Dígitos Corregidos`, 'bg-slate-100 text-slate-800 border-slate-200'],
     [
       `${p.unresolvedDuplicatesCount} Duplicados Pend.`,
       p.unresolvedDuplicatesCount > 0
@@ -56,7 +59,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
         : 'bg-emerald-50 text-emerald-800 border-emerald-200',
     ],
     [
-      `${p.unresolvedRucsCount} Sin RUC / Mod 11`,
+      `${p.unresolvedRucsCount} Sin RUC o RUC inválido`,
       p.unresolvedRucsCount > 0
         ? 'bg-amber-100 text-amber-950 border-amber-300'
         : 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -67,7 +70,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
     <div data-testid="importer-step-4" className="space-y-4">
       <div className="rounded-lg border border-slate-200 bg-white p-3">
         <p className="mb-2 text-[11px] font-bold uppercase text-slate-700">
-          Resumen de Saneamiento Automatico (Dry-Run)
+          Resumen de Revisión y Limpieza Automática
         </p>
         <div className="flex flex-wrap gap-1.5">
           {chips.map(([label, cls]) => (
@@ -96,7 +99,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           onClick={() => setTab('rucs')}
           className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'rucs' ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
         >
-          Pendientes RUC / DNI 7d / #REF! ({pendingTabCount})
+          Observaciones de RUC, DNI y Fórmulas ({pendingTabCount})
         </button>
       </div>
 
@@ -123,8 +126,8 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
       >
         <HardDrive className="h-4 w-4 shrink-0 text-brand" strokeWidth={1.75} />
         <span>
-          Al confirmar se creara automaticamente el Respaldo Preventivo obligatorio PRE_IMPORT
-          (RN-18) antes de la transaccion atomica SQLite + Boveda AES-256-GCM.
+          Al confirmar se creará automáticamente un Respaldo Preventivo obligatorio antes de guardar
+          los clientes en la base de datos y en la bóveda cifrada.
         </span>
       </div>
 
@@ -146,7 +149,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <ShieldCheck className="h-4 w-4" />
-          {p.isCommitting ? 'Creando respaldo PRE_IMPORT e importando...' : 'Confirmar Importacion'}
+          {p.isCommitting ? 'Creando respaldo preventivo e importando...' : 'Confirmar Importación'}
         </button>
       </div>
     </div>

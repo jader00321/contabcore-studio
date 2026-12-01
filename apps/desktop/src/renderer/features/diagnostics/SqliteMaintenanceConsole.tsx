@@ -40,7 +40,7 @@ export interface SqliteMaintenanceConsoleProps {
 }
 
 const OPS: readonly [SqliteDiagnosticCommandName, string, string, string][] = [
-  ['quick_check', 'sqlite-btn-quick-check', 'PRAGMA quick_check', 'Revision B-Tree.'],
+  ['quick_check', 'sqlite-btn-quick-check', 'PRAGMA quick_check', 'Revisión B-Tree.'],
   ['integrity_check', 'sqlite-btn-integrity-check', 'PRAGMA integrity_check', 'Chequeo integral.'],
   ['wal_checkpoint_truncate', 'sqlite-btn-wal-checkpoint', 'WAL Checkpoint', 'Consolida WAL.'],
   ['vacuum', 'sqlite-btn-vacuum', 'VACUUM + Backup', 'Respaldo previo.'],
@@ -56,7 +56,7 @@ export function SqliteMaintenanceConsole(p: SqliteMaintenanceConsoleProps) {
   const cards = p.status
     ? ([
         ['Journal Mode', p.status.journalMode.toUpperCase(), Activity, 'text-emerald-700'],
-        ['Tamano Base', kb(p.status.dbSizeBytes), HardDrive, 'text-brand'],
+        ['Tamaño Base', kb(p.status.dbSizeBytes), HardDrive, 'text-brand'],
         ['Archivo WAL', kb(p.status.walSizeBytes), Sparkles, 'text-amber-700'],
         ['Schema SQLite', `v${p.status.schemaVersion}`, ShieldCheck, 'text-slate-700'],
       ] as const)
@@ -69,10 +69,10 @@ export function SqliteMaintenanceConsole(p: SqliteMaintenanceConsoleProps) {
           <Wrench className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
           <div>
             <h2 className="text-sm font-bold text-slate-900">
-              Consola Tecnica SQLite WAL (Lista Blanca)
+              Consola Técnica de Base de Datos (Lista Blanca)
             </h2>
             <p className="text-xs text-slate-600">
-              Operaciones cerradas pre-autorizadas con auditoria SHA-256.
+              Operaciones cerradas pre-autorizadas con auditoría criptográfica.
             </p>
           </div>
         </div>
@@ -83,7 +83,7 @@ export function SqliteMaintenanceConsole(p: SqliteMaintenanceConsoleProps) {
               onClick={p.onLockTechSession}
               className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900"
             >
-              <Lock className="h-3.5 w-3.5" strokeWidth={1.75} /> Cerrar sesion ({p.techUsername})
+              <Lock className="h-3.5 w-3.5" strokeWidth={1.75} /> Cerrar sesión ({p.techUsername})
             </button>
           )}
           <button
@@ -129,7 +129,7 @@ export function SqliteMaintenanceConsole(p: SqliteMaintenanceConsoleProps) {
       ) : (
         <section className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
           <h3 className="text-sm font-semibold text-slate-900">
-            Operaciones aprobadas (TECH_SUPPORT)
+            Operaciones aprobadas (Soporte Técnico)
           </h3>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {OPS.map(([cmd, testId, label, desc]) => {

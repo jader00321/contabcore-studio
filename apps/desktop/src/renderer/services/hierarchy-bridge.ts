@@ -42,7 +42,7 @@ export function createHierarchyBridge(
   };
 
   const needLive = (action: string): never => {
-    throw new HierarchyBridgeError(`${action} requiere conexion activa al servidor.`);
+    throw new HierarchyBridgeError(`${action} requiere conexión activa al servidor.`);
   };
 
   const defaults: HierarchyBridgeApi = {

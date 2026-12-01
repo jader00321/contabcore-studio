@@ -34,9 +34,9 @@ export function HierarchyHubCoordinator({
         className="flex flex-1 flex-col items-center justify-center rounded-xl border border-red-300 bg-red-50/70 p-8 text-center"
       >
         <ShieldAlert className="mb-3 h-9 w-9 text-red-700" strokeWidth={1.75} />
-        <h2 className="text-sm font-bold text-red-900">Acceso Restringido al Centro Jerarquico</h2>
+        <h2 className="text-sm font-bold text-red-900">Acceso Restringido al Centro Jerárquico</h2>
         <p className="mt-1 max-w-md text-xs text-red-800">
-          TECH_SUPPORT opera exclusivamente la Consola Diagnostica SQLite.
+          El rol Soporte Técnico opera exclusivamente la Consola de Mantenimiento Técnico.
         </p>
       </section>
     );
@@ -90,7 +90,7 @@ export function HierarchyHubCoordinator({
                     : 'border-slate-300 bg-slate-50 text-slate-800'
                 }`}
               >
-                Ordenes Emitidas ({c.orders.length})
+                Órdenes Emitidas ({c.orders.length})
               </button>
             ) : (
               <button
@@ -104,7 +104,7 @@ export function HierarchyHubCoordinator({
                     : 'border-slate-300 bg-slate-50 text-slate-800'
                 }`}
               >
-                Mis Ordenes del Jefe ({c.orders.length})
+                Mis Órdenes del Jefe ({c.orders.length})
               </button>
             )}
           </div>
@@ -118,7 +118,7 @@ export function HierarchyHubCoordinator({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
           >
             <Users className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
-            <span>Asignacion Masiva de Carteras</span>
+            <span>Asignación Masiva de Carteras</span>
           </button>
         </div>
       )}
@@ -222,7 +222,7 @@ export function HierarchyHubCoordinator({
       {c.isBoss && c.activeTab === 'orders' && (
         <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-xs">
           {c.orders.length === 0 ? (
-            <p className="text-slate-600">Sin ordenes emitidas.</p>
+            <p className="text-slate-600">Sin órdenes emitidas.</p>
           ) : (
             c.orders.map((o) => {
               const pri = ORDER_PRIORITY_STYLE[o.priority];

@@ -178,7 +178,7 @@ export function TempPassApprovalQueue({
           Pases Activos Vigentes ({active.length})
         </h3>
         {active.length === 0 ? (
-          <p className="text-slate-500">Ningun pase temporal activo en curso.</p>
+          <p className="text-slate-500">Ningún pase temporal activo en curso.</p>
         ) : (
           <div className="space-y-1.5">
             {active.map((tp) => (

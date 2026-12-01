@@ -88,13 +88,17 @@ export function OnboardingWizardCoordinator({
             </div>
             <div>
               <h1 className="text-base font-bold text-slate-900">
-                ContabCore Studio — Asistente de Configuracion Inicial
+                ContabCore Studio — Asistente de Configuración Inicial
               </h1>
-              <p className="text-xs text-slate-600">Arquitectura Local-First sin consolas negras</p>
+              <p className="text-xs text-slate-600">
+                Funcionamiento local independiente y seguro para su estudio contable
+              </p>
             </div>
           </div>
           <span className="tabular-fiscal rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-            Modo: {initialBootstrap.license.mode}
+            {initialBootstrap.license.mode === 'PILOT_OPEN'
+              ? 'Edición Piloto'
+              : 'Edición Comercial'}
           </span>
         </header>
 
@@ -134,8 +138,8 @@ export function OnboardingWizardCoordinator({
                 PC Principal Lista en Tiempo Real
               </h2>
               <p className="mt-1 text-xs text-slate-600">
-                Base SQLite WAL inicializada con 18 portales oficiales y servidor TLS activo en
-                puerto {pendingServerResult.bootstrap.serverPort}.
+                Base de datos del estudio inicializada con 18 portales oficiales y conexión local
+                cifrada activa en el puerto {pendingServerResult.bootstrap.serverPort}.
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-3">
@@ -204,7 +208,7 @@ export function OnboardingWizardCoordinator({
               />
             </label>
             <label className="block text-xs font-medium text-slate-700">
-              Recovery Key Fisica (256 bits)
+              Llave de Recuperación Física (256 bits)
               <input
                 type="text"
                 required
@@ -221,7 +225,7 @@ export function OnboardingWizardCoordinator({
               type="submit"
               className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white"
             >
-              Validar y Restaurar Boveda
+              Validar y Restaurar Bóveda
             </button>
           </form>
         )}

@@ -11,17 +11,17 @@ export const ORDER_PRIORITY_STYLE: Record<
   DirectOrderPriority,
   { label: string; text: string; bg: string; border: string; rank: number }
 > = {
-  CRITICA: { label: 'CRITICA', text: '#B91C1C', bg: '#FEE2E2', border: '#FCA5A5', rank: 0 },
+  CRITICA: { label: 'CRÍTICA', text: '#B91C1C', bg: '#FEE2E2', border: '#FCA5A5', rank: 0 },
   URGENTE: { label: 'URGENTE', text: '#C2410C', bg: '#FFEDD5', border: '#FDBA74', rank: 1 },
   NORMAL: { label: 'NORMAL', text: '#0369A1', bg: '#E0F2FE', border: '#7DD3FC', rank: 2 },
 };
 
 export const FINDING_CATEGORY_LABELS: Record<FindingCategory, string> = {
   MULTA_TRIBUTARIA: 'Multa Tributaria',
-  NOTIFICACION_SUNAFIL: 'Notificacion SUNAFIL',
+  NOTIFICACION_SUNAFIL: 'Notificación SUNAFIL',
   DEUDA_COACTIVA: 'Deuda Coactiva',
-  CLAVE_INVALIDA: 'Clave Invalida',
-  DETRACCION_OBSERVADA: 'Detraccion Observada',
+  CLAVE_INVALIDA: 'Clave Inválida',
+  DETRACCION_OBSERVADA: 'Detracción Observada',
   SOLICITUD_CAMBIO_ESTADO: 'Solicitud Cambio Estado',
   OTRO: 'Otro Hallazgo',
 };

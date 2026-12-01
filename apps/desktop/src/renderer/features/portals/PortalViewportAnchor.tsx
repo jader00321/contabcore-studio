@@ -70,10 +70,10 @@ export function PortalViewportAnchor({
         <div data-testid="portal-occluded-shield" className="max-w-md space-y-2">
           <Shield className="mx-auto h-9 w-9 text-slate-600" strokeWidth={1.75} />
           <p className="text-sm font-semibold text-slate-800">
-            Vista de portal pausada temporalmente mientras completa la accion
+            Vista de portal pausada temporalmente mientras completa la acción
           </p>
           <p className="text-xs text-slate-600">
-            WebContentsView oculta por OverlayOcclusionGuard sin capturas de pantalla.
+            Espacio de portal oculto temporalmente por seguridad sin capturas de pantalla.
           </p>
         </div>
       ) : activeTab ? (
@@ -81,14 +81,14 @@ export function PortalViewportAnchor({
           <Globe className="mx-auto h-8 w-8 text-brand" strokeWidth={1.75} />
           <p className="text-sm font-semibold text-slate-900">{activeTab.razonSocial}</p>
           <p className="tabular-fiscal text-xs text-slate-600">
-            Portal: {activeTab.portalCode} · Particion: {activeTab.partitionId}
+            Portal: {activeTab.portalCode} · Partición: {activeTab.partitionId}
           </p>
         </div>
       ) : (
         <div className="space-y-1">
           <Shield className="mx-auto h-8 w-8 text-slate-500" strokeWidth={1.75} />
           <p className="text-xs font-medium text-slate-600">
-            Area nativa WebContentsView en espera de sesion.
+            Área de portales en espera de sesión.
           </p>
         </div>
       )}

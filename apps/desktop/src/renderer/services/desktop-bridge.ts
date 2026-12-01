@@ -97,7 +97,7 @@ export function createDesktopBridge(
     triggerUpdateAndRestart: async () =>
       ipc()?.triggerUpdateAndRestart
         ? ipc()!.triggerUpdateAndRestart!()
-        : { ok: true, message: 'Instalacion LAN programada.' },
+        : { ok: true, message: 'Instalación LAN programada.' },
     restoreFromBackupFile: async (fp, rk) =>
       ipc()?.restoreFromBackupFile
         ? ipc()!.restoreFromBackupFile!(fp, rk)
@@ -105,7 +105,7 @@ export function createDesktopBridge(
             ok: fp.trim().endsWith('.ccbak'),
             message: fp.trim().endsWith('.ccbak')
               ? 'Respaldo validado.'
-              : 'Archivo .ccbak invalido.',
+              : 'Archivo .ccbak inválido.',
           },
     launchBlindPortal: async (p) =>
       ipc()?.launchBlindPortal

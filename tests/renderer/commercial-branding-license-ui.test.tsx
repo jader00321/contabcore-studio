@@ -12,6 +12,14 @@ import {
   DEFAULT_ADMIN_LICENSE,
   DEFAULT_ADMIN_SETTINGS,
 } from '../../apps/desktop/src/renderer/services/admin-bridge';
+import {
+  formatClientStatusLabel,
+  formatColorFamilyLabel,
+  formatLicenseBadgeLabel,
+  formatNodeRoleLabel,
+  formatRowCount,
+  formatUserRoleLabel,
+} from '../../apps/desktop/src/renderer/services/ui-labels';
 
 function buildSnapshot(overrides?: Partial<LicenseStatusSnapshot>): LicenseStatusSnapshot {
   return {
@@ -167,7 +175,9 @@ describe('F4-S2 UI Marca Blanca WCAG >= 4.5:1 y Gestion de Licencia 1-Clic', () 
     await userEvent.click(activateBtn);
 
     await waitFor(() => expect(onActivateSpy).toHaveBeenCalledWith('{"planTier":"FUNDADOR"}'));
-    expect(screen.getByTestId('license-management-card')).toHaveTextContent('FUNDADOR (ACTIVE)');
+    expect(screen.getByTestId('license-management-card')).toHaveTextContent(
+      'Plan Fundador (Activa)',
+    );
     expect(screen.queryByTestId('license-expired-readonly-banner')).toBeNull();
     cleanup();
 
@@ -201,5 +211,22 @@ describe('F4-S2 UI Marca Blanca WCAG >= 4.5:1 y Gestion de Licencia 1-Clic', () 
       expect(screen.queryByTestId('license-start-trial-btn')).toBeNull();
       cleanup();
     }
+  });
+
+  it('ui-labels mapea jerarquia de roles sin cruzar SUPERADMIN/OPERATIONAL_ADMIN y pluraliza filas', () => {
+    expect(formatUserRoleLabel('SUPERADMIN')).toBe('Jefe del Estudio');
+    expect(formatUserRoleLabel('OPERATIONAL_ADMIN')).toBe('Contador Principal');
+    expect(formatUserRoleLabel('TRUSTED_REMOTE_ADMIN')).toBe('Supervisor Remoto');
+    expect(formatUserRoleLabel('ACCOUNTANT_WORKER')).toBe('Contador de Cartera');
+    expect(formatUserRoleLabel('TECH_SUPPORT')).toBe('Soporte Técnico');
+    expect(formatNodeRoleLabel('SERVER_MAIN')).toBe('PC Principal');
+    expect(formatLicenseBadgeLabel('PILOT_OPEN', 'PILOT_OPEN')).toBe(
+      'Plan Piloto Abierto (Activo)',
+    );
+    expect(formatLicenseBadgeLabel('FUNDADOR', 'ACTIVE')).toBe('Plan Fundador (Activa)');
+    expect(formatClientStatusLabel('EN_TRAMITE')).toBe('En Trámite');
+    expect(formatColorFamilyLabel('YELLOW')).toBe('Amarillo');
+    expect(formatRowCount(1)).toBe('1 fila');
+    expect(formatRowCount(2)).toBe('2 filas');
   });
 });

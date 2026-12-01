@@ -86,7 +86,7 @@ export function useCampaignsBoardController(opts: {
           setSummary(null);
         }
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Error cargando campanas.');
+        setErrorMessage(err instanceof Error ? err.message : 'Error cargando campañas.');
       } finally {
         setLoading(false);
         setLoadingItems(false);
@@ -223,7 +223,7 @@ export function useCampaignsBoardController(opts: {
       setSummary(created.summary);
       closeCreateModal();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Error creando campana.');
+      setErrorMessage(err instanceof Error ? err.message : 'Error creando campaña.');
     } finally {
       setCreatingCampaign(false);
     }

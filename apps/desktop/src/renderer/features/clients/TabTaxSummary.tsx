@@ -3,6 +3,7 @@ import { Check, Copy, Pencil } from 'lucide-react';
 import { formatPenCurrency, type UserRole } from '@contabcore/shared';
 import type { BoardClientItem, Client360DetailBundle } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import { formatTaxRegimeLabel } from '../../services/ui-labels';
 
 export interface TabTaxSummaryProps {
   client: BoardClientItem;
@@ -89,15 +90,15 @@ export function TabTaxSummary({
             className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Pencil className="h-3 w-3" strokeWidth={1.75} />
-            <span>{editing ? 'Cancelar Edicion' : 'Editar Ficha'}</span>
+            <span>{editing ? 'Cancelar Edición' : 'Editar Ficha'}</span>
           </button>
         )}
       </div>
 
       <div className="grid gap-2 text-xs sm:grid-cols-2">
         <div className="rounded border border-slate-200 bg-white p-2.5">
-          <span className="text-slate-500">Regimen: </span>
-          <strong className="text-slate-900">{client.regimen}</strong>
+          <span className="text-slate-500">Régimen: </span>
+          <strong className="text-slate-900">{formatTaxRegimeLabel(client.regimen)}</strong>
         </div>
         <div className="rounded border border-slate-200 bg-white p-2.5">
           <span className="text-slate-500">PLAME: </span>
@@ -106,11 +107,11 @@ export function TabTaxSummary({
         <div className="rounded border border-slate-200 bg-white p-2.5">
           <span className="text-slate-500">SIRE Afecto: </span>
           <strong className="text-slate-900">
-            {client.sireAfecto ? `Si (${detail.sireAfectoDesde ?? 'Activo'})` : 'No'}
+            {client.sireAfecto ? `Sí (${detail.sireAfectoDesde ?? 'Activo'})` : 'No'}
           </strong>
         </div>
         <div className="rounded border border-slate-200 bg-white p-2.5">
-          <span className="text-slate-500">Acreditacion MYPE: </span>
+          <span className="text-slate-500">Acreditación MYPE: </span>
           <strong className="tabular-fiscal text-slate-900">
             {detail.acreditacionMypeFecha ?? 'No registrada'}
           </strong>
@@ -145,7 +146,7 @@ export function TabTaxSummary({
             className="space-y-2 rounded-lg border border-brand-border bg-brand-soft p-3 text-xs"
           >
             <label className="block font-medium text-slate-700">
-              Telefono
+              Teléfono
               <input
                 type="text"
                 value={telefono}
@@ -154,7 +155,7 @@ export function TabTaxSummary({
               />
             </label>
             <label className="block font-medium text-slate-700">
-              Direccion Fiscal
+              Dirección Fiscal
               <input
                 type="text"
                 value={direccion}
@@ -176,8 +177,8 @@ export function TabTaxSummary({
         ) : (
           <div className="space-y-1.5">
             <CopyableValue label="DNI Titular" value={client.dniTitular} />
-            <CopyableValue label="Telefono" value={client.telefono} />
-            <CopyableValue label="Direccion Fiscal" value={detail.direccion} />
+            <CopyableValue label="Teléfono" value={client.telefono} />
+            <CopyableValue label="Dirección Fiscal" value={detail.direccion} />
             <CopyableValue label="Fecha de Inicio" value={detail.fechaInicio} />
             <CopyableValue label="Cuentas Bancarias" value={detail.cuentasBancarias} />
           </div>

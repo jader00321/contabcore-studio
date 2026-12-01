@@ -371,7 +371,9 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
     }
 
     expect(await screen.findByTestId('importer-dup-console')).toBeInTheDocument();
-    expect(screen.getByTestId('importer-pre-import-notice')).toHaveTextContent('PRE_IMPORT');
+    expect(screen.getByTestId('importer-pre-import-notice')).toHaveTextContent(
+      'Respaldo Preventivo',
+    );
     expect(screen.getByTestId('importer-commit-btn')).toBeDisabled();
     expect(container.innerHTML).not.toContain(SECRET_PLAIN);
     expect(container.innerHTML).toContain('Presente — Cifrada al grabar');

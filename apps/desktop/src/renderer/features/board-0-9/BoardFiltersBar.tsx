@@ -19,7 +19,7 @@ export interface BoardFiltersBarProps {
 
 const BOARD_TABS: ReadonlyArray<{ id: BoardTabId; label: string; testId: string }> = [
   { id: 'ACTIVOS', label: 'Activos', testId: 'board-tab-activos' },
-  { id: 'EN_TRAMITE', label: 'En Tramite', testId: 'board-tab-tramite' },
+  { id: 'EN_TRAMITE', label: 'En Trámite', testId: 'board-tab-tramite' },
   { id: 'RENTA_4TA', label: 'Renta 4ta', testId: 'board-tab-4ta' },
   { id: 'SUSPENDIDOS', label: 'Suspendidos y Bajas', testId: 'board-tab-suspendidos' },
 ];
@@ -121,7 +121,7 @@ export function BoardFiltersBar({
             ) : (
               <>
                 <Table2 className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
-                <span>Vista: Tabla Dinamica</span>
+                <span>Vista: Tabla Dinámica</span>
               </>
             )}
           </button>
@@ -139,13 +139,13 @@ export function BoardFiltersBar({
             data-testid="board-search-input"
             value={filters.search}
             onChange={(e) => onPatchFilters({ search: e.target.value })}
-            placeholder="Buscar RUC, Razon Social, DNI, telefono o etiqueta..."
+            placeholder="Buscar RUC, Razón Social, DNI, teléfono o etiqueta..."
             className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
           />
         </div>
 
         <select
-          aria-label="Filtrar por Regimen"
+          aria-label="Filtrar por Régimen"
           data-testid="filter-regimen"
           value={filters.regimen}
           onChange={(e) =>
@@ -153,7 +153,7 @@ export function BoardFiltersBar({
           }
           className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
         >
-          <option value="ALL">Regimen: Todos</option>
+          <option value="ALL">Régimen: Todos</option>
           {TAX_REGIMES.filter((r) => r !== 'SIN_REGIMEN').map((r) => (
             <option key={r} value={r}>
               {r}

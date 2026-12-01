@@ -46,7 +46,7 @@ export function NotificationPopover({
   const tabItems = notifications.filter((item) => item.tab === activeTab);
   const updateGuard = getMutationGuardProps(
     transportMode,
-    'Descargar paquete verificado SHA-512 desde PC Principal y reiniciar',
+    'Descargar paquete verificado desde la PC Principal y reiniciar',
   );
 
   const handleTriggerRestart = async () => {
@@ -116,7 +116,7 @@ export function NotificationPopover({
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-bold text-brand-text">
                   <DownloadCloud className="h-4 w-4 text-brand" />
-                  <span>Actualizacion LAN v{availableUpdate.version}</span>
+                  <span>Actualización LAN v{availableUpdate.version}</span>
                 </span>
               </div>
               {availableUpdate.releaseNotes && (
@@ -148,7 +148,7 @@ export function NotificationPopover({
 
       {tabItems.length === 0 ? (
         <p className="py-4 text-center text-xs text-slate-500">
-          Sin avisos recientes en esta categoria.
+          Sin avisos recientes en esta categoría.
         </p>
       ) : (
         <ul className="max-h-56 space-y-2 overflow-y-auto">

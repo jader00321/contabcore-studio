@@ -11,6 +11,7 @@ import {
 import type { TempPassSummary } from '@contabcore/shared/contracts/api';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatFindingStatusLabel } from '../../services/ui-labels';
 import { TempPassCountdownBadge } from '../vault/TempPassCountdownBadge';
 import { FINDING_CATEGORY_LABELS, SEVERITY_CLS } from './hierarchy-helpers';
 
@@ -83,7 +84,7 @@ export function WorkerFindingsAndPassesPanel({
             ))}
           </select>
           <select
-            aria-label="Categoria hallazgo"
+            aria-label="Categoría hallazgo"
             value={category}
             onChange={(e) => setCategory(e.target.value as FindingCategory)}
             className="rounded border border-slate-300 bg-white px-2 py-1.5"
@@ -111,7 +112,7 @@ export function WorkerFindingsAndPassesPanel({
             data-testid="worker-finding-title-input"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Titulo breve del hallazgo..."
+            placeholder="Título breve del hallazgo..."
             className="rounded border border-slate-300 bg-white px-2 py-1.5 sm:col-span-2"
           />
           <textarea
@@ -119,7 +120,7 @@ export function WorkerFindingsAndPassesPanel({
             data-testid="worker-finding-desc-input"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Detalle operativo para triaje del Contador Principal..."
+            placeholder="Detalle operativo para revisión del Contador Principal..."
             className="rounded border border-slate-300 bg-white p-2 sm:col-span-2"
           />
           <button
@@ -135,7 +136,7 @@ export function WorkerFindingsAndPassesPanel({
             title={guard.title}
             className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50 sm:col-span-2"
           >
-            Enviar Hallazgo a Triaje
+            Enviar Hallazgo a Revisión
           </button>
         </form>
 
@@ -152,7 +153,9 @@ export function WorkerFindingsAndPassesPanel({
                   >
                     {f.severity}
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-600">{f.status}</span>
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    {formatFindingStatusLabel(f.status)}
+                  </span>
                 </div>
                 <p className="mt-1 font-semibold text-slate-900">{f.title}</p>
                 <p className="text-[11px] text-slate-600">

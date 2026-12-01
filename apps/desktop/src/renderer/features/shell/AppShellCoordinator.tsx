@@ -7,6 +7,7 @@ import type { DiagnosticsBridge } from '../../services/diagnostics-bridge';
 import type { HierarchyBridgeApi } from '../../services/hierarchy-bridge';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { isOfflineReadOnly } from '../../services/contingency-guard';
+import { formatUserRoleLabel } from '../../services/ui-labels';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
 import {
   deriveUltimoDigito,
@@ -242,7 +243,7 @@ function AppShellInner({
               <p className="truncate text-xs text-slate-600">{activeNavMeta.description}</p>
             </div>
             <span className="tabular-fiscal shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
-              Rol activo: {currentUser.role}
+              Rol activo: {formatUserRoleLabel(currentUser.role)}
             </span>
           </div>
 
@@ -254,7 +255,7 @@ function AppShellInner({
             >
               <span>
                 {s.serverError ??
-                  `No se pudo enlazar el servidor local en :${s.serverPort} (EADDRINUSE).`}
+                  `No se pudo iniciar el servidor local en el puerto ${s.serverPort}.`}
               </span>
               <button
                 type="button"

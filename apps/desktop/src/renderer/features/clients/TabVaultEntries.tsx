@@ -41,7 +41,7 @@ export function TabVaultEntries({
       >
         <KeyRound className="mb-2 h-7 w-7 text-slate-400" strokeWidth={1.75} />
         <p className="text-xs font-medium text-slate-600">
-          Sin credenciales registradas en Boveda para este contribuyente.
+          Sin credenciales registradas en Bóveda para este contribuyente.
         </p>
       </div>
     );

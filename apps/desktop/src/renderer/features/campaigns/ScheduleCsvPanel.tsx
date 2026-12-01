@@ -39,7 +39,7 @@ export function ScheduleCsvPanel({
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-slate-800">
-          Importacion Rapida CSV (fiscal_year,period_ym,schedule_type,ultimo_digito,due_date)
+          Importación Rápida CSV (Año, Periodo YYYY-MM, Tipo, Dígito, Vencimiento YYYY-MM-DD)
         </span>
         <input
           type="file"

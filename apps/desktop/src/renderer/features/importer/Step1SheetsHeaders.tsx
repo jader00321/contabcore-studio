@@ -1,4 +1,5 @@
 import { FileSpreadsheet, Layers, Upload } from 'lucide-react';
+import { formatRowCount } from '../../services/ui-labels';
 import type {
   ImportTemplateRecord,
   SheetProfile,
@@ -25,7 +26,7 @@ export interface Step1SheetsHeadersProps {
 }
 
 const PROFILES: ReadonlyArray<[SheetProfile, string]> =
-  'PRINCIPAL_ACTIVOS_BAJA:Principal (Activos / Baja)|EN_TRAMITE:En Tramite (Sin RUC)|RTA_4TA:Renta 4ta Categoria|ESTUDIO_EXTERNO:Estudio Externo|IGNORAR:Ignorar Pestana'
+  'PRINCIPAL_ACTIVOS_BAJA:Principal (Activos / Baja)|EN_TRAMITE:En Trámite (Sin RUC)|RTA_4TA:Renta 4ta Categoría|ESTUDIO_EXTERNO:Estudio Externo|IGNORAR:Ignorar Pestaña'
     .split('|')
     .map((s) => s.split(':') as [SheetProfile, string]);
 const SEL = 'rounded border border-slate-300 bg-white px-2 py-1 text-xs';
@@ -51,7 +52,8 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
           <FileSpreadsheet className="h-4 w-4 text-emerald-700" strokeWidth={1.75} />
           <span className="font-bold text-slate-900">{inspection.fileName}</span>
           <span className="tabular-fiscal text-slate-600">
-            {inspection.sheetCount} hojas · SHA {inspection.fileSha256.slice(0, 10)}
+            {inspection.sheetCount} hojas · Archivo verificado ({inspection.fileSha256.slice(0, 10)}
+            )
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -62,7 +64,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
             onChange={(e) => p.onSelectTemplate(e.target.value || null)}
             className={SEL}
           >
-            <option value="">Plantilla: Deteccion automatica</option>
+            <option value="">Plantilla: Detección automática</option>
             {templates.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -82,7 +84,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="space-y-2 lg:col-span-5">
           <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase text-slate-700">
-            <Layers className="h-3.5 w-3.5" /> Pestanas ({inspection.sheets.length})
+            <Layers className="h-3.5 w-3.5" /> Pestañas ({inspection.sheets.length})
           </h3>
           {inspection.sheets.map((s) => {
             const prof = sheetConfigs[s.name]?.profile ?? s.suggestedProfile;
@@ -99,7 +101,8 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                     {s.name}
                   </button>
                   <span className="tabular-fiscal shrink-0 text-[11px] text-slate-600">
-                    {s.totalRows} filas{s.visibility !== 'visible' ? ` (${s.visibility})` : ''}
+                    {formatRowCount(s.totalRows)}
+                    {s.visibility !== 'visible' ? ` (${s.visibility})` : ''}
                   </span>
                 </div>
                 <select
@@ -149,7 +152,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                       up({ subHeaderRowIndex: e.target.checked ? cfg.headerRowIndex + 1 : null })
                     }
                   />
-                  Fusion 2 niveles (fila {cfg.headerRowIndex + 1})
+                  Fusión 2 niveles (fila {cfg.headerRowIndex + 1})
                 </label>
                 {cfg.subHeaderRowIndex !== null && (
                   <span className="rounded bg-brand-soft-hover px-2 py-0.5 text-[11px] font-semibold text-brand-text">

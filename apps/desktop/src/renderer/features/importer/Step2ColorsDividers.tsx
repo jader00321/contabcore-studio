@@ -1,4 +1,9 @@
 import { Palette, Split } from 'lucide-react';
+import {
+  formatClientStatusLabel,
+  formatColorFamilyLabel,
+  formatRowCount,
+} from '../../services/ui-labels';
 import type {
   ColorRuleAction,
   DividerTargetStatus,
@@ -23,11 +28,11 @@ export interface Step2ColorsDividersProps {
 }
 
 const COLOR_ACTIONS: ReadonlyArray<[ColorRuleAction, string]> = [
-  ['ACTIVO', 'Estado ACTIVO'],
-  ['EN_TRAMITE', 'Estado EN_TRAMITE'],
-  ['SUSPENDIDO_TEMPORAL', 'Estado SUSPENDIDO_TEMPORAL'],
+  ['ACTIVO', 'Estado Activo'],
+  ['EN_TRAMITE', 'Estado En Trámite'],
+  ['SUSPENDIDO_TEMPORAL', 'Estado Suspendido Temporal'],
   ['IGNORAR_SEPARADOR', 'Ignorar fila (Separador visual)'],
-  ['NONE', 'Sin regla especifica'],
+  ['NONE', 'Sin regla específica'],
 ];
 
 const DIVIDER_STATUSES: DividerTargetStatus[] = [
@@ -88,7 +93,7 @@ export function Step2ColorsDividers({
 
             {!cfg.useColorRules ? (
               <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-                Reglas de color desactivadas. Se priorizara la columna de Estado / Observaciones.
+                Reglas de color desactivadas. Se priorizará la columna de Estado / Observaciones.
               </p>
             ) : activeSheet.colorPalette.length === 0 ? (
               <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
@@ -106,13 +111,16 @@ export function Step2ColorsDividers({
                         className="h-4 w-4 rounded border border-slate-400"
                         style={{ backgroundColor: color.hex }}
                       />
-                      <span className="tabular-fiscal font-semibold text-slate-900">
-                        {color.hex} ({color.family})
+                      <span className="font-semibold text-slate-900">
+                        {formatColorFamilyLabel(color.family)}
                       </span>
-                      <span className="text-slate-600">· {color.rowCount} filas</span>
+                      <span className="tabular-fiscal text-[11px] text-slate-500">
+                        ({color.hex})
+                      </span>
+                      <span className="text-slate-600">· {formatRowCount(color.rowCount)}</span>
                     </div>
                     <select
-                      aria-label={`Accion para color ${color.hex}`}
+                      aria-label={`Acción para color ${formatColorFamilyLabel(color.family)} (${color.hex})`}
                       value={cfg.colorActions[color.hex] ?? color.suggestedAction}
                       onChange={(e) =>
                         onChangeStep2Config(activeSheet.name, {
@@ -142,7 +150,7 @@ export function Step2ColorsDividers({
               Regla de divisor textual y separadores
             </h3>
             <label className="block text-xs font-medium text-slate-700">
-              Texto divisor de bloque historico (ej. CLIENTES DE BAJA O SUSPENSION)
+              Texto divisor de bloque histórico (ej. CLIENTES DE BAJA O SUSPENSIÓN)
               <input
                 type="text"
                 data-testid="importer-divider-input"
@@ -166,7 +174,7 @@ export function Step2ColorsDividers({
               >
                 {DIVIDER_STATUSES.map((st) => (
                   <option key={st} value={st}>
-                    {st}
+                    {formatClientStatusLabel(st)}
                   </option>
                 ))}
               </select>
@@ -174,11 +182,12 @@ export function Step2ColorsDividers({
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
               <p>
                 Separadores ignorados: {activeSheet.redSeparatorRows.length} franjas rojas ·{' '}
-                {activeSheet.digitSeparatorRows.length} divisores numericos de digito.
+                {activeSheet.digitSeparatorRows.length} divisores numéricos de dígito.
               </p>
               {activeSheet.dividerMarkers.map((m) => (
                 <p key={m.rowNumber} className="mt-1 text-[11px] text-amber-900">
-                  Fila {m.rowNumber}: &quot;{m.text}&quot; -&gt; {m.targetStatus}
+                  Fila {m.rowNumber}: &quot;{m.text}&quot; -&gt;{' '}
+                  {formatClientStatusLabel(m.targetStatus)}
                 </p>
               ))}
             </div>

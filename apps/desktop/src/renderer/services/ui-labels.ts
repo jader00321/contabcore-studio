@@ -1,0 +1,152 @@
+import type {
+  ClientLifecycleStatus,
+  TaxRegime,
+  UserRole,
+  VaultPortalCode,
+} from '@contabcore/shared';
+import type { FindingStatus } from '@contabcore/shared/contracts/hierarchy';
+import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
+import type { LicenseLifecycleState, PlanTier } from '@contabcore/shared/contracts/license';
+
+export const USER_ROLE_LABELS: Readonly<Record<UserRole, string>> = {
+  SUPERADMIN: 'Jefe del Estudio',
+  OPERATIONAL_ADMIN: 'Contador Principal',
+  TRUSTED_REMOTE_ADMIN: 'Supervisor Remoto',
+  ACCOUNTANT_WORKER: 'Contador de Cartera',
+  TECH_SUPPORT: 'Soporte Técnico',
+};
+
+export const NODE_ROLE_LABELS: Readonly<Record<BootstrapResponse['nodeRole'], string>> = {
+  UNCONFIGURED: 'Sin configurar',
+  SERVER_MAIN: 'PC Principal',
+  CLIENT_LAN: 'Estación de Oficina',
+  CLIENT_REMOTE: 'Estación Remota',
+  CLIENT_HYBRID_BOSS: 'Equipo Híbrido',
+};
+
+export const PLAN_TIER_LABELS: Readonly<Record<PlanTier, string>> = {
+  PILOT_OPEN: 'Edición Piloto',
+  TRIAL: 'Periodo de Prueba',
+  INICIAL: 'Plan Inicial',
+  ESTUDIO_PRO: 'Plan Estudio Pro',
+  CORPORATIVA: 'Plan Corporativa',
+  FUNDADOR: 'Plan Fundador',
+};
+
+export const LICENSE_STATE_LABELS: Readonly<Record<LicenseLifecycleState, string>> = {
+  PILOT_OPEN: 'Activo',
+  TRIAL: 'Periodo de Prueba',
+  ACTIVE: 'Activa',
+  EXPIRING_SOON: 'Por Vencer',
+  COMMERCIAL_OFFLINE_GRACE: 'Periodo de Gracia',
+  EXPIRED_READONLY: 'Vencida (Solo Lectura)',
+};
+
+export const CLIENT_STATUS_LABELS: Readonly<Record<ClientLifecycleStatus, string>> = {
+  ACTIVO: 'Activo',
+  SUSPENDIDO_TEMPORAL: 'Suspendido Temporal',
+  BAJA_DEFINITIVA: 'Baja Definitiva',
+  BAJA_OFICIO: 'Baja de Oficio',
+  EN_TRAMITE: 'En Trámite',
+};
+
+export const TAX_REGIME_LABELS: Readonly<Record<TaxRegime | 'RENTA_4TA', string>> = {
+  RMT: 'RMT',
+  RE: 'RE',
+  RG: 'RG',
+  RUS: 'RUS',
+  '1RA': '1ra Categoría',
+  '4TA': 'Renta 4ta Categoría',
+  RENTA_4TA: 'Renta 4ta Categoría',
+  SIN_REGIMEN: 'Sin Régimen',
+};
+
+export const FINDING_STATUS_LABELS: Readonly<Record<FindingStatus, string>> = {
+  ABIERTO: 'Abierto',
+  EN_TRIAJE_CONTADOR: 'En Revisión de Contador',
+  ESCALADO_JEFE: 'Escalado a Gerencia',
+  RESUELTO: 'Resuelto',
+  CERRADO: 'Cerrado',
+};
+
+export const COLOR_FAMILY_LABELS: Readonly<Record<string, string>> = {
+  YELLOW: 'Amarillo',
+  RED: 'Rojo',
+  GREEN: 'Verde',
+  BLUE: 'Azul',
+  ORANGE: 'Naranja',
+  GRAY: 'Gris',
+  NONE: 'Sin relleno',
+  OTHER: 'Otro tono',
+};
+
+export const VAULT_PORTAL_LABELS: Readonly<Record<VaultPortalCode, string>> = {
+  SUNAT_SOL: 'SUNAT SOL',
+  SUNAT_DNI: 'SUNAT DNI',
+  AFPNET: 'AFPnet',
+  ONP: 'ONP',
+  DETRACCIONES_BN: 'Detracciones BN',
+  SUNAFIL: 'SUNAFIL',
+  RNP_OSCE: 'RNP / OSCE',
+  SENCICO: 'SENCICO',
+  EMAIL_CLIENTE: 'Correo del Cliente',
+  CUSTOM: 'Portal Personalizado',
+};
+
+/** Traduce el rol técnico a su etiqueta oficial de estudio contable peruano. */
+export function formatUserRoleLabel(role: string): string {
+  return (USER_ROLE_LABELS as Readonly<Record<string, string>>)[role] ?? role;
+}
+
+/** Traduce el rol de nodo de red a lenguaje natural de oficina contable. */
+export function formatNodeRoleLabel(nodeRole: string): string {
+  return (NODE_ROLE_LABELS as Readonly<Record<string, string>>)[nodeRole] ?? nodeRole;
+}
+
+/** Traduce el nivel de plan comercial. */
+export function formatPlanTierLabel(tier: string): string {
+  return (PLAN_TIER_LABELS as Readonly<Record<string, string>>)[tier] ?? tier;
+}
+
+/** Traduce el estado del ciclo de vida de licencia. */
+export function formatLicenseStateLabel(state: string): string {
+  return (LICENSE_STATE_LABELS as Readonly<Record<string, string>>)[state] ?? state;
+}
+
+/** Formatea plan y estado evitando redundancias como PILOT_OPEN (PILOT_OPEN). */
+export function formatLicenseBadgeLabel(tier: string, state: string): string {
+  if (tier === 'PILOT_OPEN' && state === 'PILOT_OPEN') {
+    return 'Plan Piloto Abierto (Activo)';
+  }
+  return `${formatPlanTierLabel(tier)} (${formatLicenseStateLabel(state)})`;
+}
+
+/** Traduce el estado tributario/operativo de una empresa cliente. */
+export function formatClientStatusLabel(status: string): string {
+  return (CLIENT_STATUS_LABELS as Readonly<Record<string, string>>)[status] ?? status;
+}
+
+/** Traduce el régimen tributario para visualización en pantallas e importador. */
+export function formatTaxRegimeLabel(regime: string): string {
+  return (TAX_REGIME_LABELS as Readonly<Record<string, string>>)[regime] ?? regime;
+}
+
+/** Traduce el estado de triaje de hallazgos tributarios. */
+export function formatFindingStatusLabel(status: string): string {
+  return (FINDING_STATUS_LABELS as Readonly<Record<string, string>>)[status] ?? status;
+}
+
+/** Traduce la familia de color detectada en reglas visuales del importador Excel. */
+export function formatColorFamilyLabel(family: string): string {
+  return COLOR_FAMILY_LABELS[family] ?? 'Otro tono';
+}
+
+/** Traduce códigos internos de portal en credenciales a nombres legibles en español. */
+export function formatVaultPortalLabel(portalCode: string): string {
+  return (VAULT_PORTAL_LABELS as Readonly<Record<string, string>>)[portalCode] ?? portalCode;
+}
+
+/** Formatea conteo de filas en singular/plural correcto en español. */
+export function formatRowCount(count: number): string {
+  return count === 1 ? '1 fila' : `${count} filas`;
+}

@@ -233,7 +233,7 @@ export function createAdminBridge(
       if (!live())
         return {
           restored: true,
-          message: 'Restauracion verificada completada.',
+          message: 'Restauración verificada completada.',
           verifiedSha256: 'b'.repeat(64),
         };
       const r = await tr.request<{ restored?: boolean; restoredDbPath?: string; sha256?: string }>(
@@ -245,7 +245,7 @@ export function createAdminBridge(
         restored: Boolean(r.restored ?? true),
         message: r.restoredDbPath
           ? `Restaurado en ${r.restoredDbPath}`
-          : 'Restauracion verificada completada.',
+          : 'Restauración verificada completada.',
         verifiedSha256: r.sha256 ?? 'verified',
       };
     },

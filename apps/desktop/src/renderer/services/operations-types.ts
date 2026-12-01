@@ -150,7 +150,7 @@ export function parseCsvSchedulesFallback(
       !/^[0-9]$/.test(digRaw) ||
       !isValidIsoCalendarDate(dueDate)
     ) {
-      throw new OperationsBridgeError(`Fila CSV invalida en linea ${i + 1}`, 'CSV_PARSE_ERROR');
+      throw new OperationsBridgeError(`Fila CSV inválida en línea ${i + 1}`, 'CSV_PARSE_ERROR');
     }
     out.push({
       fiscalYear: fy,
@@ -160,6 +160,6 @@ export function parseCsvSchedulesFallback(
       dueDate,
     });
   }
-  if (out.length === 0) throw new OperationsBridgeError('CSV vacio.', 'EMPTY_CSV');
+  if (out.length === 0) throw new OperationsBridgeError('CSV vacío.', 'EMPTY_CSV');
   return out;
 }

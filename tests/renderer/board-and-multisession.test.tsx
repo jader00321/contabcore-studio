@@ -360,7 +360,7 @@ describe('F1-S7A Pantalla 1 (Tablero 0-9) y Pantalla 2 (Multi-Sesion WebContents
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     expect(await screen.findByTestId('portal-occluded-shield')).toBeInTheDocument();
     expect(
-      screen.getByText(/Vista de portal pausada temporalmente mientras completa la accion/i),
+      screen.getByText(/Vista de portal pausada temporalmente mientras completa la acción/i),
     ).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByTestId('portal-occluded-shield')).toBeNull());

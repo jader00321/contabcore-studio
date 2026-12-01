@@ -29,7 +29,7 @@ export function SidebarNav({
       }`}
     >
       <nav
-        aria-label="Navegacion Principal"
+        aria-label="Navegación Principal"
         className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2"
       >
         {visibleItems.map((item) => {

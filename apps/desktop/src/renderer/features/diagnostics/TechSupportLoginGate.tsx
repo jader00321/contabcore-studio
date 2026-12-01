@@ -20,7 +20,7 @@ export function TechSupportLoginGate({
   const [technicalKey, setTechnicalKey] = useState('');
   const guardProps = getMutationGuardProps(
     isContingencyOffline,
-    'Autenticar sesion tecnica TECH_SUPPORT',
+    'Autenticar sesión técnica de Soporte Técnico',
   );
 
   const handleSubmit = (evt: FormEvent<HTMLFormElement>) => {
@@ -35,11 +35,11 @@ export function TechSupportLoginGate({
         <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" strokeWidth={1.75} />
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-bold text-slate-900">
-            Autenticacion requerida de Soporte Tecnico (TECH_SUPPORT)
+            Autenticación requerida de Soporte Técnico
           </h3>
           <p className="mt-1 text-xs text-slate-700">
-            Incluso el rol SUPERADMIN visualiza unicamente metricas de solo lectura hasta iniciar
-            una sesion tecnica autenticada con llave TECH_SUPPORT.
+            Incluso el rol Jefe del Estudio visualiza únicamente métricas de solo lectura hasta
+            iniciar una sesión técnica autenticada con llave de Soporte Técnico.
           </p>
 
           <form
@@ -48,7 +48,7 @@ export function TechSupportLoginGate({
             className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3"
           >
             <label className="block text-xs font-medium text-slate-700">
-              Usuario tecnico
+              Usuario técnico
               <input
                 type="text"
                 data-testid="tech-login-username"
@@ -61,14 +61,14 @@ export function TechSupportLoginGate({
             </label>
 
             <label className="block text-xs font-medium text-slate-700">
-              Llave tecnica de mantenimiento
+              Llave técnica de mantenimiento
               <input
                 type="password"
                 data-testid="tech-login-key"
                 value={technicalKey}
                 onChange={(e) => setTechnicalKey(e.target.value)}
                 required
-                placeholder="Ingrese clave TECH_SUPPORT"
+                placeholder="Ingrese clave de Soporte Técnico"
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-brand focus:outline-none"
               />
             </label>

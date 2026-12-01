@@ -74,13 +74,11 @@ export function SunatScheduleEditorModal({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2">
             <CalendarCheck2 className="h-5 w-5 text-brand" strokeWidth={1.75} />
-            <h3 className="text-sm font-bold text-slate-900">
-              Editor Anual de Cronogramas SUNAT (sunat_schedules)
-            </h3>
+            <h3 className="text-sm font-bold text-slate-900">Editor Anual de Cronogramas SUNAT</h3>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <select
-              aria-label="Ano fiscal cronograma"
+              aria-label="Año fiscal cronograma"
               data-testid="schedule-year-select"
               value={fiscalYear}
               onChange={(e) => onChangeYearAndType(Number(e.target.value), scheduleType)}
@@ -124,7 +122,7 @@ export function SunatScheduleEditorModal({
               className="flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 font-medium text-red-900"
             >
               <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>Hay {invalidKeys.size} fecha(s) invalida(s). Use formato AAAA-MM-DD real.</span>
+              <span>Hay {invalidKeys.size} fecha(s) inválida(s). Use formato AAAA-MM-DD real.</span>
             </div>
           )}
           {errorMessage && (
@@ -151,7 +149,7 @@ export function SunatScheduleEditorModal({
                   </th>
                   {SCHEDULE_DIGITS.map((d) => (
                     <th key={d} className="border-b border-slate-200 px-1.5 py-1.5 text-center">
-                      Dig {d}
+                      Díg {d}
                     </th>
                   ))}
                 </tr>
@@ -171,7 +169,7 @@ export function SunatScheduleEditorModal({
                           <td key={d} className="p-1">
                             <input
                               type="text"
-                              aria-label={`Vencimiento ${periodYm} digito ${d}`}
+                              aria-label={`Vencimiento ${periodYm} dígito ${d}`}
                               data-testid={`schedule-cell-${periodYm}-${d}`}
                               aria-invalid={bad || undefined}
                               disabled={loading || mutGuard.disabled}

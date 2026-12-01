@@ -6,6 +6,7 @@ import type {
   ResolveFindingRequest,
 } from '@contabcore/shared';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatFindingStatusLabel } from '../../services/ui-labels';
 
 export interface BossExecutiveDashboardProps {
   report: ExecutiveReportDto;
@@ -60,7 +61,7 @@ export function BossExecutiveDashboard({
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
             <p className="text-[11px] text-slate-600">
-              Alertas EN_TRAMITE (&gt;{report.enTramiteThresholdDays}d)
+              Alertas En Trámite (&gt;{report.enTramiteThresholdDays}d)
             </p>
             <p className="tabular-fiscal text-base font-bold text-sky-900">
               {report.enTramiteAlerts.length}
@@ -87,7 +88,7 @@ export function BossExecutiveDashboard({
         <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
           <Crown className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <h2 className="text-sm font-bold text-slate-900">
-            Centro de Decisiones Finales ({onlyEscalated.length} ESCALADO_JEFE)
+            Centro de Decisiones Finales ({onlyEscalated.length} Escalados a Gerencia)
           </h2>
         </div>
 
@@ -112,7 +113,7 @@ export function BossExecutiveDashboard({
                       {f.clientRuc ?? 'SIN RUC'} · {f.clientRazonSocial} — {f.title}
                     </span>
                     <span className="rounded bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-900">
-                      {f.status}
+                      {formatFindingStatusLabel(f.status)}
                     </span>
                   </div>
                   <p className="text-slate-700">{f.description}</p>
@@ -127,7 +128,7 @@ export function BossExecutiveDashboard({
                       data-testid={`boss-decision-input-${f.id}`}
                       value={draft}
                       onChange={(e) => setSummaries((p) => ({ ...p, [f.id]: e.target.value }))}
-                      placeholder="Resolucion gerencial definitiva (min. 5 caracteres)..."
+                      placeholder="Resolución gerencial definitiva (mín. 5 caracteres)..."
                       className="min-w-[240px] flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
                     />
                     <button
@@ -178,7 +179,7 @@ export function BossExecutiveDashboard({
 
         <section className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4">
           <h3 className="text-sm font-bold text-slate-900">
-            Avance por Digito 0-9 y Alertas EN_TRAMITE
+            Avance por Dígito 0-9 y Alertas En Trámite
           </h3>
           <div className="flex flex-wrap gap-1.5">
             {report.byDigit.map((d) => (
@@ -202,7 +203,7 @@ export function BossExecutiveDashboard({
                     strokeWidth={1.75}
                   />
                   <span>
-                    <strong>{al.razonSocial}</strong>: {al.ageDays}d en tramite (umbral{' '}
+                    <strong>{al.razonSocial}</strong>: {al.ageDays}d en trámite (umbral{' '}
                     {al.thresholdDays}d)
                   </span>
                 </p>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, Flag, MessageSquareWarning } from 'lucide-react';
 import type { FindingDetailDto, UserRole } from '@contabcore/shared';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatFindingStatusLabel } from '../../services/ui-labels';
 import { FINDING_CATEGORY_LABELS, SEVERITY_CLS } from './hierarchy-helpers';
 
 export interface FindingsTriageSplitViewProps {
@@ -48,7 +49,7 @@ export function FindingsTriageSplitView({
     if (trimmed.length < minLen) {
       setValidationMsg(
         kind === 'ESCALATE'
-          ? 'Redacte la nota filtrada para el Jefe (BOSS_ESCALATION_NOTE, min. 5 caracteres).'
+          ? 'Redacte la nota confidencial de escalamiento para el Jefe (mín. 5 caracteres).'
           : 'Ingrese un comentario o resumen de al menos 3 caracteres.',
       );
       return;
@@ -105,11 +106,13 @@ export function FindingsTriageSplitView({
                     >
                       {f.severity}
                     </span>
-                    <span className="text-[10px] font-semibold text-slate-600">{f.status}</span>
+                    <span className="text-[10px] font-semibold text-slate-600">
+                      {formatFindingStatusLabel(f.status)}
+                    </span>
                   </div>
                   <p className="mt-1 font-bold text-slate-900">{f.title}</p>
                   <p className="text-[11px] text-slate-600">
-                    {f.clientRazonSocial} · Reporto: {f.reporterFullName}
+                    {f.clientRazonSocial} · Reportó: {f.reporterFullName}
                   </p>
                 </button>
               );
@@ -154,7 +157,7 @@ export function FindingsTriageSplitView({
                     data-testid="hierarchy-triage-note-input"
                     value={noteText}
                     onChange={(e) => setNoteText(e.target.value)}
-                    placeholder="Comentario de aclaracion, resumen de resolucion o nota filtrada al Jefe..."
+                    placeholder="Comentario de aclaración, resumen de resolución o nota para el Jefe..."
                     className="w-full rounded-md border border-slate-300 bg-white p-2"
                   />
                   {validationMsg && (
@@ -176,7 +179,7 @@ export function FindingsTriageSplitView({
                       className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
                     >
                       <MessageSquareWarning className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>Pedir Aclaracion</span>
+                      <span>Pedir Aclaración</span>
                     </button>
                     <button
                       type="button"
@@ -187,7 +190,7 @@ export function FindingsTriageSplitView({
                       className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1.5 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>Resolver Aqui</span>
+                      <span>Resolver Aquí</span>
                     </button>
                     {canEscalate && (
                       <button

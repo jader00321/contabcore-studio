@@ -24,6 +24,7 @@ import type {
   UiNotificationItem,
 } from '../../hooks/useAuthSessionStore';
 import { isOfflineReadOnly } from '../../services/contingency-guard';
+import { formatUserRoleLabel } from '../../services/ui-labels';
 import { NotificationPopover } from './NotificationPopover';
 
 const ROLE_META: Record<UserRole, { cls: string; Icon: typeof Crown }> = {
@@ -138,13 +139,13 @@ export function TopBar(p: TopBarProps) {
             {p.serverPopoverOpen && (
               <div
                 role="dialog"
-                aria-label="Control Rapido del Servidor"
+                aria-label="Control Rápido del Servidor"
                 data-testid="topbar-server-popover"
                 className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-300 bg-white p-4 shadow-lg"
               >
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900">
-                    Control 1-Clic Servidor TLS
+                    Control Rápido del Servidor
                   </span>
                   <button
                     type="button"
@@ -155,7 +156,12 @@ export function TopBar(p: TopBarProps) {
                   </button>
                 </div>
                 <p className="tabular-fiscal mb-3 text-xs text-slate-600">
-                  Puerto :{p.serverPort} · Estado: {p.serverState}
+                  Puerto :{p.serverPort} · Estado:{' '}
+                  {p.serverState === 'RUNNING'
+                    ? 'Activo'
+                    : p.serverState === 'ERROR'
+                      ? 'Con alerta'
+                      : 'Detenido'}
                 </p>
                 <button
                   type="button"
@@ -206,6 +212,7 @@ export function TopBar(p: TopBarProps) {
         </button>
         <div
           data-testid="topbar-user-role-pill"
+          title={`${p.currentUser.fullName} · ${formatUserRoleLabel(p.currentUser.role)}`}
           className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${roleCls}`}
         >
           <RoleIcon className="h-3.5 w-3.5 shrink-0" />

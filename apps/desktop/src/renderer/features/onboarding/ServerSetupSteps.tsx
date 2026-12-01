@@ -12,7 +12,7 @@ import type { ServerBootstrapInput } from '../../services/desktop-bridge';
 import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
 const PALETTES =
-  'Azul Institucional:#1E40AF,Indigo Contable:#3730A3,Verde Esmeralda:#047857,Pizarra Carbon:#334155,Borgona Juridico:#881337,Petroleo:#0F766E'
+  'Azul Institucional:#1E40AF,Índigo Contable:#3730A3,Verde Esmeralda:#047857,Pizarra Carbón:#334155,Borgoña Jurídico:#881337,Petróleo:#0F766E'
     .split(',')
     .map((entry) => entry.split(':') as [string, string]);
 
@@ -24,7 +24,7 @@ function hexContrastWithWhite(hex: string): number | null {
 }
 
 function passwordStrength(pw: string): { label: string; cls: string } {
-  if (pw.length < 8) return { label: 'Debil (minimo 8 caracteres)', cls: 'text-red-700 bg-red-50' };
+  if (pw.length < 8) return { label: 'Débil (mínimo 8 caracteres)', cls: 'text-red-700 bg-red-50' };
   const ok = pw.length >= 12 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw);
   return ok
     ? { label: 'Fuerte', cls: 'text-emerald-800 bg-emerald-50' }
@@ -69,13 +69,13 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
   const handlePhase1Next = () => {
     const err =
       f.studioName.trim().length < 2
-        ? 'Ingrese la Razon Social del estudio.'
+        ? 'Ingrese la Razón Social del estudio.'
         : rucTrim !== '' && !rucValid
-          ? 'El RUC no supera validacion Modulo 11 SUNAT.'
+          ? 'El RUC no supera la validación Módulo 11 SUNAT.'
           : f.downloadsRootPath.trim().length < 3
-            ? 'Indique una carpeta de descargas valida.'
+            ? 'Indique una carpeta de descargas válida.'
             : contrastRatio === null || contrastRatio < 4.5
-              ? 'El acento requiere contraste WCAG >= 4.5:1.'
+              ? 'El color seleccionado requiere contraste legible (>= 4.5:1).'
               : null;
     if (err) return setLocalError(err);
     setLocalError(null);
@@ -88,9 +88,9 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
       f.fullName.trim().length < 2 || f.username.trim().length < 3
         ? 'Complete nombre y usuario.'
         : f.password.length < 8
-          ? 'Contrasena maestra minima de 8 caracteres.'
+          ? 'Contraseña maestra mínima de 8 caracteres.'
           : !/^\d{4,6}$/.test(f.pin.trim())
-            ? 'El PIN rapido requiere entre 4 y 6 digitos.'
+            ? 'El PIN rápido requiere entre 4 y 6 dígitos.'
             : null;
     if (err) return setLocalError(err);
     setLocalError(null);
@@ -136,7 +136,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
             1. Estudio
           </span>
           <span className={phase === 2 ? 'rounded bg-brand px-2 py-1 text-white' : 'px-2 py-1'}>
-            2. SUPERADMIN
+            2. Jefe del Estudio
           </span>
         </div>
         <button
@@ -155,9 +155,9 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
       {phase === 1 ? (
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
-            {inp('Razon Social del Estudio', 'studioName', 'onboarding-studio-name-input', 'req')}
+            {inp('Razón Social del Estudio', 'studioName', 'onboarding-studio-name-input', 'req')}
             <div>
-              {inp('RUC (Modulo 11)', 'studioRuc', 'onboarding-studio-ruc-input', '11,mono')}
+              {inp('RUC (Módulo 11)', 'studioRuc', 'onboarding-studio-ruc-input', '11,mono')}
               {rucValid !== null && (
                 <span
                   className={`mt-1 inline-flex items-center gap-1 text-xs ${rucValid ? 'text-emerald-700' : 'text-red-700'}`}
@@ -167,7 +167,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
                   ) : (
                     <AlertTriangle className="h-3.5 w-3.5" />
                   )}
-                  {rucValid ? 'RUC Modulo 11 valido' : 'Digito verificador invalido'}
+                  {rucValid ? 'RUC Módulo 11 válido' : 'Dígito verificador inválido'}
                 </span>
               )}
             </div>
@@ -182,10 +182,11 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
           <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
             <div className="flex justify-between text-xs font-medium text-slate-700">
               <span className="inline-flex items-center gap-1">
-                <FolderOpen className="h-3.5 w-3.5" /> Acento Marca Blanca (6 paletas WCAG AA/AAA)
+                <FolderOpen className="h-3.5 w-3.5" /> Color Marca Blanca (6 paletas de alto
+                contraste)
               </span>
               <span className="tabular-fiscal">
-                Contraste: {contrastRatio ? `${contrastRatio.toFixed(1)}:1` : 'Invalido'}
+                Contraste: {contrastRatio ? `${contrastRatio.toFixed(1)}:1` : 'Inválido'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -225,19 +226,24 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
             {inp('Nombre Completo', 'fullName', 'onboarding-admin-fullname-input', 'req')}
             {inp('Usuario', 'username', 'onboarding-admin-username-input', 'req')}
             <div>
-              {inp('Contrasena Maestra', 'password', 'onboarding-admin-password-input', 'pw,req')}
+              {inp('Contraseña Maestra', 'password', 'onboarding-admin-password-input', 'pw,req')}
               {f.password.length > 0 && (
                 <span className={`mt-1 inline-block rounded px-1.5 py-0.5 text-xs ${strength.cls}`}>
                   {strength.label}
                 </span>
               )}
             </div>
-            {inp('PIN (4-6 digitos)', 'pin', 'onboarding-admin-pin-input', 'pw,req,6,mono,num')}
+            {inp('PIN (4-6 dígitos)', 'pin', 'onboarding-admin-pin-input', 'pw,req,6,mono,num')}
           </div>
-          {inp('Clave TECH_SUPPORT', 'techSupportPassword', 'onboarding-tech-password-input', 'pw')}
+          {inp(
+            'Clave de Soporte Técnico',
+            'techSupportPassword',
+            'onboarding-tech-password-input',
+            'pw',
+          )}
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-              <KeyRound className="h-3.5 w-3.5" /> Clave tecnica configurable en Administracion
+              <KeyRound className="h-3.5 w-3.5" /> Clave técnica configurable en Administración
             </span>
             <button
               type="submit"
@@ -246,7 +252,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
               className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
-              {submitting ? 'Generando Boveda DPAPI...' : 'Generar VMK y Recovery Key'}
+              {submitting ? 'Preparando bóveda cifrada...' : 'Crear Estudio y Llave de Resguardo'}
             </button>
           </div>
         </div>

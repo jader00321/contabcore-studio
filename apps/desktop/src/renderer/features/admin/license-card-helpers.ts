@@ -47,7 +47,7 @@ export function buildLicenseBanners(
       role: 'status',
       cls: 'border-amber-400 bg-white text-amber-950',
       kind: 'readonly',
-      text: 'Modo Solo Lectura Etico (EXPIRED_READONLY): consultas, exportaciones, respaldos .ccbak y boveda siguen operativos. Cargue un archivo .lic para renovar.',
+      text: 'Modo Solo Lectura Ético: consultas, exportaciones, respaldos .ccbak y bóveda siguen operativos. Cargue un archivo .lic para renovar.',
     });
   }
   if (license?.hardwareMismatchWarning) {
@@ -56,7 +56,7 @@ export function buildLicenseBanners(
       role: 'alert',
       cls: 'border-amber-400 bg-white text-amber-900',
       kind: 'hardware',
-      text: 'Ventana de recuperacion de hardware activa (168 h / 7 dias). Solicite reemision gratuita.',
+      text: 'Ventana de recuperación de equipo activa (168 h / 7 días). Solicite reemisión gratuita.',
     });
   }
   if (license?.clockTamperDetected) {
@@ -65,7 +65,7 @@ export function buildLicenseBanners(
       role: 'alert',
       cls: 'border-red-400 bg-red-50 font-semibold text-red-900',
       kind: 'clock',
-      text: 'Fecha anterior al ultimo registro verificado. Ajuste la fecha o cargue una licencia vigente.',
+      text: 'Fecha del equipo anterior al último registro verificado. Ajuste la fecha o cargue una licencia vigente.',
     });
   }
   return list;

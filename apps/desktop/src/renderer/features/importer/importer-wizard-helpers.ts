@@ -1,4 +1,5 @@
 import { VAULT_PORTAL_CODES, isValidRucMod11 } from '@contabcore/shared';
+import { formatVaultPortalLabel } from '../../services/ui-labels';
 import type {
   ColumnMappingRule,
   CommitImportReceipt,
@@ -205,12 +206,12 @@ export function buildSaveTemplateInput(w: WizardWorkState, name: string, isDefau
 }
 
 export const STATIC_MAPPING_OPTIONS: Array<[string, string]> = [
-  ...'ruc:RUC|razon_social:Razon Social|nombre_comercial:Nombre Comercial|dni_titular:DNI Titular|regimen:Regimen|plame_mode:PLAME|estado_raw:Estado|observations_overloaded:Observaciones/Tags|telefono:Telefono|direccion:Direccion|fecha_inicio:Fecha Inicio|cuentas_bancarias:Cuentas Bancarias|ultimo_digito_ignored:Ultimo Digito (Mod 11)|ignore:Ignorar'
+  ...'ruc:RUC|razon_social:Razón Social|nombre_comercial:Nombre Comercial|dni_titular:DNI Titular|regimen:Régimen|plame_mode:PLAME|estado_raw:Estado|observations_overloaded:Observaciones / Etiquetas|telefono:Teléfono|direccion:Dirección|fecha_inicio:Fecha Inicio|cuentas_bancarias:Cuentas Bancarias|ultimo_digito_ignored:Último Dígito SUNAT|ignore:Ignorar'
     .split('|')
     .map((s) => s.split(':') as [string, string]),
   ...VAULT_PORTAL_CODES.flatMap((v): Array<[string, string]> => [
-    [`vault:${v}:username`, `${v} - Usuario`],
-    [`vault:${v}:secret`, `${v} - Clave (Cifrada)`],
+    [`vault:${v}:username`, `${formatVaultPortalLabel(v)} — Usuario`],
+    [`vault:${v}:secret`, `${formatVaultPortalLabel(v)} — Clave`],
   ]),
 ];
 

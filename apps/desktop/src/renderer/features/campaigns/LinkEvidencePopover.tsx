@@ -62,7 +62,7 @@ export function LinkEvidencePopover({
       >
         <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Vincular Constancia de Campana</h3>
+            <h3 className="text-sm font-bold text-slate-900">Vincular Constancia de Campaña</h3>
             <p className="mt-0.5 text-xs text-slate-600">
               <span className="tabular-fiscal font-mono font-semibold">
                 {item.ruc ?? 'SIN RUC'}
@@ -91,7 +91,7 @@ export function LinkEvidencePopover({
               </p>
             ) : downloads.length === 0 ? (
               <p className="rounded border border-slate-200 bg-slate-50 p-3 text-slate-600">
-                Sin descargas para {periodYm}. Puede ingresar numero de orden o nota.
+                Sin descargas para {periodYm}. Puede ingresar número de orden o nota.
               </p>
             ) : (
               <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
@@ -131,7 +131,7 @@ export function LinkEvidencePopover({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block font-medium text-slate-700">
-              Numero de Orden (opcional)
+              Número de Orden (opcional)
               <input
                 type="text"
                 data-testid="evidence-order-number-input"
@@ -148,7 +148,7 @@ export function LinkEvidencePopover({
                 data-testid="evidence-note-input"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Observacion"
+                placeholder="Observación"
                 className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5"
               />
             </label>

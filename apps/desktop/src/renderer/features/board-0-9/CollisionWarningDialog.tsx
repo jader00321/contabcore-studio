@@ -57,7 +57,7 @@ export function CollisionWarningDialog({
         <div className="mb-3 flex items-center gap-2 text-amber-900">
           <Users className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <h3 id="collision-dialog-title" className="text-sm font-bold">
-            Advertencia Anti-Colision en Vivo
+            Advertencia Anti-Colisión en Vivo
           </h3>
         </div>
 
@@ -73,7 +73,7 @@ export function CollisionWarningDialog({
             strokeWidth={1.75}
           />
           <span>
-            Asumo riesgo de expulsar sesion SUNAT activa o generar conflicto de envio si abre este
+            Asumo riesgo de expulsar sesión SUNAT activa o generar conflicto de envío si abre este
             portal ahora.
           </span>
         </div>

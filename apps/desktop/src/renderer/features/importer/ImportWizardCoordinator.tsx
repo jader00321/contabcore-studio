@@ -43,7 +43,7 @@ const STEPS = [
   [1, 'Hojas y Cabeceras', FileSpreadsheet],
   [2, 'Colores y Divisores', Palette],
   [3, 'Mapeo y Plantillas', Columns3],
-  [4, 'Duplicados y Dry-Run', ShieldCheck],
+  [4, 'Revisión Final y Duplicados', ShieldCheck],
 ] as const;
 const PRI =
   'inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white';
@@ -94,9 +94,9 @@ export function ImportWizardCoordinator({
         className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-white p-8 text-center"
       >
         <ShieldAlert className="mb-3 h-8 w-8 text-amber-700" strokeWidth={1.75} />
-        <h2 className="text-sm font-bold text-slate-900">Modulo Importador Restringido</h2>
+        <h2 className="text-sm font-bold text-slate-900">Módulo Importador Restringido</h2>
         <p className="mt-1 text-xs text-slate-600">
-          Acceso exclusivo para SUPERADMIN y OPERATIONAL_ADMIN.
+          Acceso exclusivo para Jefe del Estudio y Contador Principal.
         </p>
         <button type="button" onClick={onNavigateToBoard} className={`mt-4 ${PRI}`}>
           Volver al Tablero 0-9
@@ -111,7 +111,7 @@ export function ImportWizardCoordinator({
       err: null,
       ...(input?.convertWithLibreOffice
         ? { converting: true }
-        : { phase: 'loading', msg: 'Inspeccionando libro Excel con ExcelJS...' }),
+        : { phase: 'loading', msg: 'Inspeccionando libro Excel...' }),
     }));
     try {
       const res = await bridge.selectAndInspectExcel(input);
@@ -173,7 +173,7 @@ export function ImportWizardCoordinator({
       ...u,
       err: null,
       phase: 'loading',
-      msg: 'Ejecutando saneamiento forense y deteccion de duplicados...',
+      msg: 'Ejecutando limpieza automática y detección de duplicados...',
     }));
     try {
       const dryRun = await bridge.runImportDryRun(buildImportRunPayload(w, tplId));
@@ -183,7 +183,7 @@ export function ImportWizardCoordinator({
       setUi((u) => ({
         ...u,
         phase: 'wizard',
-        err: err instanceof Error ? err.message : 'Error ejecutando Dry-Run.',
+        err: err instanceof Error ? err.message : 'Error ejecutando la simulación previa.',
       }));
     }
   };
@@ -197,7 +197,7 @@ export function ImportWizardCoordinator({
       await onCommitSuccess?.();
       setUi((u) => ({ ...u, committing: false, phase: 'success' }));
     } catch (err) {
-      const detail = err instanceof Error ? err.message : 'Error en importacion.';
+      const detail = err instanceof Error ? err.message : 'Error en importación.';
       setUi((u) => ({
         ...u,
         committing: false,
@@ -257,7 +257,8 @@ export function ImportWizardCoordinator({
           <FileSpreadsheet className="mb-2 h-9 w-9 text-emerald-700" strokeWidth={1.75} />
           <h2 className="text-sm font-bold text-slate-900">Importador Universal Excel (.xlsx)</h2>
           <p className="mt-1 max-w-lg text-xs text-slate-600">
-            Rescata comentarios, valida RUC Modulo 11 y resuelve duplicados con respaldo PRE_IMPORT.
+            Rescata comentarios, valida el RUC ante SUNAT y resuelve duplicados con respaldo
+            preventivo automático.
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-3">
             <button
@@ -386,9 +387,9 @@ export function ImportWizardCoordinator({
           className="space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 p-6 text-center"
         >
           <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-700" strokeWidth={1.75} />
-          <h2 className="text-base font-bold text-emerald-950">Importacion Atomica Completada</h2>
+          <h2 className="text-base font-bold text-emerald-950">Importación Atómica Completada</h2>
           <p className="tabular-fiscal text-xs text-emerald-900">
-            Lote {w.receipt.batchId} · Respaldo PRE_IMPORT {w.receipt.preImportBackupId}
+            Lote {w.receipt.batchId} · Respaldo preventivo {w.receipt.preImportBackupId}
           </p>
           <p className="tabular-fiscal text-xs font-semibold text-slate-800">
             {w.receipt.createdCount} creados · {w.receipt.updatedCount} actualizados ·{' '}

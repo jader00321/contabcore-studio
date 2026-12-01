@@ -2,6 +2,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, RotateCcw } from 'lucide-react';
 import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
 import { getDefaultPortalForClient, type BoardClientItem } from '../../hooks/useWorkspaceStore';
+import { formatTaxRegimeLabel } from '../../services/ui-labels';
 import { getClientRowTestId } from './board-filters';
 import { ClientRowActions } from './ClientRowActions';
 
@@ -136,13 +137,13 @@ export function DynamicClientsTable({
                 />
               </th>
             )}
-            <th className="px-2 py-2">{renderSortButton('ultimoDigito', 'Dig')}</th>
+            <th className="px-2 py-2">{renderSortButton('ultimoDigito', 'Díg')}</th>
             <th className="px-2 py-2">{renderSortButton('ruc', 'RUC')}</th>
             {showDniColumn && <th className="px-2 py-2">DNI Titular</th>}
             <th className="px-2 py-2">
-              {renderSortButton('razonSocial', 'Razon Social / Etiquetas')}
+              {renderSortButton('razonSocial', 'Razón Social / Etiquetas')}
             </th>
-            <th className="px-2 py-2">{renderSortButton('regimen', 'Regimen')}</th>
+            <th className="px-2 py-2">{renderSortButton('regimen', 'Régimen')}</th>
             <th className="px-2 py-2 text-right">Acciones</th>
           </tr>
         </thead>
@@ -200,7 +201,9 @@ export function DynamicClientsTable({
                   ))}
                 </div>
               </td>
-              <td className="px-2 font-semibold text-slate-800">{client.regimen}</td>
+              <td className="px-2 font-semibold text-slate-800">
+                {formatTaxRegimeLabel(client.regimen)}
+              </td>
               <td className="px-2">
                 <ClientRowActions
                   client={client}

@@ -1,6 +1,7 @@
 import { Clock3, EyeOff, KeyRound, Lock } from 'lucide-react';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import { formatVaultPortalLabel } from '../../services/ui-labels';
 import { VaultHealthBadge } from './VaultHealthBadge';
 
 export interface BlindActionRowProps {
@@ -40,7 +41,7 @@ export function BlindActionRow({
           <Lock className="h-3.5 w-3.5 text-slate-700" strokeWidth={1.75} />
           <span>{entry.label}</span>
           <span className="tabular-fiscal rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-            {entry.portalCode}
+            {formatVaultPortalLabel(entry.portalCode)}
           </span>
         </span>
         <VaultHealthBadge status={entry.healthStatus} />
@@ -65,9 +66,7 @@ export function BlindActionRow({
         <button
           type="button"
           disabled={isContingencyOffline}
-          title={
-            isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : 'Abrir portal con inyeccion ciega'
-          }
+          title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : 'Abrir portal en Acceso Ciego'}
           data-testid="vault-blind-launch-btn"
           onClick={() => onLaunchBlind(entry)}
           className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
@@ -88,7 +87,7 @@ export function BlindActionRow({
             title={
               isContingencyOffline
                 ? OFFLINE_READONLY_TOOLTIP
-                : 'Solicitar autorizacion temporal al Contador Principal'
+                : 'Solicitar autorización temporal al Contador Principal'
             }
             data-testid="vault-request-pass-btn"
             onClick={() => onOpenRequestPass(entry)}

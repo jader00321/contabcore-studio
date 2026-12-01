@@ -8,6 +8,13 @@ import {
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { HierarchyUserSummaryDto } from '../../services/hierarchy-types';
+import { formatUserRoleLabel } from '../../services/ui-labels';
+
+const PRIORITY_LABELS: Record<DirectOrderPriority, string> = {
+  CRITICA: 'Crítica',
+  URGENTE: 'Urgente',
+  NORMAL: 'Normal',
+};
 
 export interface EmitDirectOrderModalProps {
   clients: readonly BoardClientItem[];
@@ -88,7 +95,7 @@ export function EmitDirectOrderModal({
             >
               {recipients.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.fullName} ({u.role})
+                  {u.fullName} ({formatUserRoleLabel(u.role)})
                 </option>
               ))}
             </select>
@@ -104,7 +111,7 @@ export function EmitDirectOrderModal({
             >
               {DIRECT_ORDER_PRIORITIES.map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {PRIORITY_LABELS[p]}
                 </option>
               ))}
             </select>
@@ -128,7 +135,7 @@ export function EmitDirectOrderModal({
           </label>
 
           <label className="block font-medium text-slate-700">
-            Fecha / Hora limite (opcional)
+            Fecha / Hora límite (opcional)
             <input
               type="text"
               data-testid="emit-order-due-input"
@@ -141,7 +148,7 @@ export function EmitDirectOrderModal({
         </div>
 
         <label className="block font-medium text-slate-700">
-          Titulo de la Orden
+          Título de la Orden
           <input
             type="text"
             required
@@ -154,14 +161,14 @@ export function EmitDirectOrderModal({
         </label>
 
         <label className="block font-medium text-slate-700">
-          Instrucciones especificas
+          Instrucciones específicas
           <textarea
             rows={3}
             required
             data-testid="emit-order-instructions-input"
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
-            placeholder="Indique accion requerida y constancia esperada de cierre..."
+            placeholder="Indique acción requerida y constancia esperada de cierre..."
             className="mt-1 w-full rounded-md border border-slate-300 p-2"
           />
         </label>

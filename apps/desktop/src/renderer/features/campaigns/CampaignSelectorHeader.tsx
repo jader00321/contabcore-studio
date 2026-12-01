@@ -6,7 +6,7 @@ import { getMutationGuardProps } from '../../services/contingency-guard';
 export const CAMPAIGN_TYPE_LABELS: Record<CampaignType, string> = {
   PDT_621_SIRE: 'PDT 621 / SIRE',
   PLAME_AFP_ONP: 'PLAME / AFP / ONP',
-  BUZON_SUNAT_SUNAFIL: 'Buzon SUNAT / SUNAFIL',
+  BUZON_SUNAT_SUNAFIL: 'Buzón SUNAT / SUNAFIL',
   RENTA_ANUAL: 'Renta Anual 710 / 709',
   BENEFICIARIO_FINAL: 'Beneficiario Final',
   PERSONALIZADA: 'Personalizada',
@@ -52,7 +52,7 @@ export function CampaignSelectorHeader({
   const isAdmin = userRole === 'SUPERADMIN' || userRole === 'OPERATIONAL_ADMIN';
   const periods = useMemo(() => buildPeriodOptions(periodYm), [periodYm]);
   const pct = activeSummary ? Math.round(activeSummary.completionPercent) : 0;
-  const createGuard = getMutationGuardProps(isContingencyOffline, 'Crear campana mensual');
+  const createGuard = getMutationGuardProps(isContingencyOffline, 'Crear campaña mensual');
   const scheduleGuard = getMutationGuardProps(
     isContingencyOffline,
     'Editar cronograma anual SUNAT',
@@ -64,12 +64,12 @@ export function CampaignSelectorHeader({
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-800">
             <CalendarDays className="h-4 w-4 text-brand" strokeWidth={1.75} />
-            Campanas y Semaforo Tributario
+            Campañas y Semáforo Tributario
           </span>
           <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
             <span>Periodo:</span>
             <select
-              aria-label="Periodo de campana"
+              aria-label="Periodo de campaña"
               data-testid="campaigns-period-select"
               value={periodYm}
               onChange={(e) => onChangePeriod(e.target.value)}
@@ -95,7 +95,7 @@ export function CampaignSelectorHeader({
               className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Nueva Campana</span>
+              <span>Nueva Campaña</span>
             </button>
             <button
               type="button"
@@ -115,7 +115,7 @@ export function CampaignSelectorHeader({
       {campaigns.length > 0 && (
         <div
           role="tablist"
-          aria-label="Campanas activas del periodo"
+          aria-label="Campañas activas del periodo"
           className="flex flex-wrap gap-2"
         >
           {campaigns.map((c) => {

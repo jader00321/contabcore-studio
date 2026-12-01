@@ -38,8 +38,8 @@ export interface TripleBackupPanelProps {
 const BACKUP_CARD = 'rounded-xl border border-slate-300 bg-white p-4 shadow-sm';
 const RESTORE_MODAL_ID = 'admin-restore-ccbak';
 const USB_INPUTS = [
-  ['hardwareSerial', 'Serial Fisico'],
-  ['volumeSerial', 'Volume ID'],
+  ['hardwareSerial', 'Serial Físico'],
+  ['volumeSerial', 'ID de Volumen'],
   ['label', 'Etiqueta (KINGSTON)'],
 ] as const;
 
@@ -49,7 +49,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
   const isMainServer = p.nodeRole === 'SERVER_MAIN';
   const allowedLocal = canCreateLocalBackupOnDevice(p.userRole, isMainServer, false);
   const localGuard = getMutationGuardProps(p.isContingencyOffline, 'Crear respaldo local .ccbak');
-  const mutGuard = getMutationGuardProps(p.isContingencyOffline, 'Operacion respaldo/recuperacion');
+  const mutGuard = getMutationGuardProps(p.isContingencyOffline, 'Operación respaldo/recuperación');
   const rn14Title = !allowedLocal
     ? 'Respaldos locales exclusivos en PC Principal (RN-14)'
     : localGuard.title;
@@ -74,7 +74,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
       await fn();
       if (successNotice) setNotice(successNotice);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fallo en operacion de respaldo.');
+      setError(err instanceof Error ? err.message : 'Fallo en operación de respaldo.');
     } finally {
       setBusy(null);
     }
@@ -87,7 +87,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
     void runAction('usb', async () => {
       await p.onRegisterUsb(usbForm);
       setUsbForm({ hardwareSerial: '', volumeSerial: '', label: '' });
-      setNotice('USB autorizada registrada para sincronizacion automatica.');
+      setNotice('USB autorizada registrada para sincronización automática.');
     });
   };
 
@@ -193,12 +193,12 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
             <Cloud className="h-4 w-4 text-brand" strokeWidth={1.75} />
             <div className="text-xs">
               <p className="text-sm font-bold text-slate-900">
-                3. Google Drive OAuth ($0/mes) y Restauracion .ccbak
+                3. Google Drive OAuth ($0/mes) y Restauración .ccbak
               </p>
               <p className="text-slate-600">
                 {p.driveStatus?.linked
                   ? `Vinculado: ${p.driveStatus.accountEmail ?? 'Cuenta estudio'}`
-                  : 'Drive sin vincular (scope drive.file)'}
+                  : 'Drive sin vincular (acceso limitado a carpeta del estudio)'}
               </p>
             </div>
           </div>

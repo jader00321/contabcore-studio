@@ -8,6 +8,7 @@ import {
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import { formatClientStatusLabel } from '../../services/ui-labels';
 
 export interface ClientHeaderControlsProps {
   client: BoardClientItem;
@@ -20,14 +21,6 @@ export interface ClientHeaderControlsProps {
   onRequestLifecycleChange: (nextStatus: ClientLifecycleStatus) => void;
   onTogglePosibleRetorno: (nextValue: boolean) => void;
 }
-
-const LIFECYCLE_LABELS: Record<ClientLifecycleStatus, string> = {
-  ACTIVO: 'ACTIVO',
-  EN_TRAMITE: 'EN_TRAMITE',
-  SUSPENDIDO_TEMPORAL: 'SUSPENDIDO_TEMPORAL',
-  BAJA_DEFINITIVA: 'BAJA_DEFINITIVA',
-  BAJA_OFICIO: 'BAJA_OFICIO',
-};
 
 /** Cabecera fija del Drawer 360 con RUC, ultimo_digito, selector de ciclo y posible_retorno. */
 export function ClientHeaderControls({
@@ -82,7 +75,7 @@ export function ClientHeaderControls({
               )}
             </span>
             <span className="tabular-fiscal rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-bold text-slate-800">
-              Digito: {client.ultimoDigito ?? '-'}
+              Dígito: {client.ultimoDigito ?? '-'}
             </span>
             {client.assignedUserName && (
               <span className="text-[11px] text-slate-600">
@@ -97,13 +90,13 @@ export function ClientHeaderControls({
             type="button"
             disabled={launchDisabled}
             title={
-              launchDisabled ? OFFLINE_READONLY_TOOLTIP : 'Abrir portal en espacio multi-sesion'
+              launchDisabled ? OFFLINE_READONLY_TOOLTIP : 'Abrir portal en espacio multi-sesión'
             }
             onClick={onLaunchWorkspace}
             className="inline-flex items-center gap-1 rounded-md bg-brand px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <AppWindow className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>Multi-Sesion</span>
+            <span>Multi-Sesión</span>
           </button>
           <button
             type="button"
@@ -142,7 +135,7 @@ export function ClientHeaderControls({
           >
             {CLIENT_LIFECYCLE_STATUSES.map((st) => (
               <option key={st} value={st}>
-                {LIFECYCLE_LABELS[st]}
+                {formatClientStatusLabel(st)}
               </option>
             ))}
           </select>

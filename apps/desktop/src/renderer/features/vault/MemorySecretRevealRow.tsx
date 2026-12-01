@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Copy, Eye, EyeOff, KeyRound } from 'lucide-react';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { formatVaultPortalLabel } from '../../services/ui-labels';
 import { TempPassCountdownBadge } from './TempPassCountdownBadge';
 import { VaultHealthBadge } from './VaultHealthBadge';
 
@@ -76,7 +77,7 @@ export function MemorySecretRevealRow({
       revealRef.current = setTimeout(() => setRevealedSecret(null), WIPE_SEC * 1000);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Autorizacion de boveda revocada o expirada.';
+        err instanceof Error ? err.message : 'Autorización de bóveda revocada o expirada.';
       setRevealedSecret(null);
       setRowError(msg);
       onAuthError?.(msg);
@@ -129,7 +130,7 @@ export function MemorySecretRevealRow({
           <KeyRound className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
           <span>{entry.label}</span>
           <span className="tabular-fiscal rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-            {entry.portalCode}
+            {formatVaultPortalLabel(entry.portalCode)}
           </span>
         </span>
         <div className="flex items-center gap-2">
@@ -199,7 +200,7 @@ export function MemorySecretRevealRow({
           data-testid="vault-clipboard-wipe-banner"
           className="tabular-fiscal rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900"
         >
-          Portapapeles se autolimpiara en {copyCountdownSec} s
+          Portapapeles se autolimpiará en {copyCountdownSec} s
         </div>
       )}
       {rowError && (

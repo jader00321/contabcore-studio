@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, GitMerge } from 'lucide-react';
+import {
+  formatClientStatusLabel,
+  formatTaxRegimeLabel,
+  formatVaultPortalLabel,
+} from '../../services/ui-labels';
 import type {
   DuplicateAction,
   DuplicateGroupReport,
@@ -14,17 +19,17 @@ export interface DuplicateConsoleSideBySideProps {
 }
 
 const FIELDS: ReadonlyArray<[keyof DuplicateSideBySideRecord, string]> = [
-  ['razonSocial', 'Razon Social'],
+  ['razonSocial', 'Razón Social'],
   ['lifecycleStatus', 'Estado'],
   ['posibleRetorno', 'Posible Retorno'],
-  ['regimen', 'Regimen'],
+  ['regimen', 'Régimen'],
   ['plameMode', 'PLAME'],
   ['esPrico', 'PRICO'],
   ['sireAfecto', 'SIRE'],
   ['dniTitular', 'DNI Titular'],
-  ['telefono', 'Telefono'],
-  ['direccion', 'Direccion'],
-  ['vaultSummary', 'Boveda (Sin Secretos)'],
+  ['telefono', 'Teléfono'],
+  ['direccion', 'Dirección'],
+  ['vaultSummary', 'Bóveda (Sin Secretos)'],
   ['tags', 'Etiquetas'],
   ['notesCount', 'Notas'],
 ];
@@ -32,14 +37,14 @@ const ACTION_LABELS: Record<DuplicateAction, string> = {
   CONSERVAR_A: 'Conservar A',
   CONSERVAR_B: 'Conservar B',
   FUSIONAR_INTELIGENTE: 'Fusionado',
-  UPSERT_ACTUALIZAR_EXISTENTE: 'Upsert',
+  UPSERT_ACTUALIZAR_EXISTENTE: 'Actualizar Existente',
   OMITIR_AMBAS: 'Omitido',
 };
 const BTNS: ReadonlyArray<[DuplicateAction, string, string]> = [
   ['CONSERVAR_A', 'Conservar A', 'importer-dup-btn-keep-a'],
   ['CONSERVAR_B', 'Conservar B', 'importer-dup-btn-keep-b'],
   ['FUSIONAR_INTELIGENTE', 'Fusionar Inteligente (Recomendado)', 'importer-dup-btn-merge'],
-  ['UPSERT_ACTUALIZAR_EXISTENTE', 'Actualizar Existente (Upsert)', 'importer-dup-btn-upsert'],
+  ['UPSERT_ACTUALIZAR_EXISTENTE', 'Actualizar Existente', 'importer-dup-btn-upsert'],
   ['OMITIR_AMBAS', 'Omitir Ambas', 'importer-dup-btn-omit'],
 ];
 
@@ -49,15 +54,17 @@ const fmtVault = (list: string[]) =>
     : list
         .map((item) => {
           const [portal = 'PORTAL', user = '-', state = 'EMPTY'] = item.split(':');
-          return `${portal} (${user}): ${state === 'SET' ? '(Presente — Cifrada al grabar)' : '(Vacia)'}`;
+          return `${formatVaultPortalLabel(portal)} (${user}): ${state === 'SET' ? '(Presente — Cifrada al grabar)' : '(Vacía)'}`;
         })
         .join(' | ');
 
 const fmtField = (rec: DuplicateSideBySideRecord, key: keyof DuplicateSideBySideRecord) => {
   if (key === 'vaultSummary') return fmtVault(rec.vaultSummary);
+  if (key === 'lifecycleStatus') return formatClientStatusLabel(rec.lifecycleStatus);
+  if (key === 'regimen') return formatTaxRegimeLabel(rec.regimen);
   if (key === 'tags') return rec.tags.join(', ') || '(Ninguna)';
-  if (typeof rec[key] === 'boolean') return rec[key] ? 'Si' : 'No';
-  return rec[key] === null ? '(Vacio)' : String(rec[key]);
+  if (typeof rec[key] === 'boolean') return rec[key] ? 'Sí' : 'No';
+  return rec[key] === null ? '(Vacío)' : String(rec[key]);
 };
 
 const mergePreview = (g: DuplicateGroupReport) => {
@@ -145,7 +152,11 @@ export function DuplicateConsoleSideBySide({
             <div>
               <span className="tabular-fiscal font-bold text-slate-900">RUC: {active.ruc}</span>
               <span className="ml-2 text-slate-600">
-                ({active.sourceKind} · {active.occurrenceCount} ocurrencias)
+                (
+                {active.sourceKind === 'INTRA_FILE'
+                  ? `Repetido ${active.occurrenceCount} veces en este Excel`
+                  : `Ya registrado en el estudio · ${active.occurrenceCount} coincidencias`}
+                )
               </span>
             </div>
             <span className="rounded bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-text">
@@ -194,11 +205,11 @@ export function DuplicateConsoleSideBySide({
           {preview && (activeAction === 'FUSIONAR_INTELIGENTE' || !activeAction) && (
             <div className="rounded-lg border border-brand-border bg-brand-soft p-2.5 text-[11px] text-brand-text">
               <p className="flex items-center gap-1 font-bold">
-                <GitMerge className="h-3.5 w-3.5" /> Vista previa Fusion Inteligente:
+                <GitMerge className="h-3.5 w-3.5" /> Vista previa Fusión Inteligente:
               </p>
               <p className="mt-1">
-                Estado: {preview.status} · Boveda unida: {preview.vaults} · Etiquetas:{' '}
-                {preview.tags} · Notas combinadas: {preview.notes}
+                Estado: {formatClientStatusLabel(preview.status)} · Bóveda unida: {preview.vaults} ·
+                Etiquetas: {preview.tags} · Notas combinadas: {preview.notes}
               </p>
             </div>
           )}

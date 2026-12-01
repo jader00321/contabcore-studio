@@ -57,11 +57,11 @@ export function TabObligationsEvidences({
     <div data-testid="client-360-panel-evidences" className="space-y-4">
       <div className="space-y-2">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-          Campanas y Obligaciones Activas ({campaigns.length})
+          Campañas y Obligaciones Activas ({campaigns.length})
         </h3>
         {campaigns.length === 0 ? (
           <p className="rounded border border-slate-200 bg-slate-50 p-3 text-center text-xs text-slate-500">
-            Sin campanas activas asignadas.
+            Sin campañas activas asignadas.
           </p>
         ) : (
           <div className="space-y-1.5">
@@ -135,7 +135,7 @@ export function TabObligationsEvidences({
                   <th className="px-2 py-1.5">Portal</th>
                   <th className="px-2 py-1.5">Archivo</th>
                   <th className="px-2 py-1.5">Usuario</th>
-                  <th className="px-2 py-1.5 text-right">Accion</th>
+                  <th className="px-2 py-1.5 text-right">Acción</th>
                 </tr>
               </thead>
               <tbody>

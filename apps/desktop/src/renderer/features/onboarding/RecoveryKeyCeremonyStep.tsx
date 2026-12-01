@@ -69,10 +69,12 @@ export function RecoveryKeyCeremonyStep({
       <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
         <div>
-          <p className="font-semibold">Ceremonia Obligatoria de Recovery Key Fisica (256 bits)</p>
+          <p className="font-semibold">
+            Ceremonia Obligatoria de Llave de Recuperación Física (256 bits)
+          </p>
           <p className="mt-0.5">
-            La VMK ha sido sellada con Windows DPAPI en esta PC. Guarde esta llave fuera del equipo
-            para recuperar la Boveda si el disco falla.
+            La llave maestra de la bóveda quedó protegida en este equipo Windows. Guarde esta llave
+            fuera del equipo para recuperar el estudio si el disco falla.
           </p>
         </div>
       </div>
@@ -127,11 +129,11 @@ export function RecoveryKeyCeremonyStep({
             onChange={(e) => setConfirmedSaved(e.target.checked)}
             className="h-4 w-4 rounded border-slate-400 accent-brand text-brand"
           />
-          <span>Confirmo que guarde la Recovery Key fuera de esta PC</span>
+          <span>Confirmo que guardé la Llave de Recuperación fuera de esta PC</span>
         </label>
 
         <label className="block text-xs font-medium text-slate-700">
-          Verificacion obligatoria: ingrese los ultimos 4 caracteres de su Recovery Key
+          Verificación obligatoria: ingrese los últimos 4 caracteres de su Llave de Recuperación
           <input
             type="text"
             maxLength={4}

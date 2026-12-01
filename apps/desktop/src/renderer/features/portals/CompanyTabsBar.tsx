@@ -26,7 +26,7 @@ export function CompanyTabsBar({
       <div
         data-testid="portal-tabs-strip"
         role="tablist"
-        aria-label="Pestanas Multi-Sesion"
+        aria-label="Pestañas Multi-Sesión"
         className="flex min-h-[40px] items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-2 py-1"
       >
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
@@ -56,7 +56,7 @@ export function CompanyTabsBar({
                   {tab.isHibernated && (
                     <Moon
                       data-testid={`portal-tab-hibernated-${tab.id}`}
-                      aria-label="Pestana hibernada"
+                      aria-label="Pestaña hibernada"
                       className="h-3.5 w-3.5 shrink-0 text-indigo-700"
                       strokeWidth={1.75}
                     />
@@ -66,7 +66,7 @@ export function CompanyTabsBar({
                 <button
                   type="button"
                   data-testid={`portal-tab-close-${tab.id}`}
-                  aria-label={`Cerrar pestana ${tab.razonSocial}`}
+                  aria-label={`Cerrar pestaña ${tab.razonSocial}`}
                   onClick={() => onCloseTab(tab.id)}
                   className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
                 >
@@ -98,7 +98,7 @@ export function CompanyTabsBar({
         >
           <span className="inline-flex items-center gap-1.5 font-medium">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={1.75} />
-            Mas de 8 pestanas abiertas ({tabs.length}): cierre o hiberne pestanas ociosas para
+            Más de 8 pestañas abiertas ({tabs.length}): cierre o hiberne pestañas ociosas para
             proteger la memoria del equipo.
           </span>
           <button

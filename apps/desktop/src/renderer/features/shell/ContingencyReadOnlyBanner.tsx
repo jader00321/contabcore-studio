@@ -40,11 +40,11 @@ export function ContingencyReadOnlyBanner({
             </span>
             <span className="text-amber-800">|</span>
             <span className="tabular-fiscal font-medium text-amber-900">
-              Ultima sync: {formatLastSyncRelative(lastSyncAt)}
+              Última sincronización: {formatLastSyncRelative(lastSyncAt)}
             </span>
             <span className="text-amber-800">|</span>
             <span className="tabular-fiscal font-medium text-amber-900">
-              Cache valido: {formatCacheValidityRemaining(cacheExpiresAt)}
+              Respaldo temporal válido: {formatCacheValidityRemaining(cacheExpiresAt)}
             </span>
           </div>
 
@@ -59,7 +59,7 @@ export function ContingencyReadOnlyBanner({
               className={`h-3.5 w-3.5 ${retrying ? 'animate-spin' : ''}`}
               strokeWidth={1.75}
             />
-            <span>{retrying ? 'Reconectando...' : 'Reintentar Conexion'}</span>
+            <span>{retrying ? 'Reconectando...' : 'Reintentar Conexión'}</span>
           </button>
         </div>
       )}
@@ -69,17 +69,17 @@ export function ContingencyReadOnlyBanner({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Cache Offline Purgado"
+            aria-label="Caché Local Purgado"
             data-testid="contingency-purge-modal"
             className="w-full max-w-md space-y-3 rounded-xl border border-red-300 bg-white p-5 shadow-2xl"
           >
             <div className="flex items-center gap-2 text-red-900">
               <ShieldAlert className="h-5 w-5 shrink-0" strokeWidth={1.75} />
-              <h3 className="text-sm font-bold">Cache Offline Purgado por Seguridad</h3>
+              <h3 className="text-sm font-bold">Caché Local Purgado por Seguridad</h3>
             </div>
             <p className="text-xs text-slate-700">{purgeNotice.message}</p>
             <p className="tabular-fiscal rounded bg-red-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-red-900">
-              Codigo de control: {purgeNotice.code}
+              Código de control: {purgeNotice.code}
             </p>
             <div className="flex justify-end gap-2 pt-1">
               <button

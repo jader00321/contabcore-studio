@@ -92,13 +92,13 @@ export function createOperationsBridge(
     },
     getCampaignItems: async (id, filters = {}) => {
       if (!transport.isLiveMode) {
-        throw new OperationsBridgeError('Campana no disponible sin conexion.');
+        throw new OperationsBridgeError('Campaña no disponible sin conexión.');
       }
       return send('GET', `/api/v1/campaigns/${enc(id)}/items`, undefined, filters);
     },
     linkCampaignEvidence: async ({ campaignId, itemId, ...body }) => {
       if (!transport.isLiveMode) {
-        throw new OperationsBridgeError('Vincular constancia requiere conexion.');
+        throw new OperationsBridgeError('Vincular constancia requiere conexión.');
       }
       return send(
         'POST',
@@ -108,7 +108,7 @@ export function createOperationsBridge(
     },
     updateCampaignItemStatus: async ({ campaignId, itemId, ...body }) => {
       if (!transport.isLiveMode) {
-        throw new OperationsBridgeError('Actualizar estado requiere conexion.');
+        throw new OperationsBridgeError('Actualizar estado requiere conexión.');
       }
       return send(
         'PATCH',

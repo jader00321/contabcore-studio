@@ -1,6 +1,7 @@
 import { AlertCircle, Laptop, Loader2, Network, Power, Server, ShieldCheck } from 'lucide-react';
 import type { AdminNodeRole, ServerAdminStatusDto } from '../../services/admin-bridge';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatNodeRoleLabel } from '../../services/ui-labels';
 
 export interface ServerOneClickCardProps {
   status: ServerAdminStatusDto | null;
@@ -26,14 +27,10 @@ export function ServerOneClickCard({
   const isRunning = status?.serverState === 'RUNNING';
   const guard = getMutationGuardProps(
     isContingencyOffline,
-    isRunning
-      ? 'Detener servidor local WAL con apagado limpio'
-      : 'Iniciar servidor local PC Principal',
+    isRunning ? 'Detener servidor local con apagado limpio' : 'Iniciar servidor local PC Principal',
   );
   const toggleDisabled = !isMainServer || guard.disabled || toggling;
-  const toggleTitle = !isMainServer
-    ? 'Operacion exclusiva de la PC Principal (SERVER_MAIN)'
-    : guard.title;
+  const toggleTitle = !isMainServer ? 'Operación exclusiva de la PC Principal' : guard.title;
 
   return (
     <section className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
@@ -43,7 +40,8 @@ export function ServerOneClickCard({
           <div>
             <h3 className="text-sm font-bold text-slate-900">Estado del Servidor (PC Principal)</h3>
             <p className="text-xs text-slate-600">
-              Puerto :{status?.port ?? 4820} · TLS Pinning P-256 · Modo nodo: {nodeRole}
+              Puerto :{status?.port ?? 4820} · Conexión cifrada · Modo:{' '}
+              {formatNodeRoleLabel(nodeRole)}
             </p>
           </div>
         </div>
@@ -106,11 +104,11 @@ export function ServerOneClickCard({
             ) : (
               <Power className="h-3.5 w-3.5" />
             )}
-            {isRunning ? 'Detener Servidor (Apagado Limpio WAL)' : 'Iniciar Servidor Local'}
+            {isRunning ? 'Detener Servidor (Apagado Limpio)' : 'Iniciar Servidor Local'}
           </button>
           {!isMainServer && (
             <span className="text-[11px] text-amber-800">
-              Control deshabilitado en terminal cliente ({nodeRole}).
+              Control deshabilitado en estación cliente ({formatNodeRoleLabel(nodeRole)}).
             </span>
           )}
         </div>
@@ -124,7 +122,7 @@ export function ServerOneClickCard({
           <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
           <span>
             {error.includes('EADDRINUSE')
-              ? `Puerto ocupado (EADDRINUSE): cierre otra instancia en el puerto ${status?.port ?? 4820} y reintente.`
+              ? `El puerto ${status?.port ?? 4820} está ocupado por otra instancia en ejecución (${error}).`
               : error}
           </span>
         </div>

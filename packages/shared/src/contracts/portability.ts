@@ -12,9 +12,9 @@ export const CERTIFIED_BRAND_ACCENT_PALETTE: readonly BrandAccentPreset[] = [
   { hex: '#1D4ED8', label: 'Azul Contable' },
   { hex: '#1E293B', label: 'Pizarra' },
   { hex: '#047857', label: 'Esmeralda' },
-  { hex: '#3730A3', label: 'Indigo' },
-  { hex: '#9F1239', label: 'Borgona' },
-  { hex: '#0F766E', label: 'Petroleo' },
+  { hex: '#3730A3', label: 'Índigo' },
+  { hex: '#9F1239', label: 'Borgoña' },
+  { hex: '#0F766E', label: 'Petróleo' },
 ];
 
 function srgbChannelToLinear(channelHex: string): number {

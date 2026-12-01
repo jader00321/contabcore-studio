@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
+import { formatClientStatusLabel } from '../../services/ui-labels';
 
 export interface LifecycleModalProps {
   open: boolean;
@@ -72,15 +73,15 @@ export function LifecycleModal({
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <p className="rounded bg-slate-100 px-3 py-2 font-medium text-slate-800">
-            Transicion: <strong>{currentStatus}</strong> a <strong>{targetStatus}</strong>
+            Transición: <strong>{formatClientStatusLabel(currentStatus)}</strong> a{' '}
+            <strong>{formatClientStatusLabel(targetStatus)}</strong>
           </p>
 
           {requiresBossApproval && (
             <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 p-2.5 text-red-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>
-                Baja definitiva o de oficio requiere aprobacion exclusiva de Jefe / Gerente
-                (SUPERADMIN).
+                Baja definitiva o de oficio requiere aprobación exclusiva del Jefe del Estudio.
               </span>
             </div>
           )}
@@ -100,7 +101,7 @@ export function LifecycleModal({
           )}
 
           <label className="block font-medium text-slate-700">
-            Motivo obligatorio del cambio (minimo 3 caracteres)
+            Motivo obligatorio del cambio (mínimo 3 caracteres)
             <textarea
               required
               minLength={3}
@@ -108,7 +109,7 @@ export function LifecycleModal({
               data-testid="lifecycle-reason-input"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Ej. Suspension temporal solicitada en ficha RUC"
+              placeholder="Ej. Suspensión temporal solicitada en ficha RUC"
               className="mt-1 w-full rounded-md border border-slate-300 p-2 text-xs text-slate-900"
             />
           </label>

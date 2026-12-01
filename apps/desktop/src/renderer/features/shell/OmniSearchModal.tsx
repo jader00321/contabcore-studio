@@ -128,7 +128,7 @@ export function OmniSearchModal({
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Buscar empresa por RUC, Razon Social, DNI o ir a modulo..."
+            placeholder="Buscar empresa por RUC, Razón Social, DNI o ir a módulo..."
             className="w-full text-sm text-slate-900 focus:outline-none"
           />
           <button type="button" onClick={onClose} aria-label="Cerrar buscador">
@@ -175,7 +175,7 @@ export function OmniSearchModal({
         </ul>
 
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2 text-[11px] text-slate-600">
-          <span>Enter: Abrir Portal / Modulo · Shift+Enter: Ficha 360</span>
+          <span>Enter: Abrir Portal / Módulo · Shift+Enter: Ficha 360</span>
           <span>Esc: Cerrar</span>
         </div>
       </div>

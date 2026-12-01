@@ -29,11 +29,11 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
       <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
         <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
           <ShieldAlert className="h-4 w-4 text-amber-700" />
-          Filas sin RUC o con Modulo 11 invalido ({p.pendingRucRows.length})
+          Filas sin RUC o con RUC inválido ({p.pendingRucRows.length})
         </h3>
         {p.pendingRucRows.length === 0 ? (
           <p className="text-xs font-medium text-emerald-800">
-            Todas las filas cuentan con RUC valido o resuelto.
+            Todas las filas cuentan con RUC válido o resuelto.
           </p>
         ) : (
           <div className="space-y-2">
@@ -47,7 +47,7 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
                 : res.action === 'FIX_RUC'
                   ? `RUC: ${res.fixedRuc}`
                   : res.action === 'IMPORT_AS_EN_TRAMITE'
-                    ? 'EN_TRAMITE'
+                    ? 'En Trámite'
                     : 'Omitida';
               return (
                 <div
@@ -76,14 +76,14 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
                       onChange={(e) =>
                         setDrafts((prev) => ({ ...prev, [row.rowKey]: e.target.value }))
                       }
-                      placeholder="Corregir RUC (11 digitos)"
+                      placeholder="Corregir RUC (11 dígitos)"
                       className="tabular-fiscal w-44 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                     />
                     {cleaned.length > 0 && (
                       <span
                         className={`text-[11px] font-semibold ${modOk ? 'text-emerald-700' : 'text-red-700'}`}
                       >
-                        {modOk ? 'Modulo 11 OK' : 'RUC invalido Mod 11'}
+                        {modOk ? 'RUC válido SUNAT' : 'Dígito verificador inválido'}
                       </span>
                     )}
                     <button
@@ -103,7 +103,7 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
                       onClick={() => p.onResolveRuc(row.rowKey, { action: 'IMPORT_AS_EN_TRAMITE' })}
                       className={`${BTN} border-slate-300 bg-white text-slate-800`}
                     >
-                      Importar como EN_TRAMITE (Sin RUC)
+                      Importar como En Trámite (Sin RUC)
                     </button>
                     <button
                       type="button"
@@ -124,7 +124,7 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
       <section className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-4">
         <h3 className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
           <AlertTriangle className="h-4 w-4 text-amber-700" />
-          Alertas de DNI numerico de 7 digitos ({dniWarnings.length})
+          Alertas de DNI numérico de 7 dígitos ({dniWarnings.length})
         </h3>
         {dniWarnings.length === 0 ? (
           <p className="text-xs text-slate-700">Sin alertas de cero inicial perdido en DNIs.</p>
@@ -169,7 +169,7 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
       <section className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
         <p className="flex items-center gap-1.5 font-bold text-slate-900">
           <FileWarning className="h-4 w-4 text-slate-600" />
-          Formulas rotas (#REF! / #VALUE!) neutralizadas a NULL ({formulaWarnings.length})
+          Fórmulas inválidas (#REF! / #VALUE!) limpiadas automáticamente ({formulaWarnings.length})
         </p>
         {formulaWarnings.length > 0 && (
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[11px] text-slate-600">

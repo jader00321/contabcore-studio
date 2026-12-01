@@ -143,7 +143,7 @@ describe('F2-S3 NotificationPopover en 3 pestanas y OverlayOcclusionProvider', (
 
     // Cambiar a Sistema -> version LAN y boton Actualizar y Reiniciar habilitado en LAN
     await user.click(tabSistema);
-    expect(screen.getByText('Actualizacion LAN v0.2.0 disponible')).toBeInTheDocument();
+    expect(screen.getByText('Actualización LAN v0.2.0 disponible')).toBeInTheDocument();
     const updateBtn = screen.getByTestId('notif-btn-update-restart');
     expect(updateBtn).toBeEnabled();
 

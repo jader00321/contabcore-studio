@@ -63,14 +63,14 @@ export function WorkerOrdersAndFindingsView(p: WorkerOrdersAndFindingsViewProps)
         <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
           <Megaphone className="h-4 w-4 text-brand" strokeWidth={1.75} />
           <h2 className="text-sm font-bold text-slate-900">
-            Mis Ordenes Directas ({sortedOrders.length})
+            Mis Órdenes Directas ({sortedOrders.length})
           </h2>
         </div>
 
         {sortedOrders.length === 0 ? (
           <p className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-6 text-xs text-slate-600">
             <CheckCircle2 className="h-4 w-4 text-emerald-700" strokeWidth={1.75} />
-            Sin Ordenes Directas pendientes.
+            Sin Órdenes Directas pendientes.
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -154,7 +154,7 @@ export function WorkerOrdersAndFindingsView(p: WorkerOrdersAndFindingsViewProps)
                         data-testid="worker-order-complete-note-input"
                         value={compNote}
                         onChange={(e) => setCompNote(e.target.value)}
-                        placeholder="Nota de cierre (min. 5 caracteres si no adjunta archivo)..."
+                        placeholder="Nota de cierre (mín. 5 caracteres si no adjunta archivo)..."
                         className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                       />
                       <div className="flex justify-end gap-2">

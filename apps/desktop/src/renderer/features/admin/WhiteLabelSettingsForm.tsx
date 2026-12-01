@@ -57,7 +57,7 @@ export function WhiteLabelSettingsForm({
   const rucTrim = form.studioRuc.trim();
   const rucInvalid = rucTrim.length > 0 && !isValidRucMod11(rucTrim);
   const contrastOk = isBrandAccentWcagCompliant(form.brandAccentHex);
-  const guard = getMutationGuardProps(isContingencyOffline, 'Guardar configuracion Marca Blanca');
+  const guard = getMutationGuardProps(isContingencyOffline, 'Guardar configuración Marca Blanca');
 
   const handleSubmit = async (evt: FormEvent<HTMLFormElement>) => {
     evt.preventDefault();
@@ -75,21 +75,21 @@ export function WhiteLabelSettingsForm({
         shiftEndTimePet: form.shiftEndTimePet,
         brandAccentHex: form.brandAccentHex.trim(),
       });
-      setNotice('Configuracion Marca Blanca guardada correctamente.');
+      setNotice('Configuración Marca Blanca guardada correctamente.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error guardando configuracion.');
+      setError(err instanceof Error ? err.message : 'Error guardando configuración.');
     } finally {
       setSaving(false);
     }
   };
 
   const fields = [
-    ['studioName', 'Razon Social Estudio', 'text', true, 'admin-whitelabel-name-input'],
-    ['studioRuc', 'RUC Estudio (Modulo 11)', 'text', false, 'admin-whitelabel-ruc-input'],
+    ['studioName', 'Razón Social Estudio', 'text', true, 'admin-whitelabel-name-input'],
+    ['studioRuc', 'RUC Estudio (Módulo 11)', 'text', false, 'admin-whitelabel-ruc-input'],
     ['commercialBrand', 'Nombre Comercial', 'text', true, undefined],
-    ['downloadsRootPath', 'Ruta Raiz Descargas (Carpeta_Estudio)', 'text', true, undefined],
+    ['downloadsRootPath', 'Ruta Raíz Descargas (Carpeta Estudio)', 'text', true, undefined],
     ['logoPath', 'Logo Corporativo (Ruta local)', 'text', false, undefined],
-    ['shiftEndTimePet', 'Fin de Turno (America/Lima PET)', 'time', true, undefined],
+    ['shiftEndTimePet', 'Fin de Turno (Hora Perú)', 'time', true, undefined],
   ] as const;
 
   return (
@@ -101,7 +101,7 @@ export function WhiteLabelSettingsForm({
         onActivateLicense={
           onActivateLicense ??
           (async () => {
-            throw new Error('Activacion no conectada.');
+            throw new Error('Activación no conectada.');
           })
         }
         onStartTrial={onStartTrial}
@@ -114,9 +114,7 @@ export function WhiteLabelSettingsForm({
       >
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2.5">
           <Palette className="h-4 w-4 text-brand" strokeWidth={1.75} />
-          <h3 className="text-sm font-bold text-slate-900">
-            Identidad del Estudio (studio_settings)
-          </h3>
+          <h3 className="text-sm font-bold text-slate-900">Identidad del Estudio</h3>
         </div>
 
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -140,7 +138,7 @@ export function WhiteLabelSettingsForm({
             data-testid="whitelabel-loading-notice"
             className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"
           >
-            Cargando Marca Blanca desde SQLite...
+            Cargando identidad del estudio...
           </p>
         )}
 
@@ -159,7 +157,7 @@ export function WhiteLabelSettingsForm({
           >
             <AlertTriangle className="h-4 w-4 shrink-0" />
             {rucInvalid
-              ? 'El RUC ingresado no cumple el digito verificador Modulo 11 SUNAT.'
+              ? 'El RUC ingresado no cumple el dígito verificador Módulo 11 SUNAT.'
               : 'Contraste menor a WCAG 4.5:1.'}
           </div>
         )}

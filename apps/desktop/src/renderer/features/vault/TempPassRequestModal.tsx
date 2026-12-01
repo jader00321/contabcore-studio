@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, KeyRound, X } from 'lucide-react';
 import { TEMP_PASS_DURATIONS, type TempPassDuration } from '@contabcore/shared';
+import { formatVaultPortalLabel } from '../../services/ui-labels';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 
 export interface TempPassRequestModalProps {
@@ -17,7 +18,7 @@ const DURATION_OPTIONS: Readonly<Record<TempPassDuration, string>> = {
   '15_MIN': '15 min',
   '30_MIN': '30 min',
   '2_HOURS': '2 h',
-  END_OF_SHIFT: 'Fin de turno (19:00 America/Lima)',
+  END_OF_SHIFT: 'Fin de turno (19:00 Lima)',
 };
 
 const OVERLAY_ID = 'temp-pass-request-modal';
@@ -134,12 +135,13 @@ export function TempPassRequestModal({
           className="space-y-3 text-xs"
         >
           <p className="rounded bg-slate-100 px-3 py-2 text-slate-700">
-            Portal objetivo: <strong className="tabular-fiscal">{portalCode}</strong>. El Contador
-            Principal o Jefe aprobara la ventana exacta en reloj servidor.
+            Portal objetivo:{' '}
+            <strong className="tabular-fiscal">{formatVaultPortalLabel(portalCode)}</strong>. El
+            Contador Principal o Jefe del Estudio aprobará la ventana exacta en reloj del servidor.
           </p>
 
           <label className="block font-medium text-slate-800">
-            Duracion sugerida
+            Duración sugerida
             <select
               value={durationPreset}
               data-testid="temp-pass-duration-select"
@@ -156,7 +158,7 @@ export function TempPassRequestModal({
           </label>
 
           <label className="block font-medium text-slate-800">
-            Motivo obligatorio (minimo 5 caracteres)
+            Motivo obligatorio (mínimo 5 caracteres)
             <textarea
               required
               minLength={5}
@@ -170,8 +172,8 @@ export function TempPassRequestModal({
             />
             <span className="mt-1 block text-[11px] text-slate-500">
               {reasonValid
-                ? 'Motivo valido para auditoria.'
-                : `Faltan ${Math.max(0, 5 - trimmedReason.length)} caracteres minimo.`}
+                ? 'Motivo válido para auditoría.'
+                : `Faltan ${Math.max(0, 5 - trimmedReason.length)} caracteres mínimo.`}
             </span>
           </label>
 

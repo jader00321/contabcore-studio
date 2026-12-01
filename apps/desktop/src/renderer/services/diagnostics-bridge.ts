@@ -81,17 +81,17 @@ export function createDiagnosticsBridge(
             schemaVersion: '001',
             dbLocalPath: 'contabcore.sqlite',
             readOnlyUri: 'file:contabcore.sqlite?mode=ro',
-            vaultEncryptionNote: 'Cifrado AES-256-GCM activo en vault_entries.',
+            vaultEncryptionNote: 'Cifrado de seguridad activo en bóveda.',
           },
     authenticateTechSupport: async ({ username, technicalKey, deviceId }) => {
       if (!transport.isLiveMode) {
-        if (technicalKey.trim().length < 6) throw new Error('Llave tecnica invalida.');
+        if (technicalKey.trim().length < 6) throw new Error('Llave técnica inválida.');
         return {
           accessToken: 'local-tech-session-token',
           user: {
             id: '00000000-0000-4000-8000-000000000099',
             username: username.trim() || 'tech',
-            fullName: 'Soporte Tecnico',
+            fullName: 'Soporte Técnico',
             role: 'TECH_SUPPORT',
             canViewSecretsDirect: false,
             secretScope: 'NONE',
@@ -110,7 +110,7 @@ export function createDiagnosticsBridge(
       });
       const accessToken = res.accessToken ?? res.token ?? '';
       if (res.user.role !== 'TECH_SUPPORT' || !accessToken) {
-        throw new Error('La credencial no corresponde al rol TECH_SUPPORT.');
+        throw new Error('La credencial no corresponde al rol Soporte Técnico.');
       }
       return { accessToken, user: res.user };
     },

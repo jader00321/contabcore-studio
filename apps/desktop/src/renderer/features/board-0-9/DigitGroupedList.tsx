@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { CheckCircle2, ChevronDown, ChevronRight, Clock3, RotateCcw } from 'lucide-react';
 import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
 import { getDefaultPortalForClient, type BoardClientItem } from '../../hooks/useWorkspaceStore';
+import { formatTaxRegimeLabel } from '../../services/ui-labels';
 import { getClientRowTestId, getDueDateLabelForDigit } from './board-filters';
 import { ClientRowActions } from './ClientRowActions';
 
@@ -92,7 +93,7 @@ export function DigitGroupedList({
           )}
           <span className="truncate font-semibold text-slate-900">{client.razonSocial}</span>
           <span className="shrink-0 rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-800">
-            {client.regimen}
+            {formatTaxRegimeLabel(client.regimen)}
           </span>
           {client.sireAfecto && (
             <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">
@@ -153,7 +154,7 @@ export function DigitGroupedList({
               ) : (
                 <ChevronDown className="h-4 w-4" />
               )}
-              <span>EN TRAMITE SIN RUC</span>
+              <span>EN TRÁMITE SIN RUC</span>
             </span>
             <span className="tabular-fiscal text-[11px] font-medium">
               {clientsWithoutDigit.length} empresas
@@ -187,7 +188,7 @@ export function DigitGroupedList({
                 ) : (
                   <ChevronDown className="h-4 w-4 text-slate-600" strokeWidth={1.75} />
                 )}
-                <span>DIGITO {digit}</span>
+                <span>DÍGITO {digit}</span>
                 <span className="tabular-fiscal font-medium text-slate-600">
                   Vence: {getDueDateLabelForDigit(periodYm, digit)}
                 </span>
@@ -198,7 +199,7 @@ export function DigitGroupedList({
                 </span>
                 {groupClients.length > 0 && presented === groupClients.length && (
                   <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">
-                    <CheckCircle2 className="h-3 w-3" strokeWidth={1.75} /> Al dia
+                    <CheckCircle2 className="h-3 w-3" strokeWidth={1.75} /> Al día
                   </span>
                 )}
               </span>

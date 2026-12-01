@@ -45,9 +45,9 @@ export function CreateCampaignModal({
         onSubmit={handleSubmit}
         className="w-full max-w-md space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-xl"
       >
-        <h3 className="text-sm font-bold text-slate-900">Nueva Campana Mensual ({periodYm})</h3>
+        <h3 className="text-sm font-bold text-slate-900">Nueva Campaña Mensual ({periodYm})</h3>
         <label className="block font-medium text-slate-700">
-          Tipo de Campana
+          Tipo de Campaña
           <select
             value={campaignType}
             onChange={(e) => {

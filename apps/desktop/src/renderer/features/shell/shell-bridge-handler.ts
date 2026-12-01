@@ -36,7 +36,7 @@ export function applyShellIpcEvent(event: IpcEventPushPayload, ctx: ShellBridgeE
     ctx.pushNotification({
       id: `update-${event.version}`,
       tab: 'system',
-      title: `Actualizacion LAN v${event.version} disponible`,
+      title: `Actualización LAN v${event.version} disponible`,
       detail: event.releaseNotes ?? 'Lista para aplicar desde servidor local.',
       createdAt: now,
     });

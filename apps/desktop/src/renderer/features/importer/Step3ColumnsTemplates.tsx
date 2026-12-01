@@ -25,7 +25,13 @@ export interface Step3ColumnsTemplatesProps {
   onNext: () => void;
 }
 
-const TYPES: CustomFieldType[] = ['TEXT', 'NUMBER', 'DATE', 'BOOLEAN', 'SELECT'];
+const TYPE_OPTIONS: ReadonlyArray<[CustomFieldType, string]> = [
+  ['TEXT', 'Texto'],
+  ['NUMBER', 'Número'],
+  ['DATE', 'Fecha'],
+  ['BOOLEAN', 'Sí / No'],
+  ['SELECT', 'Lista de opciones'],
+];
 const INP = 'rounded border border-slate-300 bg-white px-2 py-1 text-xs';
 const PRI = 'rounded bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50';
 const SEC =
@@ -64,7 +70,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
     ...STATIC_MAPPING_OPTIONS,
     ...p.customFields.map((f): [string, string] => [
       `custom:${f.fieldKey}`,
-      `${f.label} (${f.fieldType})`,
+      `${f.label} (Campo personalizado)`,
     ]),
   ];
   const actDis = isCustom ? !label.trim() : p.isOffline || p.tplStatus.saving || !tplName.trim();
@@ -89,7 +95,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular-fiscal rounded bg-emerald-50 px-2 py-1 font-semibold text-emerald-800">
-            Auto-deteccion: {pct}%
+            Auto-detección: {pct}%
           </span>
           <button
             type="button"
@@ -97,7 +103,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
             onClick={() => tog('custom')}
             className={SEC}
           >
-            <Plus className="h-3.5 w-3.5" /> Nuevo Campo Dinamico
+            <Plus className="h-3.5 w-3.5" /> Nuevo Campo Dinámico
           </button>
           <button
             type="button"
@@ -122,7 +128,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
             value={isCustom ? label : tplName}
             onChange={(e) => (isCustom ? setLabel(e.target.value) : setTplName(e.target.value))}
             placeholder={
-              isCustom ? 'Nombre campo (custom_field_defs)' : 'Nombre plantilla (import_templates)'
+              isCustom ? 'Nombre del campo adicional' : 'Nombre de plantilla reutilizable'
             }
             className={`flex-1 ${INP}`}
           />
@@ -133,8 +139,10 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
               onChange={(e) => setType(e.target.value as CustomFieldType)}
               className={INP}
             >
-              {TYPES.map((t) => (
-                <option key={t}>{t}</option>
+              {TYPE_OPTIONS.map(([val, lbl]) => (
+                <option key={val} value={val}>
+                  {lbl}
+                </option>
               ))}
             </select>
           ) : (
@@ -175,7 +183,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
               <tr>
                 <th className="px-3 py-2">Columna Excel</th>
                 <th className="px-3 py-2">Muestra Real</th>
-                <th className="px-3 py-2">Conf.</th>
+                <th className="px-3 py-2">Coincidencia</th>
                 <th className="px-3 py-2">Campo ContabCore</th>
               </tr>
             </thead>
@@ -218,7 +226,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
           Paso 2
         </button>
         <button type="button" data-testid="importer-next-btn" onClick={p.onNext} className={PRI}>
-          Ejecutar Saneamiento y Dry-Run
+          Ejecutar Limpieza y Revisión Final
         </button>
       </div>
     </div>

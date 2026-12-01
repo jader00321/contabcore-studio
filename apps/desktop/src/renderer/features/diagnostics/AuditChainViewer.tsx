@@ -36,20 +36,18 @@ export function AuditChainViewer({
   onVerifyChain,
 }: AuditChainViewerProps) {
   const isSuperAdmin = currentUser.role === 'SUPERADMIN';
-  const verifyGuard = getMutationGuardProps(isContingencyOffline, 'Verificar cadena SHA-256');
+  const verifyGuard = getMutationGuardProps(isContingencyOffline, 'Verificar integridad');
   const items = logsData?.items ?? [];
 
   return (
     <div className="flex flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white p-3 shadow-sm">
         <div>
-          <h2 className="text-sm font-bold text-slate-900">
-            Bitacora Inmutable append-only (audit_logs)
-          </h2>
+          <h2 className="text-sm font-bold text-slate-900">Bitácora de Seguridad Inmutable</h2>
           <p className="text-xs text-slate-600">
             {isSuperAdmin
-              ? 'Vista global completa encadenada por prev_hash -> entry_hash.'
-              : 'Vista operativa de equipo: eventos tecnicos, boveda y acciones SUPERADMIN excluidos.'}
+              ? 'Vista global completa con verificación criptográfica de integridad.'
+              : 'Vista operativa de equipo: eventos técnicos, bóveda y acciones del Jefe del Estudio excluidos.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -103,13 +101,13 @@ export function AuditChainViewer({
           <div>
             <p className="font-bold">
               {verifyResult.valid
-                ? `Cadena SHA-256 integra (${verifyResult.totalEntries} asientos verificados)`
-                : `ALERTA CRITICA: ruptura criptografica detectada en seq #${verifyResult.brokenAtSeq ?? '?'}`}
+                ? `Cadena criptográfica íntegra (${verifyResult.totalEntries} asientos verificados)`
+                : `ALERTA CRÍTICA: ruptura criptográfica detectada en seq #${verifyResult.brokenAtSeq ?? '?'}`}
             </p>
             <p className="mt-0.5 text-[11px]">
               {verifyResult.valid
-                ? `Verificacion completada: ${verifyResult.verifiedAt}`
-                : (verifyResult.reason ?? 'Discrepancia de secuencia o hash en audit_logs.')}
+                ? `Verificación completada: ${verifyResult.verifiedAt}`
+                : (verifyResult.reason ?? 'Discrepancia de secuencia o integridad en bitácora.')}
             </p>
           </div>
         </div>
@@ -177,13 +175,13 @@ export function AuditChainViewer({
             {loading && items.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
-                  Cargando bitacora inmutable...
+                  Cargando bitácora inmutable...
                 </td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
-                  Sin asientos de auditoria para los filtros actuales.
+                  Sin asientos de auditoría para los filtros actuales.
                 </td>
               </tr>
             ) : (

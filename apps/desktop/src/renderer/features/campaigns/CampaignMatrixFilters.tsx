@@ -33,7 +33,7 @@ export function CampaignMatrixFilters({
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs">
       <select
-        aria-label="Filtrar por estado de semaforo"
+        aria-label="Filtrar por estado de semáforo"
         data-testid="campaigns-filter-semaphore"
         value={semaphoreFilter}
         onChange={(e) => onChangeSemaphoreFilter(e.target.value as SemaphoreStatus | 'ALL')}
@@ -48,7 +48,7 @@ export function CampaignMatrixFilters({
       </select>
 
       <select
-        aria-label="Filtrar por ultimo digito"
+        aria-label="Filtrar por último dígito"
         data-testid="campaigns-filter-digit"
         value={digitFilter === 'ALL' ? 'ALL' : String(digitFilter)}
         onChange={(e) =>
@@ -56,10 +56,10 @@ export function CampaignMatrixFilters({
         }
         className={`tabular-fiscal ${selCls}`}
       >
-        <option value="ALL">Digito 0-9 (Todos)</option>
+        <option value="ALL">Dígito 0-9 (Todos)</option>
         {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
           <option key={d} value={d}>
-            Digito {d}
+            Dígito {d}
           </option>
         ))}
       </select>
@@ -88,11 +88,11 @@ export function CampaignMatrixFilters({
         />
         <input
           type="search"
-          aria-label="Buscar contribuyente en campana"
+          aria-label="Buscar contribuyente en campaña"
           data-testid="campaigns-filter-search"
           value={searchFilter}
           onChange={(e) => onChangeSearchFilter(e.target.value)}
-          placeholder="Buscar RUC o razon social..."
+          placeholder="Buscar RUC o razón social..."
           className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-2.5 text-xs"
         />
       </label>

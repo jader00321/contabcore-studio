@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Users, X } from 'lucide-react';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatUserRoleLabel } from '../../services/ui-labels';
 import type {
   AssignmentRoleType,
   AssignPortfolioBulkInput,
@@ -20,8 +21,8 @@ export interface BulkPortfolioAssignModalProps {
 
 const MODES = [
   ['TAG', 'Por Etiqueta'],
-  ['DIGIT', 'Por Digito 0-9'],
-  ['MANUAL', 'Seleccion Manual'],
+  ['DIGIT', 'Por Dígito 0-9'],
+  ['MANUAL', 'Selección Manual'],
 ] as const;
 
 /** Modal protegido por OverlayOcclusionProvider para Asignacion Masiva por etiqueta, digito o seleccion. */
@@ -82,11 +83,11 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
           <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
             <Users className="h-4 w-4 text-brand" strokeWidth={1.75} />
-            Asignacion Masiva de Carteras
+            Asignación Masiva de Carteras
           </span>
           <button
             type="button"
-            aria-label="Cerrar asignacion masiva"
+            aria-label="Cerrar asignación masiva"
             onClick={p.onCancel}
             className="rounded p-1 text-slate-500 hover:bg-slate-100"
           >
@@ -105,7 +106,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
             >
               {eligibleUsers.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.fullName} ({u.role})
+                  {u.fullName} ({formatUserRoleLabel(u.role)})
                 </option>
               ))}
             </select>
@@ -117,9 +118,9 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
               onChange={(e) => setAssignmentRole(e.target.value as AssignmentRoleType)}
               className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
             >
-              <option value="PRIMARY_ACCOUNTANT">PRIMARY_ACCOUNTANT</option>
-              <option value="BACKUP_SUPPORT">BACKUP_SUPPORT</option>
-              <option value="TRUSTED_ADMIN_SCOPE">TRUSTED_ADMIN_SCOPE</option>
+              <option value="PRIMARY_ACCOUNTANT">Contador Responsable</option>
+              <option value="BACKUP_SUPPORT">Contador de Apoyo</option>
+              <option value="TRUSTED_ADMIN_SCOPE">Alcance de Supervisión</option>
             </select>
           </label>
         </div>
@@ -159,7 +160,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
 
         {mode === 'DIGIT' && (
           <label className="block font-medium text-slate-700">
-            Ultimo Digito SUNAT (0-9)
+            Último Dígito SUNAT (0-9)
             <select
               data-testid="bulk-assign-digit-select"
               value={digit}
@@ -168,7 +169,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
             >
               {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
                 <option key={d} value={d}>
-                  Digito {d}
+                  Dígito {d}
                 </option>
               ))}
             </select>
@@ -218,7 +219,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
             title={guard.title}
             className="rounded-lg bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
           >
-            {p.busy ? 'Asignando...' : 'Confirmar Asignacion'}
+            {p.busy ? 'Asignando...' : 'Confirmar Asignación'}
           </button>
         </div>
       </form>

@@ -22,7 +22,7 @@ export const getClientRowTestId = (client: Pick<BoardClientItem, 'id' | 'ruc'>):
 /** Calcula etiqueta de fecha de vencimiento SUNAT por periodo AAAA-MM y digito 0..9. */
 export function getDueDateLabelForDigit(periodYm: string, digit: number): string {
   const match = /^(\d{4})-(\d{2})$/.exec(periodYm);
-  if (!match) return `Digito ${digit}`;
+  if (!match) return `Dígito ${digit}`;
   let year = Number(match[1]);
   let month = Number(match[2]) + 1;
   if (month > 12) {

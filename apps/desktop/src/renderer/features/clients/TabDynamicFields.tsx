@@ -28,7 +28,7 @@ export function TabDynamicFields({
       >
         <SlidersHorizontal className="mb-2 h-7 w-7 text-slate-400" strokeWidth={1.75} />
         <p className="text-xs font-medium text-slate-600">
-          Sin campos dinamicos configurados por el estudio.
+          Sin campos dinámicos configurados por el estudio.
         </p>
       </div>
     );

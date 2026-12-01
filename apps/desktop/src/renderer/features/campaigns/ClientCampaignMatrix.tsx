@@ -54,7 +54,7 @@ export function ClientCampaignMatrix({
       }),
     [digitFilter, items, responsibleFilter, searchFilter, semaphoreFilter],
   );
-  const linkGuard = getMutationGuardProps(isContingencyOffline, 'Vincular constancia a campana');
+  const linkGuard = getMutationGuardProps(isContingencyOffline, 'Vincular constancia a campaña');
   const launchBlocked = isContingencyOffline && userRole === 'ACCOUNTANT_WORKER';
 
   return (
@@ -80,11 +80,11 @@ export function ClientCampaignMatrix({
           <thead className="bg-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-700">
             <tr>
               <th className="sticky left-0 z-20 border-b border-r border-slate-200 bg-slate-100 px-3 py-2">
-                RUC + Razon Social
+                RUC + Razón Social
               </th>
-              <th className={`${thCls} text-center`}>Dig.</th>
+              <th className={`${thCls} text-center`}>Díg.</th>
               <th className={thCls}>Vencimiento</th>
-              <th className={thCls}>Estado Semaforo</th>
+              <th className={thCls}>Estado Semáforo</th>
               <th className={thCls}>Evidencia / Orden</th>
               <th className={`${thCls} text-right`}>Acciones</th>
             </tr>
@@ -105,7 +105,7 @@ export function ClientCampaignMatrix({
             ) : sortedFiltered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-6 text-center text-xs text-slate-600">
-                  Ningun contribuyente coincide con los filtros de la campana.
+                  Ningún contribuyente coincide con los filtros de la campaña.
                 </td>
               </tr>
             ) : (

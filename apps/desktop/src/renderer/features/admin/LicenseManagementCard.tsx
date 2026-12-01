@@ -12,6 +12,7 @@ import {
 import type { UserRole } from '@contabcore/shared';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatLicenseBadgeLabel } from '../../services/ui-labels';
 import {
   buildLicenseBanners,
   PLAN_MAX_DEVICES,
@@ -85,7 +86,7 @@ export function LicenseManagementCard({
     if (guard.disabled || submitting) return;
     const file = fileRef.current?.files?.[0];
     const payload = licContent.trim() || (file ? (await readLicTextSafe(file)).trim() : '');
-    if (!payload) return setError('Seleccione un archivo .lic valido antes de activar.');
+    if (!payload) return setError('Seleccione un archivo .lic válido antes de activar.');
     await runAction(
       async () => {
         await onActivateLicense(payload);
@@ -109,18 +110,22 @@ export function LicenseManagementCard({
         <div className="flex items-center gap-2">
           <BadgeCheck className="h-4 w-4 shrink-0" strokeWidth={2} />
           <h3 className="text-sm font-bold">
-            Licenciamiento Offline Ed25519 — {planTier} ({lifecycleState})
+            Licencia del Estudio — {formatLicenseBadgeLabel(planTier, lifecycleState)}
           </h3>
         </div>
-        <span className="font-mono text-xs font-semibold">
-          Modo: {license?.mode ?? 'PILOT_OPEN'} | Ciclo: {license?.billingCycle ?? 'PILOT'} |
-          Limite: {deviceLimit} PCs
+        <span className="tabular-fiscal text-xs font-semibold">
+          {license?.mode === 'COMMERCIAL_SIGNED'
+            ? 'Licencia Comercial'
+            : license?.mode === 'COMMERCIAL_OFFLINE_GRACE'
+              ? 'Periodo de Gracia'
+              : 'Edición Piloto'}{' '}
+          · Límite: {deviceLimit} PCs
         </span>
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs">
         <span className="inline-flex items-center gap-1">
           <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
-          Dias restantes: {license?.daysRemaining ?? 'Sin limite'}
+          Días restantes: {license?.daysRemaining ?? 'Sin límite'}
         </span>
         <span>Gracia restante: {license?.graceDaysRemaining ?? 0} d</span>
         {license?.studioName && <span>Titular: {license.studioName}</span>}
@@ -173,12 +178,16 @@ export function LicenseManagementCard({
             disabled={guard.disabled || submitting}
             title={guard.title}
             onClick={() =>
-              void runAction(() => onStartTrial!(15), 'Periodo TRIAL iniciado.', 'Error TRIAL.')
+              void runAction(
+                () => onStartTrial!(15),
+                'Periodo de prueba iniciado.',
+                'No se pudo iniciar el periodo de prueba.',
+              )
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
-            Iniciar Evaluacion Gratuita
+            Iniciar Evaluación Gratuita
           </button>
         )}
       </div>

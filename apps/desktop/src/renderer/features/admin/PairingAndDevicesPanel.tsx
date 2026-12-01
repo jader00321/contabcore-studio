@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Clock, KeyRound, Laptop, Link2, Loader2, ShieldOff } from 'lucide-react';
 import type { PairedDeviceDto, PairingCodeDto } from '../../services/admin-bridge';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatNodeRoleLabel } from '../../services/ui-labels';
 
 export interface PairingAndDevicesPanelProps {
   pairingCode: PairingCodeDto | null;
@@ -15,13 +16,6 @@ export interface PairingAndDevicesPanelProps {
   onRevokeDevice: (deviceId: string) => Promise<void>;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  SERVER_MAIN: 'PC Principal',
-  CLIENT_LAN: 'LAN',
-  CLIENT_REMOTE: 'Remoto',
-  CLIENT_HYBRID_BOSS: 'Hibrida',
-};
-
 function formatRemaining(expiresAtIso: string, nowMs: number): string {
   const diffSec = Math.max(0, Math.floor((Date.parse(expiresAtIso) - nowMs) / 1000));
   const m = Math.floor(diffSec / 60);
@@ -29,7 +23,7 @@ function formatRemaining(expiresAtIso: string, nowMs: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-/** Panel de codigo de emparejamiento 6 digitos (TTL 05:00) y offboarding 1-clic de paired_devices. */
+/** Panel de codigo de vinculacion 6 digitos (TTL 05:00) y revocacion 1-clic de equipos autorizados. */
 export function PairingAndDevicesPanel({
   pairingCode,
   devices,
@@ -44,11 +38,11 @@ export function PairingAndDevicesPanel({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const genGuard = getMutationGuardProps(
     isContingencyOffline,
-    'Generar codigo de emparejamiento 6 digitos',
+    'Generar código de vinculación de 6 dígitos',
   );
   const revGuard = getMutationGuardProps(
     isContingencyOffline,
-    'Revocar equipo emparejado inmediatamente',
+    'Revocar equipo autorizado inmediatamente',
   );
 
   useEffect(() => {
@@ -70,7 +64,7 @@ export function PairingAndDevicesPanel({
               Emparejamiento y Equipos Autorizados
             </h3>
             <p className="text-xs text-slate-600">
-              Codigos efimeros de 6 digitos (05:00) y offboarding inmediato con purga remota.
+              Códigos temporales de 6 dígitos (05:00) y revocación inmediata con limpieza remota.
             </p>
           </div>
         </div>
@@ -87,7 +81,7 @@ export function PairingAndDevicesPanel({
           ) : (
             <KeyRound className="h-3.5 w-3.5" />
           )}
-          Generar Nuevo Codigo 6 Digitos
+          Generar Nuevo Código 6 Dígitos
         </button>
       </div>
 
@@ -98,7 +92,7 @@ export function PairingAndDevicesPanel({
         >
           <div>
             <p className="text-[11px] font-medium text-brand-text">
-              Codigo de vinculacion vigente:
+              Código de vinculación vigente:
             </p>
             <p className="tabular-fiscal font-mono text-lg font-bold tracking-widest text-brand-text">
               {pairingCode.code.slice(0, 3)} {pairingCode.code.slice(3)}
@@ -112,14 +106,12 @@ export function PairingAndDevicesPanel({
       )}
 
       <div className="mt-3">
-        <p className="mb-2 text-xs font-semibold text-slate-700">
-          Equipos registrados (paired_devices)
-        </p>
+        <p className="mb-2 text-xs font-semibold text-slate-700">Equipos autorizados</p>
         {loadingDevices && devices.length === 0 ? (
-          <p className="py-4 text-center text-xs text-slate-500">Cargando equipos emparejados...</p>
+          <p className="py-4 text-center text-xs text-slate-500">Cargando equipos vinculados...</p>
         ) : devices.length === 0 ? (
           <p className="rounded-lg border border-dashed border-slate-300 py-4 text-center text-xs text-slate-500">
-            Sin terminales cliente registradas todavia.
+            Sin estaciones de trabajo registradas todavía.
           </p>
         ) : (
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
@@ -144,7 +136,7 @@ export function PairingAndDevicesPanel({
                         </span>
                       </p>
                       <p className="text-[11px] text-slate-600">
-                        Rol: {ROLE_LABELS[d.nodeRole] ?? d.nodeRole} ·{' '}
+                        Rol: {formatNodeRoleLabel(d.nodeRole)} ·{' '}
                         {d.isRevoked ? 'Revocado' : 'Activo'}
                       </p>
                     </div>

@@ -15,6 +15,7 @@ import type {
   UpdateAdminUserPolicyInput,
 } from '../../services/admin-bridge';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatUserRoleLabel } from '../../services/ui-labels';
 
 export interface UsersPermissionsPanelProps {
   users: AdminUserRecord[];
@@ -46,7 +47,7 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
     form.secretScope,
     form.offlineCachePolicy,
   );
-  const guard = getMutationGuardProps(p.isContingencyOffline, 'Gestionar usuarios RBAC');
+  const guard = getMutationGuardProps(p.isContingencyOffline, 'Gestionar usuarios y roles');
 
   const handleSubmit = async (evt: FormEvent<HTMLFormElement>) => {
     evt.preventDefault();
@@ -71,7 +72,9 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
     if (guard.disabled) return;
     const nextDirect = !u.canViewSecretsDirect;
     if (!isRolePolicyCombinationValid(u.role, nextDirect, u.secretScope, u.offlineCachePolicy)) {
-      setActionError(`Combinacion ilegal para ${u.role} con secretScope ${u.secretScope}.`);
+      setActionError(
+        `Combinación no válida para ${formatUserRoleLabel(u.role)} con alcance ${u.secretScope}.`,
+      );
       return;
     }
     await p.onUpdatePolicy({ id: u.id, canViewSecretsDirect: nextDirect });
@@ -80,13 +83,13 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
   const textInputs = [
     ['username', 'Usuario', 'text', 3, 'admin-user-username-input'],
     ['fullName', 'Nombre Completo', 'text', 2, 'admin-user-fullname-input'],
-    ['password', 'Contrasena Inicial', 'password', 8, 'admin-user-password-input'],
+    ['password', 'Contraseña Inicial', 'password', 8, 'admin-user-password-input'],
   ] as const;
 
   const selectFields = [
     ['role', 'Rol', 'admin-user-role-select', USER_ROLES],
     ['secretScope', 'Alcance Secretos', 'admin-user-scope-select', SECRET_SCOPES],
-    ['offlineCachePolicy', 'Politica Offline', 'admin-user-offline-select', OFFLINE_CACHE_POLICIES],
+    ['offlineCachePolicy', 'Política Offline', 'admin-user-offline-select', OFFLINE_CACHE_POLICIES],
   ] as const;
 
   return (
@@ -98,7 +101,7 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
       >
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
           <UserPlus className="h-4 w-4 text-brand" strokeWidth={1.75} />
-          <h3 className="text-sm font-bold text-slate-900">Alta de Usuario y Matriz RBAC</h3>
+          <h3 className="text-sm font-bold text-slate-900">Alta de Usuario y Permisos</h3>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {textInputs.map(([field, label, type, min, tid]) => (
@@ -154,8 +157,8 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
             className="mt-3 flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800"
           >
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            Combinacion ilegal para rol {form.role}: verifique visibilidad directa, alcance y
-            politica offline.
+            Combinación no válida para rol {formatUserRoleLabel(form.role)}: verifique visibilidad
+            directa, alcance y política sin conexión.
           </div>
         )}
         {actionError && (
@@ -201,7 +204,8 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
                     {u.fullName} <span className="font-mono text-slate-500">({u.username})</span>
                   </p>
                   <p className="text-[11px] text-slate-600">
-                    {u.role} · Alcance: {u.secretScope} · Offline: {u.offlineCachePolicy}
+                    {formatUserRoleLabel(u.role)} · Alcance: {u.secretScope} · Offline:{' '}
+                    {u.offlineCachePolicy}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -212,7 +216,7 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
                     onClick={() => void toggleDirect(u)}
                     className="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 disabled:opacity-50"
                   >
-                    {u.canViewSecretsDirect ? 'Directo: SI' : 'Directo: NO'}
+                    {u.canViewSecretsDirect ? 'Directo: SÍ' : 'Directo: NO'}
                   </button>
                   {u.pinLocked && (
                     <button

@@ -4,6 +4,7 @@ import { isBrandAccentWcagCompliant } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { formatNodeRoleLabel } from '../../services/ui-labels';
 import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
 export interface LoginScreenProps {
@@ -73,7 +74,7 @@ export function LoginScreen({
       onAuthenticated(res);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Credenciales invalidas o acceso bloqueado.',
+        err instanceof Error ? err.message : 'Credenciales inválidas o acceso bloqueado.',
       );
     } finally {
       setSubmitting(false);
@@ -95,7 +96,7 @@ export function LoginScreen({
             <p className="text-xs text-slate-600">
               {bootstrap.nodeRole === 'SERVER_MAIN'
                 ? `PC Principal · Puerto :${bootstrap.serverPort}`
-                : `Estacion ${bootstrap.nodeRole} · TLS Pinning`}
+                : `${formatNodeRoleLabel(bootstrap.nodeRole)} · Conexión cifrada verificada`}
             </p>
           </div>
         </header>
@@ -111,7 +112,7 @@ export function LoginScreen({
               <div className="space-y-1">
                 <p className="font-bold">
                   {portBusy
-                    ? `Servidor local bloqueado en :${bootstrap.serverPort} (EADDRINUSE)`
+                    ? `El puerto local ${bootstrap.serverPort} está ocupado por otra aplicación`
                     : 'Servidor local detenido'}
                 </p>
                 <p className="text-red-900">
@@ -147,7 +148,7 @@ export function LoginScreen({
                 }}
                 className={`rounded-md py-1.5 font-semibold ${authMode === m ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
               >
-                {m === 'password' ? 'Contrasena' : 'PIN Rapido'}
+                {m === 'password' ? 'Contraseña' : 'PIN Rápido'}
               </button>
             ))}
           </div>
@@ -165,7 +166,7 @@ export function LoginScreen({
             />
           </label>
           <label className="block text-xs font-medium text-slate-700">
-            {authMode === 'pin' ? 'PIN (4 a 6 digitos)' : 'Contrasena'}
+            {authMode === 'pin' ? 'PIN (4 a 6 dígitos)' : 'Contraseña'}
             <div className="relative mt-1">
               <input
                 type="password"
@@ -202,7 +203,7 @@ export function LoginScreen({
             className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
-            <span>{submitting ? 'Validando sesion...' : 'Iniciar Sesion Segura'}</span>
+            <span>{submitting ? 'Validando sesión...' : 'Iniciar Sesión Segura'}</span>
           </button>
         </form>
       </div>

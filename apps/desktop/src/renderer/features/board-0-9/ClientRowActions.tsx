@@ -94,7 +94,7 @@ export function ClientRowActions({
         <button
           type="button"
           disabled={blindDisabledInOffline}
-          aria-label={`Menu 18 portales para ${client.razonSocial}`}
+          aria-label={`Menú 18 portales para ${client.razonSocial}`}
           aria-expanded={menuOpen}
           data-testid={`client-portals-menu-btn-${rowSuffix}`}
           onClick={() => setMenuOpen((prev) => !prev)}

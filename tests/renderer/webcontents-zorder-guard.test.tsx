@@ -201,7 +201,7 @@ describe('F1-S6 WebContents Z-Order Guard, Onboarding 1-Clic y Roles Shell', () 
     await user.type(screen.getByTestId('onboarding-studio-name-input'), 'Estudio Norte Piura');
     await user.type(screen.getByTestId('onboarding-studio-ruc-input'), '20100000000');
     await user.click(screen.getByTestId('onboarding-server-step1-next-btn'));
-    expect(screen.getByText(/Modulo 11 SUNAT/i)).toBeInTheDocument();
+    expect(screen.getByText(/Módulo 11 SUNAT/i)).toBeInTheDocument();
 
     const rucInput = screen.getByTestId('onboarding-studio-ruc-input');
     await user.clear(rucInput);

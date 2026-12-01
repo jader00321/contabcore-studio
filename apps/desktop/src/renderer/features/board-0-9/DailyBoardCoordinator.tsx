@@ -246,11 +246,9 @@ export function DailyBoardCoordinator({
           <Building2 className="mb-3 h-9 w-9 text-slate-500" strokeWidth={1.75} />
           {isAdminRole(currentUser.role) ? (
             <>
-              <h2 className="text-sm font-bold text-slate-900">
-                Cartera inicial vacia (PILOT_OPEN)
-              </h2>
+              <h2 className="text-sm font-bold text-slate-900">Cartera inicial vacía</h2>
               <p className="mt-1 max-w-md text-xs text-slate-600">
-                Importe su libro Excel maestro con saneamiento forense o registre el primer
+                Importe su libro Excel maestro con limpieza automática o registre el primer
                 contribuyente para iniciar operaciones.
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-3">
@@ -278,7 +276,7 @@ export function DailyBoardCoordinator({
             </>
           ) : (
             <p className="max-w-md text-xs font-medium text-slate-700">
-              Aun no tiene empresas asignadas en su cartera. Solicite asignacion al Contador
+              Aún no tiene empresas asignadas en su cartera. Solicite asignación al Contador
               Principal.
             </p>
           )}
@@ -291,7 +289,7 @@ export function DailyBoardCoordinator({
           className="flex flex-col items-center justify-center rounded-xl border border-slate-300 bg-white p-8 text-center"
         >
           <p className="text-xs font-medium text-slate-700">
-            Ningun contribuyente coincide con los filtros activos.
+            Ningún contribuyente coincide con los filtros activos.
           </p>
           <button
             type="button"
@@ -332,7 +330,7 @@ export function DailyBoardCoordinator({
 
       <footer className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-600">
         <span>
-          Tip: Doble clic o [Enter] lanza SUNAT SOL · [Shift+Enter] abre Ficha 360 · Menu 18
+          Tip: Doble clic o [Enter] lanza SUNAT SOL · [Shift+Enter] abre Ficha 360 · Menú 18
           Portales en cada fila
         </span>
         <span className="tabular-fiscal">Mostrando {filteredClients.length} contribuyentes</span>
@@ -366,7 +364,7 @@ export function DailyBoardCoordinator({
             </div>
             <p className="text-xs text-slate-700">
               La credencial de <strong>{rejectedKeyClient.razonSocial}</strong> fue rechazada en el
-              ultimo intento. Se bloquea el reintento ciego repetitivo para evitar bloqueo en SUNAT.
+              último intento. Se bloquea el reintento ciego repetitivo para evitar bloqueo en SUNAT.
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button

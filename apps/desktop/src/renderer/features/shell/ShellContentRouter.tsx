@@ -150,7 +150,7 @@ export function ShellContentRouter({
     <section className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-slate-100 p-8 text-center">
       <Shield className="mb-3 h-8 w-8 text-slate-600" strokeWidth={1.75} />
       <p className="text-sm font-semibold text-slate-800">
-        Area de trabajo lista para el modulo: {activeNavMeta.label}
+        Área de trabajo lista para el módulo: {activeNavMeta.label}
       </p>
       <p className="mt-1 text-xs text-slate-600">
         Atajos activos: Ctrl+K buscador, Ctrl+L bloqueo PIN, Ctrl+B barra lateral.

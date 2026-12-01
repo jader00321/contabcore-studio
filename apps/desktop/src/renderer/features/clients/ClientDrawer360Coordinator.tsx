@@ -32,10 +32,10 @@ export interface ClientDrawer360CoordinatorProps {
 
 const TABS: ReadonlyArray<{ id: DrawerTabId; label: string }> = [
   { id: 'summary', label: '1. Resumen' },
-  { id: 'vault', label: '2. Boveda Multi-Portal' },
+  { id: 'vault', label: '2. Bóveda Multi-Portal' },
   { id: 'notes', label: '3. Notas e Historial' },
   { id: 'evidences', label: '4. Obligaciones/Evidencias' },
-  { id: 'dynamic', label: '5. Dinamicos' },
+  { id: 'dynamic', label: '5. Dinámicos' },
 ];
 
 /** Coordinador de Pantalla 3 (Drawer Ficha 360° 560 px) protegido por OverlayOcclusionProvider. */

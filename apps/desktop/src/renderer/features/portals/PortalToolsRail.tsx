@@ -163,7 +163,7 @@ export function PortalToolsRail({
                         </span>
                         {missingCred && (
                           <span
-                            title="Sin credencial configurada en boveda"
+                            title="Sin credencial configurada en bóveda"
                             className="inline-flex shrink-0 items-center gap-0.5 text-[10px] text-slate-500"
                           >
                             <CircleSlash className="h-3 w-3" strokeWidth={1.75} />
@@ -235,7 +235,7 @@ export function PortalToolsRail({
           className="flex w-full items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
         >
           <Flag className="h-3.5 w-3.5 text-red-700" strokeWidth={1.75} />
-          <span>Reportar Clave Invalida / Hallazgo</span>
+          <span>Reportar Clave Inválida / Hallazgo</span>
         </button>
 
         {isWorker && (

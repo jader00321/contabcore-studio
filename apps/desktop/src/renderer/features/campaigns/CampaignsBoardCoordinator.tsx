@@ -61,9 +61,9 @@ export function CampaignsBoardCoordinator({
         className="flex flex-1 flex-col items-center justify-center rounded-xl border border-red-300 bg-red-50/70 p-8 text-center"
       >
         <ShieldAlert className="mb-3 h-9 w-9 text-red-700" strokeWidth={1.75} />
-        <h2 className="text-sm font-bold text-red-900">Acceso Restringido a Campanas SUNAT</h2>
+        <h2 className="text-sm font-bold text-red-900">Acceso Restringido a Campañas SUNAT</h2>
         <p className="mt-1 max-w-md text-xs text-red-800">
-          El rol TECH_SUPPORT no tiene acceso al modulo operativo de campanas ni vencimientos.
+          El rol Soporte Técnico no tiene acceso al módulo operativo de campañas ni vencimientos.
         </p>
       </section>
     );
@@ -115,12 +115,12 @@ export function CampaignsBoardCoordinator({
         >
           <CalendarPlus className="mb-3 h-9 w-9 text-slate-500" strokeWidth={1.75} />
           <h2 className="text-sm font-bold text-slate-900">
-            Sin campanas registradas en {c.periodYm}
+            Sin campañas registradas en {c.periodYm}
           </h2>
           <p className="mt-1 max-w-md text-xs text-slate-600">
             {c.isAdmin
-              ? 'Genere las campanas mensuales o cargue primero el cronograma anual SUNAT.'
-              : 'El Contador Principal o Gerencia aun no ha generado campanas para este periodo.'}
+              ? 'Genere las campañas mensuales o cargue primero el cronograma anual SUNAT.'
+              : 'El Contador Principal o Gerencia aún no ha generado campañas para este periodo.'}
           </p>
           {c.isAdmin && (
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -132,7 +132,7 @@ export function CampaignsBoardCoordinator({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
               >
                 <CalendarPlus className="h-4 w-4" strokeWidth={1.75} />
-                <span>Generar Campanas Mensuales</span>
+                <span>Generar Campañas Mensuales</span>
               </button>
               <button
                 type="button"

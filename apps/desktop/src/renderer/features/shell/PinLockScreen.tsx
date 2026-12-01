@@ -43,10 +43,10 @@ export function PinLockScreen({
       const remaining = Math.max(0, 5 - (failedAttempts + 1));
       setErrorMsg(
         requiresMasterPassword
-          ? 'Contrasena maestra incorrecta.'
+          ? 'Contraseña maestra incorrecta.'
           : remaining > 0
-            ? `PIN incorrecto. Intentos restantes antes de solicitar clave maestra: ${remaining}.`
-            : 'Se superaron 5 intentos de PIN. Ingrese su Contrasena Maestra.',
+            ? `PIN incorrecto. Intentos restantes antes de solicitar contraseña maestra: ${remaining}.`
+            : 'Se superaron 5 intentos de PIN. Ingrese su Contraseña Maestra.',
       );
       setCredential('');
     } finally {
@@ -67,7 +67,7 @@ export function PinLockScreen({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Bloqueo Rapido de Sesion"
+        aria-label="Bloqueo Rápido de Sesión"
         data-testid="pin-lock-screen"
         className="w-full max-w-md rounded-2xl border border-slate-700 bg-white p-6 shadow-2xl"
       >
@@ -76,16 +76,16 @@ export function PinLockScreen({
             <Lock className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-slate-900">Sesion Bloqueada por Seguridad</h2>
+            <h2 className="text-sm font-bold text-slate-900">Sesión Bloqueada por Seguridad</h2>
             <p className="text-xs text-slate-600">
-              {currentUser.fullName} ({currentUser.username}) · Vista WebContentsView oculta
+              {currentUser.fullName} ({currentUser.username}) · Portales pausados por seguridad
             </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <label className="block text-xs font-medium text-slate-700">
-            {requiresMasterPassword ? 'Contrasena Maestra de Cuenta' : 'PIN Rapido (4 a 6 digitos)'}
+            {requiresMasterPassword ? 'Contraseña Maestra de Cuenta' : 'PIN Rápido (4 a 6 dígitos)'}
             <input
               type="password"
               autoFocus
@@ -101,7 +101,7 @@ export function PinLockScreen({
                     : e.target.value.replace(/\D/g, '').slice(0, 6),
                 )
               }
-              placeholder={requiresMasterPassword ? 'Contrasena maestra...' : '****'}
+              placeholder={requiresMasterPassword ? 'Contraseña maestra...' : '****'}
               className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-center text-base font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
             />
           </label>
@@ -120,7 +120,7 @@ export function PinLockScreen({
             className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
-            <span>{checking ? 'Validando...' : 'Desbloquear Sesion'}</span>
+            <span>{checking ? 'Validando...' : 'Desbloquear Sesión'}</span>
           </button>
         </form>
       </div>

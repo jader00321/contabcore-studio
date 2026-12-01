@@ -289,7 +289,9 @@ describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Co
     const jsonBox = await screen.findByTestId('admin-portals-json-input');
     fireEvent.change(jsonBox, { target: { value: '{"schemaVersion":99}' } });
     await userEvent.click(screen.getByTestId('admin-portals-publish-btn'));
-    expect(await screen.findByTestId('admin-updates-error')).toHaveTextContent('Fallo Zod');
+    expect(await screen.findByTestId('admin-updates-error')).toHaveTextContent(
+      'Error en la definición de portales',
+    );
     fireEvent.change(jsonBox, { target: { value: JSON.stringify(VALID_PORTALS_MANIFEST) } });
     await userEvent.click(screen.getByTestId('admin-portals-publish-btn'));
     expect(publishSignedPortalsConfig).toHaveBeenCalledWith(VALID_PORTALS_MANIFEST);

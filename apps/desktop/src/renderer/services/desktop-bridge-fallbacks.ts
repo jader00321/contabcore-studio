@@ -242,7 +242,7 @@ export function buildFallbackTempPass(
     approverUserId: '00000000-0000-4000-8000-000000000001',
     clientId: '00000000-0000-4000-8000-000000000010',
     vaultEntryId: '00000000-0000-4000-8000-000000000020',
-    reason: 'Autorizacion temporal',
+    reason: 'Autorización temporal',
     durationPreset: opts?.durationPreset ?? '15_MIN',
     status,
     decisionNote: opts?.note ?? null,
