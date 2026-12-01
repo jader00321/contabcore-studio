@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 const StudioPublicSnapshotSchema = z.object({
   studioName: z.string(),
+  studioRuc: z.string().nullable().optional(),
   commercialBrand: z.string(),
   logoPath: z.string().nullable(),
   brandAccentHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/),

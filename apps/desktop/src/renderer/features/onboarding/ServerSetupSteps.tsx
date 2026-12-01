@@ -2,12 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   FolderOpen,
   KeyRound,
+  Palette,
   ShieldCheck,
 } from 'lucide-react';
 import { isValidRucMod11 } from '@contabcore/shared';
+import { PasswordInput } from '../../components/PasswordInput';
 import type { ServerBootstrapInput } from '../../services/desktop-bridge';
 import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
@@ -34,37 +37,77 @@ function passwordStrength(pw: string): { label: string; cls: string } {
 export interface ServerSetupStepsProps {
   submitting: boolean;
   errorMessage: string | null;
+  defaultDownloadsPath?: string;
+  onSelectDirectory?: (currentPath: string) => Promise<string | null>;
+  onClearError?: () => void;
   onBack: () => void;
   onSubmit: (input: ServerBootstrapInput) => Promise<void>;
 }
 
-/** Pasos 1 y 2 de Rama A (SERVER_MAIN): Identidad del Estudio y SUPERADMIN con PIN. */
+/** Pasos 1 y 2 de Rama A (PC Principal): Identidad del Estudio y Jefe del Estudio con PIN. */
 export function ServerSetupSteps(props: ServerSetupStepsProps) {
-  const { submitting, errorMessage, onBack, onSubmit } = props;
+  const {
+    submitting,
+    errorMessage,
+    defaultDownloadsPath,
+    onSelectDirectory,
+    onClearError,
+    onBack,
+    onSubmit,
+  } = props;
   const [phase, setPhase] = useState<1 | 2>(1);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [browsingDir, setBrowsingDir] = useState(false);
   const [f, setF] = useState({
     studioName: '',
     studioRuc: '',
     commercialBrand: '',
-    downloadsRootPath: 'C:\\Estudio_Archivos_Tributarios',
+    downloadsRootPath: defaultDownloadsPath?.trim() || 'C:\\Estudio_Archivos_Tributarios',
     brandAccentHex: '#1E40AF',
     fullName: '',
     username: '',
     password: '',
+    confirmPassword: '',
     pin: '',
     techSupportPassword: '',
   });
-  const set = <K extends keyof typeof f>(k: K, val: (typeof f)[K]) =>
+
+  const set = <K extends keyof typeof f>(k: K, val: (typeof f)[K]) => {
+    if (localError) setLocalError(null);
+    onClearError?.();
     setF((p) => ({ ...p, [k]: val }));
+  };
 
   useEffect(() => {
     applyBrandAccentTheme(f.brandAccentHex);
   }, [f.brandAccentHex]);
+
   const rucTrim = f.studioRuc.trim();
   const rucValid = rucTrim === '' ? null : isValidRucMod11(rucTrim);
   const contrastRatio = hexContrastWithWhite(f.brandAccentHex);
+  const safePickerHex = /^#[0-9A-Fa-f]{6}$/.test(f.brandAccentHex)
+    ? f.brandAccentHex.toLowerCase()
+    : '#1e40af';
   const strength = passwordStrength(f.password);
+  const passwordChecks = [
+    { ok: f.password.length >= 8, label: 'Mínimo 8 caracteres (obligatorio)' },
+    { ok: f.password.length >= 12, label: 'Al menos 12 caracteres (recomendado)' },
+    { ok: /[A-Z]/.test(f.password) && /[a-z]/.test(f.password), label: 'Mayúsculas y minúsculas' },
+    { ok: /\d/.test(f.password), label: 'Incluye al menos un número' },
+  ];
+  const hasConfirmInput = f.confirmPassword.length > 0;
+  const passwordsMatch = f.password === f.confirmPassword;
+
+  const handleBrowseDirectory = async () => {
+    if (!onSelectDirectory || browsingDir) return;
+    setBrowsingDir(true);
+    try {
+      const picked = await onSelectDirectory(f.downloadsRootPath);
+      if (picked) set('downloadsRootPath', picked);
+    } finally {
+      setBrowsingDir(false);
+    }
+  };
 
   const handlePhase1Next = () => {
     const err =
@@ -84,14 +127,19 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
 
   const handleSubmitForm = async (e: FormEvent) => {
     e.preventDefault();
+    const techTrim = f.techSupportPassword.trim();
     const err =
       f.fullName.trim().length < 2 || f.username.trim().length < 3
         ? 'Complete nombre y usuario.'
         : f.password.length < 8
-          ? 'Contraseña maestra mínima de 8 caracteres.'
-          : !/^\d{4,6}$/.test(f.pin.trim())
-            ? 'El PIN rápido requiere entre 4 y 6 dígitos.'
-            : null;
+          ? 'La contraseña maestra debe tener al menos 8 caracteres.'
+          : f.password !== f.confirmPassword
+            ? 'Las contraseñas maestras no coinciden.'
+            : !/^\d{4,6}$/.test(f.pin.trim())
+              ? 'El PIN rápido requiere entre 4 y 6 dígitos numéricos.'
+              : techTrim.length > 0 && techTrim.length < 6
+                ? 'Si define una clave de Soporte Técnico, debe tener al menos 6 caracteres.'
+                : null;
     if (err) return setLocalError(err);
     setLocalError(null);
     await onSubmit({
@@ -104,9 +152,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
       username: f.username.trim(),
       password: f.password,
       pin: f.pin.trim(),
-      ...(f.techSupportPassword.trim()
-        ? { techSupportPassword: f.techSupportPassword.trim() }
-        : {}),
+      ...(techTrim ? { techSupportPassword: techTrim } : {}),
     });
   };
 
@@ -114,9 +160,9 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
     <label className="block text-xs font-medium text-slate-700">
       {label}
       <input
-        type={flags.includes('pw') ? 'password' : 'text'}
+        type="text"
         required={flags.includes('req')}
-        maxLength={flags.includes('11') ? 11 : flags.includes('6') ? 6 : undefined}
+        maxLength={flags.includes('11') ? 11 : undefined}
         inputMode={flags.includes('num') ? 'numeric' : undefined}
         data-testid={testId}
         value={f[key]}
@@ -141,14 +187,23 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
         </div>
         <button
           type="button"
-          onClick={phase === 2 ? () => setPhase(1) : onBack}
-          className="inline-flex items-center gap-1 text-xs font-medium text-slate-600"
+          onClick={() => {
+            setLocalError(null);
+            onClearError?.();
+            if (phase === 2) setPhase(1);
+            else onBack();
+          }}
+          className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Volver
         </button>
       </div>
       {(localError || errorMessage) && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+        <div
+          role="alert"
+          data-testid="onboarding-server-error-alert"
+          className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+        >
           <AlertTriangle className="h-4 w-4 shrink-0" /> <span>{localError ?? errorMessage}</span>
         </div>
       )}
@@ -157,7 +212,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
           <div className="grid gap-4 md:grid-cols-2">
             {inp('Razón Social del Estudio', 'studioName', 'onboarding-studio-name-input', 'req')}
             <div>
-              {inp('RUC (Módulo 11)', 'studioRuc', 'onboarding-studio-ruc-input', '11,mono')}
+              {inp('RUC (Módulo 11)', 'studioRuc', 'onboarding-studio-ruc-input', '11,mono,num')}
               {rucValid !== null && (
                 <span
                   className={`mt-1 inline-flex items-center gap-1 text-xs ${rucValid ? 'text-emerald-700' : 'text-red-700'}`}
@@ -172,18 +227,37 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
               )}
             </div>
             {inp('Nombre Comercial', 'commercialBrand', 'onboarding-commercial-brand-input')}
-            {inp(
-              'Ruta Descargas',
-              'downloadsRootPath',
-              'onboarding-downloads-root-input',
-              'req,mono',
-            )}
+            <label className="block text-xs font-medium text-slate-700">
+              Carpeta de Descargas Tributarias
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  type="text"
+                  required
+                  data-testid="onboarding-downloads-root-input"
+                  title={f.downloadsRootPath}
+                  value={f.downloadsRootPath}
+                  onChange={(e) => set('downloadsRootPath', e.target.value)}
+                  className="tabular-fiscal cc-input mt-0 min-w-0 flex-1 truncate"
+                />
+                {onSelectDirectory && (
+                  <button
+                    type="button"
+                    data-testid="onboarding-downloads-browse-btn"
+                    disabled={browsingDir}
+                    onClick={() => void handleBrowseDirectory()}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 text-brand" />
+                    Examinar...
+                  </button>
+                )}
+              </div>
+            </label>
           </div>
           <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
             <div className="flex justify-between text-xs font-medium text-slate-700">
               <span className="inline-flex items-center gap-1">
-                <FolderOpen className="h-3.5 w-3.5" /> Color Marca Blanca (6 paletas de alto
-                contraste)
+                <Palette className="h-3.5 w-3.5" /> Color Marca Blanca (6 paletas de alto contraste)
               </span>
               <span className="tabular-fiscal">
                 Contraste: {contrastRatio ? `${contrastRatio.toFixed(1)}:1` : 'Inválido'}
@@ -200,13 +274,25 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
                   <span className="h-3 w-3 rounded-full" style={{ backgroundColor: hex }} /> {name}
                 </button>
               ))}
-              <input
-                type="text"
-                aria-label="Color hexadecimal personalizado"
-                value={f.brandAccentHex}
-                onChange={(e) => set('brandAccentHex', e.target.value)}
-                className="tabular-fiscal w-24 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-              />
+              <label className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700">
+                <span>Código hex:</span>
+                <input
+                  type="color"
+                  data-testid="onboarding-brand-color-picker"
+                  aria-label="Selector visual de color"
+                  value={safePickerHex}
+                  onChange={(e) => set('brandAccentHex', e.target.value.toUpperCase())}
+                  className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                />
+                <input
+                  type="text"
+                  data-testid="onboarding-brand-hex-input"
+                  aria-label="Color hexadecimal personalizado"
+                  value={f.brandAccentHex}
+                  onChange={(e) => set('brandAccentHex', e.target.value)}
+                  className="tabular-fiscal w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs focus:border-brand focus:outline-none"
+                />
+              </label>
             </div>
           </div>
           <div className="flex justify-end">
@@ -225,25 +311,124 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
           <div className="grid gap-4 md:grid-cols-2">
             {inp('Nombre Completo', 'fullName', 'onboarding-admin-fullname-input', 'req')}
             {inp('Usuario', 'username', 'onboarding-admin-username-input', 'req')}
-            <div>
-              {inp('Contraseña Maestra', 'password', 'onboarding-admin-password-input', 'pw,req')}
-              {f.password.length > 0 && (
-                <span className={`mt-1 inline-block rounded px-1.5 py-0.5 text-xs ${strength.cls}`}>
-                  {strength.label}
-                </span>
-              )}
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-slate-700">
+                Contraseña Maestra
+                <PasswordInput
+                  required
+                  testId="onboarding-admin-password-input"
+                  autoComplete="new-password"
+                  value={f.password}
+                  onChange={(e) => set('password', e.target.value)}
+                  placeholder="Mínimo 8 caracteres"
+                  showLabel="Mostrar contraseña maestra"
+                  hideLabel="Ocultar contraseña maestra"
+                />
+              </label>
+              <div className="space-y-1 rounded-md border border-slate-200 bg-slate-50 p-2">
+                {f.password.length > 0 && (
+                  <span
+                    className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold ${strength.cls}`}
+                  >
+                    Seguridad: {strength.label}
+                  </span>
+                )}
+                <ul
+                  data-testid="onboarding-password-checklist"
+                  className="grid grid-cols-1 gap-1 text-[11px] sm:grid-cols-2"
+                >
+                  {passwordChecks.map((chk) => (
+                    <li
+                      key={chk.label}
+                      className={`flex items-center gap-1 ${chk.ok ? 'font-medium text-emerald-700' : 'text-slate-500'}`}
+                    >
+                      <Check
+                        className={`h-3 w-3 shrink-0 ${chk.ok ? 'text-emerald-700' : 'text-slate-300'}`}
+                        strokeWidth={2.25}
+                      />
+                      <span>{chk.label}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
-            {inp('PIN (4-6 dígitos)', 'pin', 'onboarding-admin-pin-input', 'pw,req,6,mono,num')}
+            <div className="space-y-4">
+              <label className="block text-xs font-medium text-slate-700">
+                Confirmar Contraseña Maestra
+                <PasswordInput
+                  required
+                  testId="onboarding-admin-password-confirm-input"
+                  autoComplete="new-password"
+                  value={f.confirmPassword}
+                  onChange={(e) => set('confirmPassword', e.target.value)}
+                  placeholder="Repita su contraseña maestra"
+                  showLabel="Mostrar confirmación de contraseña"
+                  hideLabel="Ocultar confirmación de contraseña"
+                />
+                {hasConfirmInput && (
+                  <span
+                    data-testid="onboarding-password-match-status"
+                    className={`mt-1 inline-flex items-center gap-1 text-xs ${passwordsMatch ? 'text-emerald-700' : 'text-red-700'}`}
+                  >
+                    {passwordsMatch ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Las contraseñas coinciden
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-3.5 w-3.5" /> Las contraseñas no coinciden
+                      </>
+                    )}
+                  </span>
+                )}
+              </label>
+              <label className="block text-xs font-medium text-slate-700">
+                <span className="flex items-center justify-between">
+                  <span>PIN Rápido (4–6 dígitos)</span>
+                  <span
+                    data-testid="onboarding-pin-counter"
+                    className={`tabular-fiscal text-[11px] font-semibold ${
+                      f.pin.length >= 4 ? 'text-emerald-700' : 'text-slate-500'
+                    }`}
+                  >
+                    {f.pin.length}/6 dígitos
+                  </span>
+                </span>
+                <PasswordInput
+                  required
+                  testId="onboarding-admin-pin-input"
+                  inputMode="numeric"
+                  pattern="[0-9]{4,6}"
+                  maxLength={6}
+                  value={f.pin}
+                  onChange={(e) => set('pin', e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Ej. 4820"
+                  inputClassName="tabular-fiscal cc-input mt-0 pr-9"
+                  showLabel="Mostrar PIN rápido"
+                  hideLabel="Ocultar PIN rápido"
+                />
+              </label>
+            </div>
           </div>
-          {inp(
-            'Clave de Soporte Técnico',
-            'techSupportPassword',
-            'onboarding-tech-password-input',
-            'pw',
-          )}
+          <label className="block text-xs font-medium text-slate-700">
+            Clave de Soporte Técnico (Opcional)
+            <PasswordInput
+              testId="onboarding-tech-password-input"
+              autoComplete="new-password"
+              value={f.techSupportPassword}
+              onChange={(e) => set('techSupportPassword', e.target.value)}
+              placeholder="Opcional — mínimo 6 caracteres si desea activarla ahora"
+              showLabel="Mostrar clave de soporte técnico"
+              hideLabel="Ocultar clave de soporte técnico"
+            />
+            <span className="mt-1 block text-[11px] font-normal text-slate-500">
+              Opcional: permite acceso de mantenimiento técnico solo con su autorización y sin ver
+              claves de clientes. Puede configurarla luego en Administración.
+            </span>
+          </label>
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-              <KeyRound className="h-3.5 w-3.5" /> Clave técnica configurable en Administración
+              <KeyRound className="h-3.5 w-3.5" /> Respaldo cifrado inicial en este equipo
             </span>
             <button
               type="submit"

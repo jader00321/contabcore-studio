@@ -244,6 +244,10 @@ describe('UAT-01B Runtime Electron Hydration, LoginScreen y Guard Marca Blanca',
     await user.type(screen.getByTestId('onboarding-admin-fullname-input'), 'Admin Real');
     await user.type(screen.getByTestId('onboarding-admin-username-input'), 'adminreal');
     await user.type(screen.getByTestId('onboarding-admin-password-input'), 'ClaveFuerte2026#');
+    await user.type(
+      screen.getByTestId('onboarding-admin-password-confirm-input'),
+      'ClaveFuerte2026#',
+    );
     await user.type(screen.getByTestId('onboarding-admin-pin-input'), '4820');
     await user.click(screen.getByTestId('onboarding-server-submit-btn'));
     expect(await screen.findByTestId('onboarding-recovery-key-blocks')).toHaveTextContent('K9M2');

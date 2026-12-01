@@ -8,20 +8,28 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
-import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
-import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
+import type { AuthUserProfile, CreateClientRequest } from '@contabcore/shared/contracts/api';
+import { mapClientRowToBoardItem } from '../../hooks/useWorkspaceLoader';
+import {
+  useWorkspaceStore,
+  type BoardClientItem,
+  type BoardTabId,
+} from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import { createDesktopBridge, type DesktopBridge } from '../../services/desktop-bridge';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { BoardFiltersBar } from './BoardFiltersBar';
 import { countClientsByTab, filterBoardClients } from './board-filters';
 import { CollisionWarningDialog, type ConflictingPresenceEntry } from './CollisionWarningDialog';
+import { CreateClientModal } from './CreateClientModal';
 import { DigitGroupedList } from './DigitGroupedList';
 import { DynamicClientsTable } from './DynamicClientsTable';
 
 export interface DailyBoardCoordinatorProps {
   currentUser: AuthUserProfile;
   isContingencyOffline: boolean;
+  bridge?: DesktopBridge;
   operationsBridge?: OperationsBridgeApi;
   onLaunchClientPortal: (
     client: BoardClientItem,
@@ -31,6 +39,7 @@ export interface DailyBoardCoordinatorProps {
   onOpenClient360: (client: BoardClientItem) => void;
   onNavigateToImporter: () => void;
   onRegisterFirstClient?: () => void;
+  onClientCreated?: () => Promise<void> | void;
   onRetryLoad?: () => void;
 }
 
@@ -48,11 +57,13 @@ const isAdminRole = (role: UserRole): boolean =>
 export function DailyBoardCoordinator({
   currentUser,
   isContingencyOffline,
+  bridge,
   operationsBridge,
   onLaunchClientPortal,
   onOpenClient360,
   onNavigateToImporter,
   onRegisterFirstClient,
+  onClientCreated,
   onRetryLoad,
 }: DailyBoardCoordinatorProps) {
   const occlusion = useOptionalOverlayOcclusion();
@@ -60,11 +71,15 @@ export function DailyBoardCoordinator({
   const clientsLoading = useWorkspaceStore((s) => s.clientsLoading);
   const clientsError = useWorkspaceStore((s) => s.clientsError);
   const filters = useWorkspaceStore((s) => s.filters);
+  const setClients = useWorkspaceStore((s) => s.setClients);
   const patchFilters = useWorkspaceStore((s) => s.patchFilters);
   const resetFilters = useWorkspaceStore((s) => s.resetFilters);
 
   const [pendingCollision, setPendingCollision] = useState<PendingCollision | null>(null);
   const [rejectedKeyClient, setRejectedKeyClient] = useState<BoardClientItem | null>(null);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [creatingClient, setCreatingClient] = useState(false);
+  const [createClientError, setCreateClientError] = useState<string | null>(null);
 
   const tabCounts = useMemo(
     () => countClientsByTab(clients, filters.onlyMyPortfolio, currentUser.role),
@@ -101,6 +116,63 @@ export function DailyBoardCoordinator({
   const closeRejectedModal = () => {
     setRejectedKeyClient(null);
     void occlusion?.releaseOcclusion('board-rejected-key');
+  };
+
+  const closeCreateModal = () => {
+    setCreateModalOpen(false);
+    setCreateClientError(null);
+    void occlusion?.releaseOcclusion('board-create-client');
+  };
+
+  const openCreateModal = () => {
+    if (!isAdminRole(currentUser.role) || isContingencyOffline) return;
+    if (onRegisterFirstClient && clients.length === 0) {
+      onRegisterFirstClient();
+      return;
+    }
+    setCreateClientError(null);
+    setCreateModalOpen(true);
+    void occlusion?.acquireOcclusion({
+      id: 'board-create-client',
+      reason: 'board-create-client',
+      closeOnEsc: true,
+      onEscClose: closeCreateModal,
+    });
+  };
+
+  const handleSubmitNewClient = async (payload: CreateClientRequest) => {
+    setCreatingClient(true);
+    setCreateClientError(null);
+    try {
+      const created = await (bridge ?? createDesktopBridge()).createClient(payload);
+      const item = mapClientRowToBoardItem(created);
+      const latest = useWorkspaceStore.getState().clients;
+      if (!latest.some((c) => c.id === item.id)) {
+        setClients([...latest, item]);
+      }
+      const nextTab: BoardTabId =
+        item.lifecycleStatus === 'EN_TRAMITE'
+          ? 'EN_TRAMITE'
+          : item.regimen === '4TA' && item.lifecycleStatus === 'ACTIVO'
+            ? 'RENTA_4TA'
+            : item.lifecycleStatus !== 'ACTIVO'
+              ? 'SUSPENDIDOS'
+              : 'ACTIVOS';
+      patchFilters({ activeTab: nextTab });
+      closeCreateModal();
+      await onClientCreated?.();
+    } catch (err) {
+      const code = (err as { code?: string; status?: number } | undefined)?.code;
+      const status = (err as { status?: number } | undefined)?.status;
+      const msg = err instanceof Error ? err.message : '';
+      if (status === 409 || code === 'CLIENT_RUC_DUPLICATE' || /CLIENT_RUC_DUPLICATE/.test(msg)) {
+        setCreateClientError('Ya existe un contribuyente registrado con ese número de RUC.');
+      } else {
+        setCreateClientError(msg || 'No se pudo registrar el contribuyente.');
+      }
+    } finally {
+      setCreatingClient(false);
+    }
   };
 
   const openCollisionPrompt = (
@@ -192,6 +264,8 @@ export function DailyBoardCoordinator({
     (!occlusion || occlusion.isOverlayReady('portal-collision-dialog'));
   const showRejectedDialog =
     Boolean(rejectedKeyClient) && (!occlusion || occlusion.isOverlayReady('board-rejected-key'));
+  const showCreateDialog =
+    createModalOpen && (!occlusion || occlusion.isOverlayReady('board-create-client'));
 
   return (
     <div data-testid="daily-board-screen" className="space-y-3">
@@ -201,6 +275,9 @@ export function DailyBoardCoordinator({
         tabCounts={tabCounts}
         availableTags={availableTags}
         availableResponsibles={availableResponsibles}
+        canCreateClient={isAdminRole(currentUser.role) && clients.length > 0}
+        createClientDisabled={!canRegister}
+        onOpenCreateClient={openCreateModal}
         onPatchFilters={patchFilters}
         onResetFilters={() => resetFilters(currentUser.role === 'ACCOUNTANT_WORKER')}
       />
@@ -264,9 +341,10 @@ export function DailyBoardCoordinator({
                 </button>
                 <button
                   type="button"
+                  data-testid="board-register-first-client-btn"
                   disabled={!canRegister}
                   title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
-                  onClick={() => onRegisterFirstClient?.()}
+                  onClick={openCreateModal}
                   className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.75} />
@@ -388,6 +466,16 @@ export function DailyBoardCoordinator({
             </div>
           </div>
         </div>
+      )}
+
+      {showCreateDialog && (
+        <CreateClientModal
+          isOffline={isContingencyOffline}
+          busy={creatingClient}
+          errorMessage={createClientError}
+          onSubmit={handleSubmitNewClient}
+          onCancel={closeCreateModal}
+        />
       )}
     </div>
   );

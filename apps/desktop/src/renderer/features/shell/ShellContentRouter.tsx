@@ -74,10 +74,12 @@ export function ShellContentRouter({
       <DailyBoardCoordinator
         currentUser={currentUser}
         isContingencyOffline={isContingencyOffline}
+        bridge={bridge}
         operationsBridge={operationsBridge}
         onLaunchClientPortal={onLaunchClientPortal}
         onOpenClient360={(c) => onOpenClient360(c.id, 'summary')}
         onNavigateToImporter={() => onSelectRoute('importer')}
+        onClientCreated={onClientsImported}
       />
     );
   }

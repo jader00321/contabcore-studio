@@ -1,6 +1,7 @@
 import type { ClientLifecycleStatus, TempPassDuration } from '@contabcore/shared';
 import type {
   AuthUserProfile,
+  CreateClientRequest,
   TempPassStatus,
   TempPassSummary,
 } from '@contabcore/shared/contracts/api';
@@ -9,6 +10,8 @@ import type {
   BootstrapResponse,
   ContabCoreBridgeApi,
   PortalLaunchBlindRequest,
+  SelectDirectoryIpcRequest,
+  SelectDirectoryIpcResult,
 } from '@contabcore/shared/contracts/ipc';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
 import type {
@@ -260,6 +263,32 @@ export function buildFallbackTempPass(
   };
 }
 
+export const buildFallbackCreatedClient = (input: CreateClientRequest): Record<string, unknown> => {
+  const cleanRuc = input.ruc ? input.ruc.trim() : null;
+  const nowIso = new Date().toISOString();
+  return {
+    id:
+      typeof globalThis.crypto?.randomUUID === 'function'
+        ? globalThis.crypto.randomUUID()
+        : `cli-${Date.now()}`,
+    ruc: cleanRuc,
+    ultimo_digito: cleanRuc && /^\d{11}$/.test(cleanRuc) ? Number(cleanRuc[10]) : null,
+    razon_social: input.razonSocial.trim(),
+    nombre_comercial: input.nombreComercial ?? null,
+    dni_titular: input.dniTitular ?? null,
+    lifecycle_status: input.lifecycleStatus,
+    posible_retorno: input.posibleRetorno ? 1 : 0,
+    regimen: input.regimen,
+    plame_mode: input.plameMode ?? 'NO',
+    sire_afecto: input.sireAfecto ? 1 : 0,
+    es_prico: input.esPrico ? 1 : 0,
+    direccion: input.direccion ?? null,
+    telefono: input.telefono ?? null,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+};
+
 /** Contrato compartido de DesktopBridge re-exportado por `desktop-bridge.ts`. */
 export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   bootstrapServerStudio: (i: ServerBootstrapInput) => Promise<ServerBootstrapResult>;
@@ -339,6 +368,8 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
     fileBase64?: string;
     convertWithLibreOffice?: boolean;
   }) => Promise<SelectAndInspectExcelResult>;
+  selectDirectory: (payload?: SelectDirectoryIpcRequest) => Promise<SelectDirectoryIpcResult>;
+  createClient: (input: CreateClientRequest) => Promise<Record<string, unknown>>;
   runImportDryRun: (i: ImportDryRunInput) => Promise<DryRunReport>;
   commitImportBatch: (i: ImportDryRunInput) => Promise<CommitImportReceipt>;
   listImportTemplates: () => Promise<ImportTemplateRecord[]>;

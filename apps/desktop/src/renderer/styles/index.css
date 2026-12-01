@@ -39,3 +39,45 @@ body {
   outline: none;
   border-color: var(--cc-brand-primary);
 }
+
+@keyframes cc-eye-pop {
+  0% {
+    transform: scale(0.82) rotate(-8deg);
+    opacity: 0.55;
+  }
+  65% {
+    transform: scale(1.08) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.cc-eye-toggle-active {
+  animation: cc-eye-pop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media print {
+  @page {
+    size: portrait;
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .cc-print-hide {
+    display: none !important;
+  }
+
+  .cc-print-sheet {
+    display: block !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+}

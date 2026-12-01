@@ -1,4 +1,8 @@
-import type { AuthUserProfile, TempPassSummary } from '@contabcore/shared/contracts/api';
+import type {
+  AuthUserProfile,
+  CreateClientRequest,
+  TempPassSummary,
+} from '@contabcore/shared/contracts/api';
 import type {
   ApiProxyResponse,
   BootstrapResponse,
@@ -180,6 +184,14 @@ export function createDesktopBridge(
       ipc()?.selectAndInspectExcel
         ? ((await ipc()!.selectAndInspectExcel!(i)) as SelectAndInspectExcelResult)
         : fb.buildFallbackExcelInspect(i),
+    selectDirectory: async (opts) =>
+      ipc()?.selectDirectory
+        ? ipc()!.selectDirectory!(opts)
+        : { canceled: true, directoryPath: null },
+    createClient: async (input: CreateClientRequest) =>
+      live()
+        ? tr.request<Record<string, unknown>>('POST', '/api/v1/clients', input)
+        : fb.buildFallbackCreatedClient(input),
     runImportDryRun: async (i) =>
       live() ? tr.request('POST', '/api/v1/importer/dry-run', i) : fb.buildFallbackImportDryRun(),
     commitImportBatch: async (i) =>

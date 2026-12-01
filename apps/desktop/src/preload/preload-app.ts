@@ -15,6 +15,7 @@ import {
   PortalSetOverlayStateRequestSchema,
   PortalSwitchTabRequestSchema,
   PortalViewActionRequestSchema,
+  SelectDirectoryIpcRequestSchema,
   ServerBootstrapIpcRequestSchema,
   VaultCopySecretIpcRequestSchema,
   type BootstrapResponse,
@@ -74,6 +75,12 @@ const bridgeApi: ContabCoreBridgeApi = {
     ipcRenderer.invoke(
       IPC_CHANNELS.IMPORTER_SELECT_AND_INSPECT,
       ImporterSelectInspectIpcRequestSchema.parse(payload),
+    ),
+
+  selectDirectory: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY,
+      SelectDirectoryIpcRequestSchema.parse(payload),
     ),
 
   restoreFromBackupFile: (filePath, recoveryKey) =>

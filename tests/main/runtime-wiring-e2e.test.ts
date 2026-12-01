@@ -90,6 +90,10 @@ describe('UAT-01A Runtime Wiring E2E: ServerRuntimeHost, Proxy TLS, Excel IPC, R
       serverRuntimeHost,
       apiProxy,
       dpapiBackend: memoryDpapi,
+      selectDirectoryDialog: async (opts?: { title?: string; defaultPath?: string }) => ({
+        canceled: false,
+        directoryPath: opts?.defaultPath ?? ws.resolvePath('Estudio_Archivos_Seleccionados'),
+      }),
     };
     ipcMain.handle(IPC_CHANNELS.APP_GET_BOOTSTRAP, () => buildRuntimeBootstrapResponse(deps));
     registerApiProxyIpcHandlers(ipcMain, apiProxy);
@@ -123,6 +127,15 @@ describe('UAT-01A Runtime Wiring E2E: ServerRuntimeHost, Proxy TLS, Excel IPC, R
     expect(bootBefore.requiresLogin).toBe(false);
     expect(bootBefore.nodeRole).toBe('UNCONFIGURED');
 
+    const pickedDir = await stack1.invoke<{ canceled: boolean; directoryPath: string | null }>(
+      IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY,
+      { title: 'Carpeta de pruebas', defaultPath: ws.resolvePath('Carpeta_Elegida') },
+    );
+    expect(pickedDir).toEqual({
+      canceled: false,
+      directoryPath: ws.resolvePath('Carpeta_Elegida'),
+    });
+
     const downloadsDir = ws.resolvePath('Estudio_Archivos');
     const onboarded = await stack1.invoke<{
       bootstrap: BootstrapResponse;
@@ -145,7 +158,10 @@ describe('UAT-01A Runtime Wiring E2E: ServerRuntimeHost, Proxy TLS, Excel IPC, R
     expect(onboarded.bootstrap.requiresLogin).toBe(false);
     expect(onboarded.bootstrap.nodeRole).toBe('SERVER_MAIN');
     expect(onboarded.bootstrap.serverState).toBe('RUNNING');
+    expect(onboarded.bootstrap.downloadsRootPath).toBe(downloadsDir);
+    expect(onboarded.bootstrap.studioSettingsPublic?.studioRuc).toBe('20601234565');
     expect(onboarded.bootstrap.studioSettingsPublic?.brandAccentHex).toBe('#047857');
+    expect(onboarded.bootstrap.lanIp !== undefined).toBe(true);
     expect(verifyRecoveryKeyLastFour(onboarded.recoveryKey, onboarded.recoveryKey.slice(-4))).toBe(
       true,
     );

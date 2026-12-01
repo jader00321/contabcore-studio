@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, Building2, KeyRound, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Building2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { isBrandAccentWcagCompliant } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
+import { PasswordInput } from '../../components/PasswordInput';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import { formatNodeRoleLabel } from '../../services/ui-labels';
 import { applyBrandAccentTheme } from '../../styles/brand-theme';
@@ -167,25 +168,20 @@ export function LoginScreen({
           </label>
           <label className="block text-xs font-medium text-slate-700">
             {authMode === 'pin' ? 'PIN (4 a 6 dígitos)' : 'Contraseña'}
-            <div className="relative mt-1">
-              <input
-                type="password"
-                data-testid="login-secret-input"
-                autoComplete="current-password"
-                required
-                inputMode={authMode === 'pin' ? 'numeric' : 'text'}
-                maxLength={authMode === 'pin' ? 6 : undefined}
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                placeholder={authMode === 'pin' ? '••••' : '••••••••'}
-                className={`pr-8 ${CLS_INPUT}`}
-              />
-              {authMode === 'pin' ? (
-                <KeyRound className="pointer-events-none absolute top-2.5 right-2.5 h-3.5 w-3.5 text-slate-400" />
-              ) : (
-                <Lock className="pointer-events-none absolute top-2.5 right-2.5 h-3.5 w-3.5 text-slate-400" />
-              )}
-            </div>
+            <PasswordInput
+              testId="login-secret-input"
+              toggleTestId="login-secret-toggle-visibility"
+              autoComplete="current-password"
+              required
+              inputMode={authMode === 'pin' ? 'numeric' : 'text'}
+              maxLength={authMode === 'pin' ? 6 : undefined}
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              placeholder={authMode === 'pin' ? '••••' : '••••••••'}
+              inputClassName={`pr-9 ${CLS_INPUT}`}
+              showLabel={authMode === 'pin' ? 'Mostrar PIN' : 'Mostrar contraseña'}
+              hideLabel={authMode === 'pin' ? 'Ocultar PIN' : 'Ocultar contraseña'}
+            />
           </label>
           {errorMsg && (
             <p

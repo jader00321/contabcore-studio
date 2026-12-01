@@ -26,6 +26,7 @@ export const IPC_CHANNELS = {
   VAULT_COPY_SECRET: 'vault:copy-secret',
   VAULT_WIPE_CLIPBOARD: 'vault:wipe-clipboard',
   DOWNLOADS_CONFIGURE_ROOT: 'downloads:configure-root',
+  SYSTEM_SELECT_DIRECTORY: 'system:select-directory',
   IMPORTER_PARSE_XLSX: 'importer:parse-xlsx',
   IMPORTER_SELECT_AND_INSPECT: 'importer:select-and-inspect',
   BACKUP_MANAGE: 'backup:manage',
@@ -55,6 +56,8 @@ export const BootstrapResponseSchema = z.object({
   serverState: z.enum(['STOPPED', 'STARTING', 'RUNNING', 'ERROR']),
   serverError: z.string().nullable().optional(),
   serverPort: z.number().int().min(1024).max(65535),
+  lanIp: z.string().nullable().optional(),
+  downloadsRootPath: z.string().nullable().optional(),
   connectedClientsCount: z.number().int().min(0).optional(),
   appVersion: z.string().min(1),
   transportMode: z.enum(['LOCAL_SERVER', 'LAN', 'TAILSCALE', 'OFFLINE_READONLY']),
@@ -62,6 +65,7 @@ export const BootstrapResponseSchema = z.object({
   studioSettingsPublic: z
     .object({
       studioName: z.string(),
+      studioRuc: z.string().nullable().optional(),
       commercialBrand: z.string(),
       logoPath: z.string().nullable(),
       brandAccentHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
@@ -147,6 +151,19 @@ export const ImporterSelectInspectIpcRequestSchema = z
   })
   .optional();
 export type ImporterSelectInspectIpcRequest = z.infer<typeof ImporterSelectInspectIpcRequestSchema>;
+
+export const SelectDirectoryIpcRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120).optional(),
+    defaultPath: z.string().trim().min(1).optional(),
+  })
+  .optional();
+export type SelectDirectoryIpcRequest = z.infer<typeof SelectDirectoryIpcRequestSchema>;
+
+export interface SelectDirectoryIpcResult {
+  canceled: boolean;
+  directoryPath: string | null;
+}
 
 export const PortalResizeBoundsRequestSchema = z.object({
   viewId: z.string().min(1),
@@ -278,6 +295,7 @@ export interface ContabCoreBridgeApi {
     opts?: { forceReinject?: boolean; reason?: string },
   ) => Promise<unknown>;
   selectAndInspectExcel?: (payload?: ImporterSelectInspectIpcRequest) => Promise<unknown>;
+  selectDirectory?: (payload?: SelectDirectoryIpcRequest) => Promise<SelectDirectoryIpcResult>;
   restoreFromBackupFile?: (
     filePath: string,
     recoveryKey: string,

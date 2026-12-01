@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
+import { PasswordInput } from '../../components/PasswordInput';
 
 export interface PinLockScreenProps {
   open: boolean;
@@ -86,11 +87,11 @@ export function PinLockScreen({
         <form onSubmit={handleSubmit} className="space-y-4">
           <label className="block text-xs font-medium text-slate-700">
             {requiresMasterPassword ? 'Contraseña Maestra de Cuenta' : 'PIN Rápido (4 a 6 dígitos)'}
-            <input
-              type="password"
+            <PasswordInput
               autoFocus
               required
-              data-testid="pin-lock-input"
+              testId="pin-lock-input"
+              toggleTestId="pin-lock-toggle-visibility"
               inputMode={requiresMasterPassword ? 'text' : 'numeric'}
               maxLength={requiresMasterPassword ? 128 : 6}
               value={credential}
@@ -102,7 +103,13 @@ export function PinLockScreen({
                 )
               }
               placeholder={requiresMasterPassword ? 'Contraseña maestra...' : '****'}
-              className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-center text-base font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+              inputClassName="tabular-fiscal w-full rounded-md border border-slate-300 px-3 py-2 pr-9 text-center text-base font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+              showLabel={
+                requiresMasterPassword ? 'Mostrar contraseña maestra' : 'Mostrar PIN rápido'
+              }
+              hideLabel={
+                requiresMasterPassword ? 'Ocultar contraseña maestra' : 'Ocultar PIN rápido'
+              }
             />
           </label>
 

@@ -211,7 +211,13 @@ describe('F1-S6 WebContents Z-Order Guard, Onboarding 1-Clic y Roles Shell', () 
     await user.type(screen.getByTestId('onboarding-admin-fullname-input'), 'J. Mendoza');
     await user.type(screen.getByTestId('onboarding-admin-username-input'), 'jmendoza');
     await user.type(screen.getByTestId('onboarding-admin-password-input'), 'PiuraFuerte2026');
+    await user.type(screen.getByTestId('onboarding-admin-password-confirm-input'), 'OtraClave1');
     await user.type(screen.getByTestId('onboarding-admin-pin-input'), '4820');
+    await user.click(screen.getByTestId('onboarding-server-submit-btn'));
+    expect(screen.getByTestId('onboarding-server-error-alert')).toHaveTextContent(/no coinciden/i);
+    const confirmPwInput = screen.getByTestId('onboarding-admin-password-confirm-input');
+    await user.clear(confirmPwInput);
+    await user.type(confirmPwInput, 'PiuraFuerte2026');
     await user.click(screen.getByTestId('onboarding-server-submit-btn'));
 
     const finishCeremonyBtn = await screen.findByTestId('onboarding-recovery-finish-btn');

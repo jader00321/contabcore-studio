@@ -232,11 +232,12 @@ export class ServerRuntimeHost {
     if (!this.handle) return null;
     const row = this.handle.db
       .prepare(
-        "SELECT studio_name, commercial_brand, logo_path, brand_accent_hex FROM studio_settings WHERE id = 'default'",
+        "SELECT studio_name, studio_ruc, commercial_brand, logo_path, brand_accent_hex FROM studio_settings WHERE id = 'default'",
       )
       .get() as
       | {
           studio_name: string;
+          studio_ruc: string | null;
           commercial_brand: string;
           logo_path: string | null;
           brand_accent_hex: string | null;
@@ -245,6 +246,7 @@ export class ServerRuntimeHost {
     if (!row) return null;
     return {
       studioName: row.studio_name,
+      studioRuc: row.studio_ruc,
       commercialBrand: row.commercial_brand,
       logoPath: row.logo_path,
       brandAccentHex:

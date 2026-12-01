@@ -1,6 +1,7 @@
-import { LayoutGrid, Lock, RotateCcw, Search, Table2, X } from 'lucide-react';
+import { LayoutGrid, Lock, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
 import { PLAME_MODES, TAX_REGIMES, type UserRole } from '@contabcore/shared';
 import type { BoardFiltersState, BoardTabId } from '../../hooks/useWorkspaceStore';
+import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 
 export interface ResponsibleOption {
   id: string;
@@ -13,6 +14,9 @@ export interface BoardFiltersBarProps {
   tabCounts: Record<BoardTabId, number>;
   availableTags: readonly string[];
   availableResponsibles: readonly ResponsibleOption[];
+  canCreateClient?: boolean;
+  createClientDisabled?: boolean;
+  onOpenCreateClient?: () => void;
   onPatchFilters: (patch: Partial<BoardFiltersState>) => void;
   onResetFilters: () => void;
 }
@@ -31,6 +35,9 @@ export function BoardFiltersBar({
   tabCounts,
   availableTags,
   availableResponsibles,
+  canCreateClient = false,
+  createClientDisabled = false,
+  onOpenCreateClient,
   onPatchFilters,
   onResetFilters,
 }: BoardFiltersBarProps) {
@@ -125,6 +132,20 @@ export function BoardFiltersBar({
               </>
             )}
           </button>
+
+          {canCreateClient && onOpenCreateClient && (
+            <button
+              type="button"
+              data-testid="board-new-client-btn"
+              disabled={createClientDisabled}
+              title={createClientDisabled ? OFFLINE_READONLY_TOOLTIP : undefined}
+              onClick={onOpenCreateClient}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>Nuevo Contribuyente</span>
+            </button>
+          )}
         </div>
       </div>
 

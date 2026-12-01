@@ -7,8 +7,10 @@ import {
   ClientPairingIpcRequestSchema,
   IPC_CHANNELS,
   NetworkDiscoverAndPairRequestSchema,
+  SelectDirectoryIpcRequestSchema,
   ServerBootstrapIpcRequestSchema,
   type BootstrapResponse,
+  type SelectDirectoryIpcResult,
 } from '@contabcore/shared/contracts/ipc';
 import { z } from 'zod';
 import type { NodeConfigStore, PersistedNodeConfig } from '../runtime/node-config-store';
@@ -29,6 +31,40 @@ export interface OnboardingAuthIpcDeps {
   apiProxy: MainApiProxyService;
   dpapiBackend?: DpapiBackend;
   clientIdentityDir?: string;
+  selectDirectoryDialog?: (opts?: {
+    title?: string;
+    defaultPath?: string;
+  }) => Promise<SelectDirectoryIpcResult>;
+}
+
+function parseLanHostFromEndpoint(endpoint: string | null): string | null {
+  if (!endpoint) return null;
+  try {
+    const host = new URL(endpoint).hostname;
+    return host && host !== '127.0.0.1' && host !== '0.0.0.0' ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+async function defaultOpenDirectoryDialog(opts?: {
+  title?: string;
+  defaultPath?: string;
+}): Promise<SelectDirectoryIpcResult> {
+  const { BrowserWindow, dialog } = await import('electron');
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  const dialogOptions = {
+    title: opts?.title ?? 'Seleccionar carpeta de trabajo',
+    ...(opts?.defaultPath ? { defaultPath: opts.defaultPath } : {}),
+    properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[],
+  };
+  const res = win
+    ? await dialog.showOpenDialog(win, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) {
+    return { canceled: true, directoryPath: null };
+  }
+  return { canceled: false, directoryPath: res.filePaths[0] ?? null };
 }
 
 /** Construye BootstrapResponse real combinando node-config.json, estado de Fastify y sesion RAM. */
@@ -45,6 +81,9 @@ export function buildRuntimeBootstrapResponse(deps: OnboardingAuthIpcDeps): Boot
         : 'STOPPED';
   const studioPublic =
     deps.serverRuntimeHost.readStudioPublicSnapshot() ?? cfg.studioSettingsPublic;
+  const liveLanIp = isServerMain
+    ? (srv.handle?.getLiveNetworkStatus().lanIp ?? parseLanHostFromEndpoint(cfg.lanEndpoint))
+    : parseLanHostFromEndpoint(cfg.lanEndpoint);
   const transportMode: BootstrapResponse['transportMode'] =
     cfg.nodeRole === 'CLIENT_REMOTE'
       ? 'TAILSCALE'
@@ -59,6 +98,8 @@ export function buildRuntimeBootstrapResponse(deps: OnboardingAuthIpcDeps): Boot
     serverState,
     serverError: isServerMain ? srv.serverError : null,
     serverPort: isServerMain ? srv.port : cfg.serverPort,
+    lanIp: liveLanIp,
+    downloadsRootPath: cfg.downloadsRootPath,
     connectedClientsCount: deps.serverRuntimeHost.getConnectedClientsCount(),
     appVersion: deps.appVersion,
     transportMode,
@@ -233,5 +274,11 @@ export function registerOnboardingAuthIpcHandlers(deps: OnboardingAuthIpcDeps): 
         message: err instanceof Error ? err.message : 'No se pudo restaurar el archivo .ccbak.',
       };
     }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY, async (_evt, raw: unknown) => {
+    const parsed = SelectDirectoryIpcRequestSchema.parse(raw);
+    const picker = deps.selectDirectoryDialog ?? defaultOpenDirectoryDialog;
+    return picker(parsed);
   });
 }

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { AlertCircle, KeyRound, Loader2, ShieldAlert } from 'lucide-react';
+import { PasswordInput } from '../../components/PasswordInput';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 
 export interface TechSupportLoginGateProps {
@@ -62,14 +63,16 @@ export function TechSupportLoginGate({
 
             <label className="block text-xs font-medium text-slate-700">
               Llave técnica de mantenimiento
-              <input
-                type="password"
-                data-testid="tech-login-key"
+              <PasswordInput
+                testId="tech-login-key"
+                toggleTestId="tech-login-key-toggle-visibility"
                 value={technicalKey}
                 onChange={(e) => setTechnicalKey(e.target.value)}
                 required
                 placeholder="Ingrese clave de Soporte Técnico"
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-brand focus:outline-none"
+                inputClassName="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 pr-9 text-xs text-slate-900 focus:border-brand focus:outline-none"
+                showLabel="Mostrar llave técnica"
+                hideLabel="Ocultar llave técnica"
               />
             </label>
 

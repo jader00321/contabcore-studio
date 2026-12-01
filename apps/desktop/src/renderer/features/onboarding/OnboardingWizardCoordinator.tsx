@@ -42,6 +42,9 @@ export function OnboardingWizardCoordinator({
   const [pendingServerResult, setPendingServerResult] = useState<ServerBootstrapResult | null>(
     null,
   );
+  const [submittedServerInput, setSubmittedServerInput] = useState<ServerBootstrapInput | null>(
+    null,
+  );
   const [restorePath, setRestorePath] = useState('');
   const [restoreKey, setRestoreKey] = useState('');
   const [restoreFeedback, setRestoreFeedback] = useState<string | null>(null);
@@ -51,16 +54,39 @@ export function OnboardingWizardCoordinator({
     setErrorMessage(null);
     try {
       const result = await bridge.bootstrapServerStudio(input);
-      if (result.bootstrap.studioSettingsPublic) {
-        applyBrandAccentTheme(result.bootstrap.studioSettingsPublic.brandAccentHex);
+      let enrichedBootstrap = result.bootstrap;
+      if (enrichedBootstrap.lanIp === undefined) {
+        const refreshed = await bridge.getBootstrap().catch(() => null);
+        if (refreshed?.isConfigured) {
+          enrichedBootstrap = {
+            ...enrichedBootstrap,
+            lanIp: refreshed.lanIp ?? enrichedBootstrap.lanIp ?? null,
+            downloadsRootPath:
+              refreshed.downloadsRootPath ??
+              enrichedBootstrap.downloadsRootPath ??
+              input.downloadsRootPath,
+          };
+        }
       }
-      setPendingServerResult(result);
+      if (enrichedBootstrap.studioSettingsPublic) {
+        applyBrandAccentTheme(enrichedBootstrap.studioSettingsPublic.brandAccentHex);
+      }
+      setSubmittedServerInput(input);
+      setPendingServerResult({ ...result, bootstrap: enrichedBootstrap });
       setStage('recovery-ceremony');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'No se pudo inicializar el servidor.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSelectDirectory = async (currentPath: string): Promise<string | null> => {
+    const res = await bridge.selectDirectory({
+      title: 'Seleccionar carpeta raíz de descargas tributarias',
+      ...(currentPath.trim() ? { defaultPath: currentPath.trim() } : {}),
+    });
+    return !res.canceled && res.directoryPath ? res.directoryPath : null;
   };
 
   const enterWorkspace = (targetRoute: AppRouteId) => {
@@ -78,10 +104,24 @@ export function OnboardingWizardCoordinator({
     setRestoreFeedback(res.message);
   };
 
+  const readyBootstrap = pendingServerResult?.bootstrap;
+  const readyStudioName =
+    readyBootstrap?.studioSettingsPublic?.studioName || submittedServerInput?.studioName || '';
+  const readyCommercialBrand =
+    readyBootstrap?.studioSettingsPublic?.commercialBrand ||
+    submittedServerInput?.commercialBrand ||
+    readyStudioName;
+  const readyStudioRuc =
+    readyBootstrap?.studioSettingsPublic?.studioRuc ?? submittedServerInput?.studioRuc ?? null;
+  const readyDownloadsPath =
+    readyBootstrap?.downloadsRootPath ?? submittedServerInput?.downloadsRootPath ?? '';
+  const readyLanIp = readyBootstrap?.lanIp ?? null;
+  const readyPort = readyBootstrap?.serverPort ?? 4820;
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-slate-100 p-6 text-slate-900">
-      <div className="w-full max-w-4xl rounded-2xl border border-slate-300 bg-white p-6 shadow-sm sm:p-8">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+      <div className="cc-print-sheet w-full max-w-4xl rounded-2xl border border-slate-300 bg-white p-6 shadow-sm sm:p-8">
+        <header className="cc-print-hide mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand text-white">
               <Building2 className="h-5 w-5" strokeWidth={1.75} />
@@ -114,7 +154,15 @@ export function OnboardingWizardCoordinator({
           <ServerSetupSteps
             submitting={submitting}
             errorMessage={errorMessage}
-            onBack={() => setStage('role-select')}
+            defaultDownloadsPath={initialBootstrap.downloadsRootPath ?? undefined}
+            onSelectDirectory={handleSelectDirectory}
+            onClearError={() => {
+              if (errorMessage) setErrorMessage(null);
+            }}
+            onBack={() => {
+              setErrorMessage(null);
+              setStage('role-select');
+            }}
             onSubmit={handleServerSetupSubmit}
           />
         )}
@@ -122,6 +170,7 @@ export function OnboardingWizardCoordinator({
         {stage === 'recovery-ceremony' && pendingServerResult && (
           <RecoveryKeyCeremonyStep
             recoveryKey={pendingServerResult.recoveryKey}
+            studioName={readyCommercialBrand || readyStudioName}
             onCopySecret={(secret) => bridge.copySecretWithAutoWipe(secret)}
             onWipeSecret={() => bridge.wipeClipboardIfSecret().then(() => undefined)}
             onCompleteCeremony={() => setStage('server-ready')}
@@ -129,7 +178,7 @@ export function OnboardingWizardCoordinator({
         )}
 
         {stage === 'server-ready' && pendingServerResult && (
-          <section className="space-y-5 text-center">
+          <section data-testid="onboarding-server-ready" className="space-y-5 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <CheckCircle2 className="h-7 w-7" strokeWidth={1.75} />
             </div>
@@ -139,9 +188,46 @@ export function OnboardingWizardCoordinator({
               </h2>
               <p className="mt-1 text-xs text-slate-600">
                 Base de datos del estudio inicializada con 18 portales oficiales y conexión local
-                cifrada activa en el puerto {pendingServerResult.bootstrap.serverPort}.
+                cifrada activa en el puerto {readyPort}.
               </p>
             </div>
+            <dl
+              data-testid="onboarding-server-ready-summary"
+              className="mx-auto grid max-w-2xl gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-left text-xs sm:grid-cols-2"
+            >
+              <div>
+                <dt className="font-medium text-slate-500">Estudio Contable</dt>
+                <dd className="mt-0.5 font-semibold text-slate-900">
+                  {readyStudioName}
+                  {readyCommercialBrand && readyCommercialBrand !== readyStudioName
+                    ? ` (${readyCommercialBrand})`
+                    : ''}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-slate-500">RUC del Estudio</dt>
+                <dd className="tabular-fiscal mt-0.5 font-semibold text-slate-900">
+                  {readyStudioRuc || 'Sin RUC registrado'}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-slate-500">Carpeta de Descargas</dt>
+                <dd
+                  title={readyDownloadsPath}
+                  className="tabular-fiscal mt-0.5 truncate font-semibold text-slate-900"
+                >
+                  {readyDownloadsPath || 'Predeterminada del sistema'}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-slate-500">Dirección LAN para otras PCs</dt>
+                <dd className="tabular-fiscal mt-0.5 font-semibold text-brand-text">
+                  {readyLanIp
+                    ? `${readyLanIp}:${readyPort}`
+                    : `Solo local (127.0.0.1:${readyPort}) — sin red LAN activa`}
+                </dd>
+              </div>
+            </dl>
             <div className="flex flex-wrap justify-center gap-3">
               <button
                 type="button"

@@ -112,12 +112,18 @@ export async function executeServerOnboardingFlow(input: {
     serverIdentityPubPem: startOut.startInfo.serverIdentityPubPem,
     lanEndpoint: startOut.startInfo.lanEndpoint,
     tailscaleEndpoint: startOut.startInfo.tailscaleEndpoint,
-    studioSettingsPublic: bootRes.data.studioSettingsPublic ?? {
-      studioName: request.studioName,
-      commercialBrand: request.commercialBrand,
-      logoPath: null,
-      brandAccentHex: request.brandAccentHex,
-    },
+    studioSettingsPublic: bootRes.data.studioSettingsPublic
+      ? {
+          ...bootRes.data.studioSettingsPublic,
+          studioRuc: bootRes.data.studioSettingsPublic.studioRuc ?? request.studioRuc,
+        }
+      : {
+          studioName: request.studioName,
+          studioRuc: request.studioRuc,
+          commercialBrand: request.commercialBrand,
+          logoPath: null,
+          brandAccentHex: request.brandAccentHex,
+        },
   });
   return { adminUser: bootRes.data.user, recoveryKey };
 }
