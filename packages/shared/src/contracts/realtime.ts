@@ -20,6 +20,9 @@ export const RealtimeEventPayloadsSchema = z.discriminatedUnion('event', [
     clientId: z.string().uuid(),
     portalCode: z.string().min(2),
     activeUserFullName: z.string().min(1),
+    activeUserId: z.string().uuid().optional(),
+    incomingUserId: z.string().uuid().optional(),
+    incomingUserFullName: z.string().min(1).optional(),
     startedAt: z.string().datetime({ offset: true }),
   }),
   z.object({
@@ -53,6 +56,13 @@ export const RealtimeEventPayloadsSchema = z.discriminatedUnion('event', [
     escalatedByUserId: z.string().uuid(),
   }),
   z.object({
+    event: z.literal('finding:updated'),
+    findingId: z.string().uuid(),
+    clientId: z.string().uuid(),
+    status: z.enum(['ABIERTO', 'EN_TRIAJE_CONTADOR', 'ESCALADO_JEFE', 'RESUELTO', 'CERRADO']),
+    updatedByUserId: z.string().uuid(),
+  }),
+  z.object({
     event: z.literal('order:issued'),
     orderId: z.string().uuid(),
     assignedToUserId: z.string().uuid(),
@@ -62,6 +72,13 @@ export const RealtimeEventPayloadsSchema = z.discriminatedUnion('event', [
     event: z.literal('order:acked'),
     orderId: z.string().uuid(),
     ackedByUserId: z.string().uuid(),
+  }),
+  z.object({
+    event: z.literal('order:updated'),
+    orderId: z.string().uuid(),
+    assignedToUserId: z.string().uuid(),
+    status: z.enum(['EMITIDA', 'LEIDA', 'EN_PROGRESO', 'COMPLETADA', 'CANCELADA']),
+    updatedByUserId: z.string().uuid(),
   }),
   z.object({
     event: z.literal('backup:usb_detected'),

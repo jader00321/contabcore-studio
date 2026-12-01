@@ -22,6 +22,7 @@ import { wipeBuffer } from './crypto/vault-cipher';
 import { closeDatabaseCleanly } from './db/connection';
 import { initializeServerDatabase } from './db/migrator';
 import { PilotOpenLicenseProvider } from './licensing/pilot-open-provider';
+import { PresenceTracker } from './realtime/presence-tracker';
 import { SocketHub } from './realtime/socket-hub';
 import { registerAllServerRoutes } from './routes/register-routes';
 import { TempPassService } from './vault/temp-pass-service';
@@ -66,6 +67,7 @@ export interface EmbeddedServerHandle {
   readonly app: FastifyInstance;
   readonly io: SocketIoServer;
   readonly socketHub: SocketHub;
+  readonly presenceTracker: PresenceTracker;
   readonly tempPassService: TempPassService;
   readonly db: Awaited<ReturnType<typeof initializeServerDatabase>>['db'];
   readonly tlsIdentity: ServerTlsIdentity;
@@ -127,7 +129,8 @@ export async function createEmbeddedServer(
     });
 
     const io = new SocketIoServer(app.server, { cors: { origin: false } });
-    const socketHub = new SocketHub(io);
+    const presenceTracker = new PresenceTracker();
+    const socketHub = new SocketHub(io, presenceTracker, nowProvider);
     const tempPassService = new TempPassService(db, socketHub, {
       nowProvider,
       durationMsOverrides: options.tempPassDurationOverridesMs,
@@ -198,6 +201,7 @@ export async function createEmbeddedServer(
       driveClient,
       io,
       socketHub,
+      presenceTracker,
       expireDuePasses: () => tempPassService.expireDuePasses(),
       getActivePortalsManifest: () => activePortalsManifest,
       setActivePortalsManifest: (manifest) => {
@@ -274,6 +278,7 @@ export async function createEmbeddedServer(
       stopPromise = (async () => {
         isStopping = true;
         tempPassService.dispose();
+        presenceTracker.clear();
         try {
           socketHub.emitServerStopping(nowProvider().toISOString());
           if (bonjour) {
@@ -301,7 +306,7 @@ export async function createEmbeddedServer(
       return stopPromise;
     };
 
-    return { app, io, socketHub, tempPassService, db, tlsIdentity, start, stop };
+    return { app, io, socketHub, presenceTracker, tempPassService, db, tlsIdentity, start, stop };
   } catch (err) {
     closeDatabaseCleanly(db);
     wipeBuffer(vmkCopy);

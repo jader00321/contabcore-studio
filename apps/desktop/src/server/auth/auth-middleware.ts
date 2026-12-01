@@ -19,6 +19,7 @@ import {
 } from '../crypto/tls-identity';
 import { runImmediateTransaction } from '../db/connection';
 import type { PilotOpenLicenseProvider } from '../licensing/pilot-open-provider';
+import type { PresenceTracker } from '../realtime/presence-tracker';
 import type { SocketHub } from '../realtime/socket-hub';
 
 const SYNC_SEQ_TABLES = (
@@ -41,6 +42,7 @@ export interface ServerRuntimeContext {
   driveClient?: GoogleDriveBackupClient;
   io: SocketIoServer;
   socketHub: SocketHub;
+  presenceTracker?: PresenceTracker;
   expireDuePasses?: () => void;
   getActivePortalsManifest?: () => PortalsConfigManifest | null;
   setActivePortalsManifest?: (manifest: PortalsConfigManifest) => void;

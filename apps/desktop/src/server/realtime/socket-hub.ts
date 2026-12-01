@@ -1,12 +1,19 @@
 import {
   RealtimeEventPayloadsSchema,
+  type DirectOrderPriority,
+  type DirectOrderStatus,
+  type FindingSeverity,
+  type FindingStatus,
   type TempPassDuration,
   type UserRole,
 } from '@contabcore/shared';
 import type { Server as SocketIoServer, Socket } from 'socket.io';
+import { attachPresenceSocketHandlers } from './presence-socket-handlers';
+import { PresenceTracker } from './presence-tracker';
 
 export interface SocketActorIdentity {
   userId: string;
+  fullName?: string;
   role: UserRole;
   deviceId: string;
 }
@@ -42,31 +49,26 @@ export const deviceRoom = (deviceId: string): string => `device:${deviceId}`;
 
 function extractHandshakeToken(socket: Socket): string | undefined {
   const authToken = socket.handshake.auth?.token;
-  if (typeof authToken === 'string' && authToken.trim().length > 0) {
-    return authToken.trim();
-  }
+  if (typeof authToken === 'string' && authToken.trim().length > 0) return authToken.trim();
   const header = socket.handshake.headers.authorization;
-  if (typeof header === 'string') {
-    return /^Bearer\s+(.+)$/i.exec(header.trim())?.[1]?.trim();
-  }
+  if (typeof header === 'string') return /^Bearer\s+(.+)$/i.exec(header.trim())?.[1]?.trim();
   return undefined;
 }
 
-/**
- * Hub modular de Socket.IO para salas autenticadas por usuario/rol/dispositivo y eventos de Pases Temporales.
- */
+/** Hub modular de Socket.IO para salas autenticadas, Pases Temporales, Presencia, Hallazgos y Ordenes. */
 export class SocketHub {
-  constructor(private readonly io: SocketIoServer) {}
+  constructor(
+    private readonly io: SocketIoServer,
+    readonly presenceTracker: PresenceTracker = new PresenceTracker(),
+    private readonly nowProvider: () => Date = () => new Date(),
+  ) {}
 
-  /** Registra middleware de autenticacion Ed25519 y union automatica a salas user/role/device. */
   attachConnectionHandlers(
     authenticateToken: (rawToken: string | undefined) => SocketActorIdentity | null,
   ): void {
     this.io.use((socket, next) => {
       const actor = authenticateToken(extractHandshakeToken(socket));
-      if (!actor) {
-        return next(new Error('UNAUTHORIZED'));
-      }
+      if (!actor) return next(new Error('UNAUTHORIZED'));
       socket.data.actor = actor;
       return next();
     });
@@ -75,40 +77,33 @@ export class SocketHub {
       const actor = socket.data.actor as SocketActorIdentity | undefined;
       if (actor) {
         this.joinAuthenticatedRooms(socket, actor);
+        attachPresenceSocketHandlers(
+          this.io,
+          socket,
+          actor,
+          this.presenceTracker,
+          this.nowProvider,
+        );
       }
     });
   }
 
-  /** Une un socket autenticado a sus salas de usuario, rol y dispositivo. */
   joinAuthenticatedRooms(socket: Socket, actor: SocketActorIdentity): void {
     void socket.join(userRoom(actor.userId));
     void socket.join(roleRoom(actor.role));
     void socket.join(deviceRoom(actor.deviceId));
   }
 
-  /** Emite pass:requested en tiempo real hacia OPERATIONAL_ADMIN y SUPERADMIN. */
   emitPassRequested(payload: PassRequestedEventInput): void {
-    const event = RealtimeEventPayloadsSchema.parse({
-      event: 'pass:requested',
-      passId: payload.passId,
-      workerUserId: payload.workerUserId,
-      clientId: payload.clientId,
-      durationPreset: payload.durationPreset,
-    });
+    const event = RealtimeEventPayloadsSchema.parse({ event: 'pass:requested', ...payload });
     this.io
       .to(roleRoom('OPERATIONAL_ADMIN'))
       .to(roleRoom('SUPERADMIN'))
       .emit('pass:requested', event);
   }
 
-  /** Emite pass:resolved al trabajador solicitante y copia administrativa a Contador Principal y Jefe. */
   emitPassResolved(workerUserId: string, payload: PassResolvedEventInput): void {
-    const event = RealtimeEventPayloadsSchema.parse({
-      event: 'pass:resolved',
-      passId: payload.passId,
-      status: payload.status,
-      expiresAt: payload.expiresAt,
-    });
+    const event = RealtimeEventPayloadsSchema.parse({ event: 'pass:resolved', ...payload });
     this.io
       .to(userRoom(workerUserId))
       .to(roleRoom('OPERATIONAL_ADMIN'))
@@ -116,13 +111,8 @@ export class SocketHub {
       .emit('pass:resolved', event);
   }
 
-  /** Emite pass:revoked (manual o por expiracion) al trabajador en < 1 s y actualiza a administradores. */
   emitPassRevoked(workerUserId: string, payload: PassRevokedEventInput): void {
-    const event = RealtimeEventPayloadsSchema.parse({
-      event: 'pass:revoked',
-      passId: payload.passId,
-      reason: payload.reason,
-    });
+    const event = RealtimeEventPayloadsSchema.parse({ event: 'pass:revoked', ...payload });
     this.io
       .to(userRoom(workerUserId))
       .to(roleRoom('OPERATIONAL_ADMIN'))
@@ -130,26 +120,90 @@ export class SocketHub {
       .emit('pass:revoked', event);
   }
 
-  /** Emite aviso de revocacion inmediata de dispositivo emparejado. */
-  emitDeviceRevoked(deviceId: string): void {
-    const event = RealtimeEventPayloadsSchema.parse({
-      event: 'sync:device_revoked',
-      deviceId,
-    });
-    this.io.emit('sync:device_revoked', event);
+  emitFindingCreated(payload: {
+    findingId: string;
+    clientId: string;
+    severity: FindingSeverity;
+  }): void {
+    const event = RealtimeEventPayloadsSchema.parse({ event: 'finding:created', ...payload });
+    this.io.to(roleRoom('OPERATIONAL_ADMIN')).emit('finding:created', event);
   }
 
-  /** Emite cambio incremental sync_seq para clientes en linea. */
+  emitFindingEscalated(payload: {
+    findingId: string;
+    clientId: string;
+    escalatedByUserId: string;
+  }): void {
+    const event = RealtimeEventPayloadsSchema.parse({ event: 'finding:escalated', ...payload });
+    this.io
+      .to(roleRoom('SUPERADMIN'))
+      .to(roleRoom('OPERATIONAL_ADMIN'))
+      .emit('finding:escalated', event);
+  }
+
+  emitFindingUpdated(
+    reportedByUserId: string,
+    payload: {
+      findingId: string;
+      clientId: string;
+      status: FindingStatus;
+      updatedByUserId: string;
+    },
+  ): void {
+    const event = RealtimeEventPayloadsSchema.parse({ event: 'finding:updated', ...payload });
+    let chain = this.io.to(userRoom(reportedByUserId)).to(roleRoom('OPERATIONAL_ADMIN'));
+    if (payload.status === 'ESCALADO_JEFE' || payload.status === 'CERRADO') {
+      chain = chain.to(roleRoom('SUPERADMIN'));
+    }
+    chain.emit('finding:updated', event);
+  }
+
+  emitOrderIssued(payload: {
+    orderId: string;
+    assignedToUserId: string;
+    priority: DirectOrderPriority;
+  }): void {
+    const event = RealtimeEventPayloadsSchema.parse({ event: 'order:issued', ...payload });
+    this.io
+      .to(userRoom(payload.assignedToUserId))
+      .to(roleRoom('SUPERADMIN'))
+      .emit('order:issued', event);
+  }
+
+  emitOrderUpdated(payload: {
+    orderId: string;
+    assignedToUserId: string;
+    issuedByUserId?: string;
+    status: DirectOrderStatus;
+    updatedByUserId: string;
+  }): void {
+    const event = RealtimeEventPayloadsSchema.parse({
+      event: 'order:updated',
+      orderId: payload.orderId,
+      assignedToUserId: payload.assignedToUserId,
+      status: payload.status,
+      updatedByUserId: payload.updatedByUserId,
+    });
+    let chain = this.io.to(roleRoom('SUPERADMIN')).to(userRoom(payload.assignedToUserId));
+    if (payload.issuedByUserId) chain = chain.to(userRoom(payload.issuedByUserId));
+    chain.emit('order:updated', event);
+  }
+
+  emitDeviceRevoked(deviceId: string): void {
+    this.io.emit(
+      'sync:device_revoked',
+      RealtimeEventPayloadsSchema.parse({ event: 'sync:device_revoked', deviceId }),
+    );
+  }
+
   emitSyncDelta(payload: SyncDeltaEventInput): void {
     this.io.emit('sync:delta', payload);
   }
 
-  /** Emite notificacion global previa al apagado limpio del servidor. */
   emitServerStopping(serverTimeUtc: string): void {
     this.io.emit('system:server_stopping', { serverTimeUtc });
   }
 
-  /** Emite aviso global de nueva version del binario disponible en servidor LAN. */
   emitUpdateAvailable(payload: {
     version: string;
     fileName?: string;
@@ -168,13 +222,14 @@ export class SocketHub {
     });
   }
 
-  /** Emite aviso global de recarga en caliente firmada para portals.config.json. */
   emitPortalsConfigUpdated(payload: { configVersion: string }): void {
-    const event = RealtimeEventPayloadsSchema.parse({
-      event: 'portals:config_updated',
-      configVersion: payload.configVersion,
-    });
-    this.io.emit('portals:config_updated', event);
+    this.io.emit(
+      'portals:config_updated',
+      RealtimeEventPayloadsSchema.parse({
+        event: 'portals:config_updated',
+        configVersion: payload.configVersion,
+      }),
+    );
   }
 
   private emitUsbSyncAdmin(eventName: string, rawPayload: Record<string, unknown>): void {
@@ -182,12 +237,10 @@ export class SocketHub {
     this.io.to(roleRoom('SUPERADMIN')).to(roleRoom('OPERATIONAL_ADMIN')).emit(eventName, event);
   }
 
-  /** Emite backup:usb_sync_started cuando una USB autorizada comienza a sincronizarse. */
   emitUsbSyncStarted(payload: { usbDeviceId: string; label: string; fileName: string }): void {
     this.emitUsbSyncAdmin('backup:usb_sync_started', payload);
   }
 
-  /** Emite backup:usb_sync_completed tras validar SHA-256 exacto en la USB destino. */
   emitUsbSyncCompleted(payload: {
     usbDeviceId: string;
     label: string;
@@ -198,7 +251,6 @@ export class SocketHub {
     this.emitUsbSyncAdmin('backup:usb_sync_completed', payload);
   }
 
-  /** Emite backup:usb_sync_failed cuando falla la copia o verificacion SHA-256 en USB. */
   emitUsbSyncFailed(payload: { usbDeviceId: string; label: string; reason: string }): void {
     this.emitUsbSyncAdmin('backup:usb_sync_failed', payload);
   }

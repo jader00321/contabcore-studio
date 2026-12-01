@@ -5,6 +5,7 @@ import { registerAuthPairingRoutes } from './auth-pairing.routes';
 import { registerBackupsRoutes } from './backups.routes';
 import { registerClientsRoutes } from './clients.routes';
 import { registerDiagnosticsRoutes } from './diagnostics.routes';
+import { registerHierarchyRoutes } from './hierarchy.routes';
 import { registerImporterRoutes } from './importer.routes';
 import { registerOperationsCampaignsRoutes } from './operations-campaigns.routes';
 import { registerPassesRoutes } from './passes.routes';
@@ -29,6 +30,7 @@ export async function registerAllServerRoutes(
       registerPassesRoutes(instance, runtimeCtx, tempPassService),
     registerImporterRoutes,
     registerOperationsCampaignsRoutes,
+    registerHierarchyRoutes,
     registerPortalsDownloadsRoutes,
     registerUpdatesRoutes,
     registerSyncRoutes,

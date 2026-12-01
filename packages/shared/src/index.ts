@@ -8,5 +8,6 @@ export * from './contracts/license';
 export * from './contracts/portals';
 export * from './contracts/ipc';
 export * from './contracts/api';
+export * from './contracts/hierarchy';
 export * from './contracts/operations';
 export * from './contracts/realtime';
