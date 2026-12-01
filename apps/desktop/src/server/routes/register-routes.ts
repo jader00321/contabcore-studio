@@ -10,6 +10,7 @@ import { registerImporterRoutes } from './importer.routes';
 import { registerLicenseRoutes } from './license.routes';
 import { registerOperationsCampaignsRoutes } from './operations-campaigns.routes';
 import { registerPassesRoutes } from './passes.routes';
+import { registerPortabilityRoutes } from './portability.routes';
 import { registerPortalsDownloadsRoutes } from './portals-downloads.routes';
 import { registerStudioUsersRoutes } from './studio-users.routes';
 import { registerSyncRoutes } from './sync.routes';
@@ -35,6 +36,7 @@ export async function registerAllServerRoutes(
     registerHierarchyRoutes,
     registerPortalsDownloadsRoutes,
     registerUpdatesRoutes,
+    registerPortabilityRoutes,
     registerSyncRoutes,
     registerBackupsRoutes,
     registerDiagnosticsRoutes,

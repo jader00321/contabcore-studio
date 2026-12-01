@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const SCANNED_ROOT_DIRS = ['docs_maestros', 'scripts', 'tests', 'packages', 'apps'];
+const SCANNED_ROOT_DIRS = ['docs_maestros', 'scripts', 'tools', 'tests', 'packages', 'apps'];
 
 const SCANNED_ROOT_FILES = [
   '.gitignore',

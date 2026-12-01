@@ -1,39 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, BadgeCheck, Loader2, Palette, Save } from 'lucide-react';
-import { isValidRucMod11 } from '@contabcore/shared';
+import { AlertTriangle, Loader2, Palette, Save } from 'lucide-react';
+import { isBrandAccentWcagCompliant, isValidRucMod11, type UserRole } from '@contabcore/shared';
 import type { StudioSettingsPublic } from '@contabcore/shared/contracts/api';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { BrandAccentSelector } from './BrandAccentSelector';
+import { LicenseManagementCard } from './LicenseManagementCard';
 
 export interface WhiteLabelSettingsFormProps {
+  userRole?: UserRole;
   settings: StudioSettingsPublic | null;
   license: LicenseStatusSnapshot | null;
   isContingencyOffline: boolean;
   onSave: (patch: Partial<StudioSettingsPublic>) => Promise<void>;
+  onActivateLicense?: (licContentOrPath: string) => Promise<void>;
+  onStartTrial?: (durationDays?: 15 | 30) => Promise<void>;
 }
 
-const ACCENT_PRESETS: readonly [string, string][] = [
-  ['#1E40AF', 'Azul Fiscal (8.7:1)'],
-  ['#0F766E', 'Esmeralda Sobrio (5.5:1)'],
-  ['#334155', 'Pizarra Ejecutivo (10.3:1)'],
-  ['#7C2D12', 'Terracota Formal (9.4:1)'],
-];
-
-function contrastOnWhite(hex: string): number {
-  if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return 0;
-  const ch = [0, 2, 4].map((i) => {
-    const v = parseInt(hex.slice(i + 1, i + 3), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  return 1.05 / (0.2126 * (ch[0] ?? 0) + 0.7152 * (ch[1] ?? 0) + 0.0722 * (ch[2] ?? 0) + 0.05);
-}
-
-/** Configuracion Marca Blanca studio_settings con validacion RUC Modulo 11 y contraste WCAG. */
+/** Configuracion Marca Blanca studio_settings con validacion RUC Modulo 11, WCAG y licencia 1-clic. */
 export function WhiteLabelSettingsForm({
+  userRole = 'SUPERADMIN',
   settings,
   license,
   isContingencyOffline,
   onSave,
+  onActivateLicense,
+  onStartTrial,
 }: WhiteLabelSettingsFormProps) {
   const [form, setForm] = useState({
     studioName: settings?.studioName ?? '',
@@ -63,8 +55,7 @@ export function WhiteLabelSettingsForm({
 
   const rucTrim = form.studioRuc.trim();
   const rucInvalid = rucTrim.length > 0 && !isValidRucMod11(rucTrim);
-  const ratio = contrastOnWhite(form.brandAccentHex);
-  const contrastOk = ratio >= 4.5;
+  const contrastOk = isBrandAccentWcagCompliant(form.brandAccentHex);
   const guard = getMutationGuardProps(isContingencyOffline, 'Guardar configuracion Marca Blanca');
 
   const handleSubmit = async (evt: FormEvent<HTMLFormElement>) => {
@@ -81,7 +72,7 @@ export function WhiteLabelSettingsForm({
         logoPath: form.logoPath.trim() || null,
         downloadsRootPath: form.downloadsRootPath.trim(),
         shiftEndTimePet: form.shiftEndTimePet,
-        brandAccentHex: form.brandAccentHex,
+        brandAccentHex: form.brandAccentHex.trim(),
       });
       setNotice('Configuracion Marca Blanca guardada correctamente.');
     } catch (err) {
@@ -102,15 +93,18 @@ export function WhiteLabelSettingsForm({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-950">
-        <div className="flex items-center gap-2">
-          <BadgeCheck className="h-4 w-4 text-emerald-700" strokeWidth={2} />
-          <span className="font-bold">
-            Licencia: {license?.mode ?? 'PILOT_OPEN'} — Sin limites de piloto
-          </span>
-        </div>
-        <span>Interfaz ILicenseManager desacoplada ($0/mes).</span>
-      </div>
+      <LicenseManagementCard
+        userRole={userRole}
+        license={license}
+        isContingencyOffline={isContingencyOffline}
+        onActivateLicense={
+          onActivateLicense ??
+          (async () => {
+            throw new Error('Activacion no conectada.');
+          })
+        }
+        onStartTrial={onStartTrial}
+      />
 
       <form
         data-testid="admin-whitelabel-form"
@@ -140,28 +134,11 @@ export function WhiteLabelSettingsForm({
           ))}
         </div>
 
-        <div className="mt-3">
-          <p className="text-xs font-medium text-slate-700">
-            Paleta de Acento (WCAG &gt;= 4.5:1 — actual {ratio.toFixed(1)}:1)
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            {ACCENT_PRESETS.map(([hex, label]) => (
-              <button
-                key={hex}
-                type="button"
-                onClick={() => setForm({ ...form, brandAccentHex: hex })}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium ${
-                  form.brandAccentHex === hex
-                    ? 'border-slate-900 bg-slate-100'
-                    : 'border-slate-300 bg-white'
-                }`}
-              >
-                <span className="h-3 w-3 rounded-full" style={{ backgroundColor: hex }} />
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <BrandAccentSelector
+          value={form.brandAccentHex}
+          disabled={guard.disabled}
+          onChange={(brandAccentHex) => setForm({ ...form, brandAccentHex })}
+        />
 
         {(rucInvalid || !contrastOk) && (
           <div

@@ -1,7 +1,14 @@
 import type { OfflineCachePolicy, SecretScope, UserRole } from '@contabcore/shared';
 import type { AuthUserProfile, StudioSettingsPublic } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
-import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
+import type {
+  LicenseActivationResult,
+  LicenseStatusSnapshot,
+} from '@contabcore/shared/contracts/license';
+import type {
+  PortableSchedulesBundle,
+  PortableTemplatesBundle,
+} from '@contabcore/shared/contracts/portability';
 import type { PortalsConfigManifest } from '@contabcore/shared/contracts/portals';
 
 export type AdminNodeRole = BootstrapResponse['nodeRole'];
@@ -123,6 +130,20 @@ export interface AdminBridgeApi {
     license: LicenseStatusSnapshot;
   }>;
   updateStudioSettings: (patch: Partial<StudioSettingsPublic>) => Promise<StudioSettingsPublic>;
+  getLicenseStatus: () => Promise<LicenseStatusSnapshot>;
+  activateLicense: (licContentOrPath: string) => Promise<LicenseActivationResult>;
+  startTrial: (durationDays?: 15 | 30) => Promise<LicenseActivationResult>;
+  exportTemplatesBundle: () => Promise<PortableTemplatesBundle>;
+  importTemplatesBundle: (bundle: PortableTemplatesBundle) => Promise<{
+    importedCount: number;
+    updatedCount: number;
+    createdCustomFieldsCount: number;
+    templateNames: string[];
+  }>;
+  exportSchedulesBundle: (fiscalYear: number) => Promise<PortableSchedulesBundle>;
+  importSchedulesBundle: (
+    bundle: PortableSchedulesBundle,
+  ) => Promise<{ fiscalYear: number; upsertedCount: number }>;
   createLocalBackup: (reason?: string) => Promise<BackupHistoryEntryDto>;
   listBackupHistory: () => Promise<BackupHistoryEntryDto[]>;
   listUsbDevices: () => Promise<AuthorizedUsbDeviceDto[]>;

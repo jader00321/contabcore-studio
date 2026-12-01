@@ -272,10 +272,19 @@ export function AdminCenterCoordinator({
 
       {subTab === 'whitelabel' && isSuperAdmin && (
         <WhiteLabelSettingsForm
+          userRole={currentUser.role}
           settings={settings}
           license={license}
           isContingencyOffline={isContingencyOffline}
           onSave={async (patch) => setSettings(await bridge.updateStudioSettings(patch))}
+          onActivateLicense={async (licContentOrPath) => {
+            const result = await bridge.activateLicense(licContentOrPath);
+            setLicense(result.status);
+          }}
+          onStartTrial={async (days) => {
+            const result = await bridge.startTrial(days);
+            setLicense(result.status);
+          }}
         />
       )}
 

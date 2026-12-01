@@ -44,6 +44,28 @@ module.exports = {
         path: '^apps/desktop/src/(main|server)',
       },
     },
+    {
+      name: 'runtime-no-tools-import',
+      severity: 'error',
+      comment: 'Ni apps/ ni packages/ pueden importar herramientas offline de tools/.',
+      from: {
+        path: '^(apps|packages)',
+      },
+      to: {
+        path: '^tools',
+      },
+    },
+    {
+      name: 'tools-no-apps-import',
+      severity: 'error',
+      comment: 'Las utilidades aisladas tools/ no pueden importar modulos internos de apps/.',
+      from: {
+        path: '^tools',
+      },
+      to: {
+        path: '^apps',
+      },
+    },
   ],
   options: {
     doNotFollow: {

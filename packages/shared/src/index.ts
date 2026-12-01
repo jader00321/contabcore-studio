@@ -5,6 +5,7 @@ export * from './utils/path-sanitizer';
 export * from './utils/lima-date-currency';
 export * from './utils/latest-yml';
 export * from './contracts/license';
+export * from './contracts/portability';
 export * from './contracts/portals';
 export * from './contracts/ipc';
 export * from './contracts/api';

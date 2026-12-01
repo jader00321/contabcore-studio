@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   AuthUserProfileSchema,
+  isBrandAccentWcagCompliant,
   isRolePolicyCombinationValid,
   isValidRucMod11,
   OFFLINE_CACHE_POLICIES,
@@ -25,6 +26,7 @@ import {
 } from '../auth/auth-middleware';
 import { hashPassword, hashPin } from '../crypto/password-hasher';
 import { runImmediateTransaction } from '../db/connection';
+import { requireLicenseWriteAccess } from '../middleware/license-guards';
 
 const BootstrapSchema = z.object({
   studioName: z.string().trim().min(1),
@@ -70,7 +72,7 @@ const SAFE_USER_COLS =
 const INSERT_STUDIO_SQL =
   "INSERT INTO studio_settings (id, studio_name, studio_ruc, downloads_root_path, updated_at, updated_by, sync_seq) VALUES ('default', ?, ?, ?, ?, ?, ?)";
 const UPDATE_STUDIO_SQL =
-  "UPDATE studio_settings SET studio_name=?, studio_ruc=?, commercial_brand=?, logo_path=?, downloads_root_path=?, shift_end_time_pet=?, backup_retention_local=?, offline_cache_ttl_hours=?, sqlite_sync_mode=?, en_tramite_alert_days=?, updated_at=?, updated_by=?, sync_seq=? WHERE id='default'";
+  "UPDATE studio_settings SET studio_name=?, studio_ruc=?, commercial_brand=?, logo_path=?, brand_accent_hex=?, downloads_root_path=?, shift_end_time_pet=?, backup_retention_local=?, offline_cache_ttl_hours=?, sqlite_sync_mode=?, en_tramite_alert_days=?, updated_at=?, updated_by=?, sync_seq=? WHERE id='default'";
 const INSERT_USER_SQL =
   'INSERT INTO users (id, username, full_name, role, password_hash, pin_hash, can_view_secrets_direct, secret_scope, offline_cache_policy, is_active, created_at, updated_at, sync_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)';
 const INSERT_DEV_SQL =
@@ -100,7 +102,8 @@ const mapStudio = (r: Record<string, unknown>) =>
     studioRuc: r.studio_ruc,
     commercialBrand: r.commercial_brand,
     logoPath: r.logo_path,
-    brandAccentHex: '#1E40AF',
+    brandAccentHex:
+      typeof r.brand_accent_hex === 'string' && r.brand_accent_hex ? r.brand_accent_hex : '#1E40AF',
     downloadsRootPath: r.downloads_root_path,
     shiftEndTimePet: r.shift_end_time_pet,
     backupRetentionLocal: r.backup_retention_local,
@@ -183,8 +186,15 @@ export async function registerStudioUsersRoutes(
   app.put('/api/v1/studio/settings', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const d = await parseOr400(UpdateStudioSettingsRequestSchema, req.body, reply);
     if (!d) return;
+    if (d.brandAccentHex !== undefined && !isBrandAccentWcagCompliant(d.brandAccentHex)) {
+      return reply.code(400).send({
+        error: 'INVALID_BRAND_ACCENT_CONTRAST',
+        message: 'El color de acento requiere contraste WCAG >= 4.5:1 sobre fondo blanco.',
+      });
+    }
     const ex = ctx.db.prepare("SELECT * FROM studio_settings WHERE id='default'").get() as
       Record<string, unknown> | undefined;
     if (!ex) return reply.code(404).send({ error: 'STUDIO_NOT_INITIALIZED' });
@@ -198,6 +208,7 @@ export async function registerStudioUsersRoutes(
     ];
     const v2 = [
       p(d.logoPath, ex.logo_path),
+      d.brandAccentHex ?? ex.brand_accent_hex ?? '#1E40AF',
       d.downloadsRootPath ?? ex.downloads_root_path,
       d.shiftEndTimePet ?? ex.shift_end_time_pet,
     ];

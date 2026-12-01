@@ -22,6 +22,7 @@
     "apps/desktop/src/**/*.d.ts",
     "scripts/**/*.ts",
     "scripts/**/*.mjs",
+    "tools/**/*.ts",
     "tests/**/*.ts",
     "tests/**/*.tsx"
   ],

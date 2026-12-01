@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-const CANDIDATE_DIRS = ['packages', 'apps', 'scripts', 'tests'];
+const CANDIDATE_DIRS = ['packages', 'apps', 'scripts', 'tools', 'tests'];
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs']);
 
 /**
