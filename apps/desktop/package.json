@@ -1,6 +1,8 @@
 {
   "name": "@contabcore/desktop",
   "version": "0.1.0",
+  "description": "Plataforma Local-First para estudios contables peruanos",
+  "author": "ContabCore Studio",
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {

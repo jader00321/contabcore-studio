@@ -24,6 +24,8 @@ files:
   - "!**/*.pem"
   - "!**/*.lic"
   - "!**/*.ccbak"
+  - "!**/*.enc.json"
+  - "!**/issuer-ledger.jsonl"
 extraResources:
   - from: apps/desktop/src/server/db/migrations
     to: migrations

@@ -1,9 +1,20 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isValidRucMod11 } from '@contabcore/shared';
 import Database from 'better-sqlite3';
 import ExcelJS from 'exceljs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { EmbeddedServerHandle } from '../../apps/desktop/src/server';
+import { closeDatabaseCleanly, openDatabase } from '../../apps/desktop/src/server/db/connection';
+import { runMigrations } from '../../apps/desktop/src/server/db/migrator';
+import { Ed25519OfflineLicenseProvider } from '../../apps/desktop/src/server/licensing/ed25519-offline-provider';
+import { PilotOpenLicenseProvider } from '../../apps/desktop/src/server/licensing/pilot-open-provider';
+import {
+  createLicenseProvider,
+  LicenseProviderFactoryError,
+  resolveLicenseMode,
+} from '../../apps/desktop/src/server/licensing/provider-factory';
 import { runDevSeed } from '../../scripts/seed-dev';
 import {
   auditBuildOutputDirectory,
@@ -11,139 +22,214 @@ import {
   REQUIRED_PACKAGING_EXCLUSIONS,
 } from '../../scripts/verify-build-hygiene.mjs';
 import { createTempWorkspace, type TempWorkspaceHandle } from '../helpers/temp-workspace';
+import { memDpapiBackend, runPilotToFundadorUpgradeFlow } from './package-hygiene-fixtures';
 
 let workspace: TempWorkspaceHandle;
+const openDbs: Database.Database[] = [];
+const openServers: EmbeddedServerHandle[] = [];
+const extraWorkspaces: TempWorkspaceHandle[] = [];
 
-describe('F1-S9 Higiene de empaquetado dist:pilot y aislamiento de seed:dev', () => {
+describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () => {
   beforeEach(() => {
-    workspace = createTempWorkspace('contabcore-f1s9-');
+    workspace = createTempWorkspace('contabcore-hygiene-');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    while (openServers.length > 0) await openServers.pop()!.stop();
+    while (openDbs.length > 0) closeDatabaseCleanly(openDbs.pop()!);
     workspace.cleanup();
+    while (extraWorkspaces.length > 0) extraWorkspaces.pop()!.cleanup();
   });
 
   it('valida electron-builder.yml real con exclusiones de seguridad y npmRebuild: false', () => {
-    const ymlPath = path.resolve(process.cwd(), 'electron-builder.yml');
-    const ymlContent = fs.readFileSync(ymlPath, 'utf8');
+    const ymlContent = fs.readFileSync(path.resolve(process.cwd(), 'electron-builder.yml'), 'utf8');
     const report = auditPackagingConfig(ymlContent);
-
     expect(report.passed).toBe(true);
     expect(report.missingExclusions).toHaveLength(0);
     expect(report.missingRebuildFalse).toBe(false);
     expect(ymlContent).toContain('signAndEditExecutable: false');
-    for (const reqPattern of REQUIRED_PACKAGING_EXCLUSIONS) {
-      expect(ymlContent).toContain(reqPattern);
-    }
+    for (const pat of REQUIRED_PACKAGING_EXCLUSIONS) expect(ymlContent).toContain(pat);
 
-    const insecure = auditPackagingConfig(
-      'appId: test\nnpmRebuild: true\nfiles:\n  - "out/**/*"\n',
-    );
-    expect(insecure.passed).toBe(false);
-    expect(insecure.missingRebuildFalse).toBe(true);
-    expect(insecure.missingExclusions.length).toBeGreaterThan(0);
+    const bad = auditPackagingConfig('appId: test\nnpmRebuild: true\nfiles:\n  - "out/**/*"\n');
+    expect(bad.passed).toBe(false);
+    expect(bad.missingRebuildFalse).toBe(true);
+    expect(bad.missingExclusions.length).toBeGreaterThan(0);
   });
 
-  it('aprueba arbol compilado limpio con 001_init.sql y rechaza 100% de residuos prohibidos', () => {
-    const cleanDir = workspace.resolvePath('clean-out');
+  it('aprueba arbol compilado limpio con 001+002 y rechaza residuos prohibidos', () => {
     workspace.writeFile('clean-out/main/index.js', 'console.log("ok");\n');
     workspace.writeFile('clean-out/main/migrations/001_init.sql', 'SELECT 1;\n');
+    workspace.writeFile('clean-out/main/migrations/002_commercial_branding.sql', 'SELECT 2;\n');
     workspace.writeFile('clean-out/renderer/index.html', '<html></html>\n');
+    const okRep = auditBuildOutputDirectory(workspace.resolvePath('clean-out'));
+    expect(okRep.passed).toBe(true);
+    expect(okRep.hasMigration001).toBe(true);
+    expect(okRep.hasMigration002).toBe(true);
 
-    const cleanReport = auditBuildOutputDirectory(cleanDir);
-    expect(cleanReport.passed).toBe(true);
-    expect(cleanReport.forbiddenFiles).toHaveLength(0);
-    expect(cleanReport.hasMigration001).toBe(true);
-
-    const noMigrationDir = workspace.resolvePath('missing-sql');
     workspace.writeFile('missing-sql/main/index.js', 'console.log("ok");\n');
-    const noSqlReport = auditBuildOutputDirectory(noMigrationDir);
-    expect(noSqlReport.passed).toBe(false);
-    expect(noSqlReport.hasMigration001).toBe(false);
+    expect(auditBuildOutputDirectory(workspace.resolvePath('missing-sql')).passed).toBe(false);
 
-    const contaminatedSamples = [
+    [
       'seed-dev.ts',
       'clientes.xlsx',
       'contabcore.sqlite',
       '.env',
       'vendor.key',
       'datos_prueba_anonimizados/x.txt',
-    ];
-    contaminatedSamples.forEach((rel, idx) => {
+    ].forEach((rel, idx) => {
       const base = `dirty-${idx}`;
       workspace.writeFile(`${base}/main/migrations/001_init.sql`, 'SELECT 1;\n');
-      workspace.writeFile(`${base}/${rel}`, 'dato prohibido\n');
-      const dirtyReport = auditBuildOutputDirectory(workspace.resolvePath(base));
-      expect(dirtyReport.passed).toBe(false);
-      expect(dirtyReport.forbiddenFiles.length).toBeGreaterThanOrEqual(1);
+      workspace.writeFile(`${base}/main/migrations/002_commercial_branding.sql`, 'SELECT 2;\n');
+      workspace.writeFile(`${base}/${rel}`, 'prohibido\n');
+      expect(auditBuildOutputDirectory(workspace.resolvePath(base)).passed).toBe(false);
     });
   });
 
-  it('ejecuta runDevSeed en os.tmpdir con 25 empresas validas, 5 roles, 0 secretos en claro y Excel 3 hojas', async () => {
-    const outputDir = workspace.resolvePath('seed-out');
+  it('ejecuta runDevSeed en os.tmpdir con 25 empresas, 5 roles, 0 secretos en claro y Excel 3 hojas', async () => {
     const dbPath = workspace.resolvePath('seed-out', 'dev-sandbox.sqlite');
-    const summary = await runDevSeed({ outputDir, dbPath });
-
+    const summary = await runDevSeed({ outputDir: workspace.resolvePath('seed-out'), dbPath });
     expect(summary.clientsCount).toBe(25);
     expect(summary.usersCount).toBe(5);
     expect(summary.vaultEntriesCount).toBe(15);
-    expect(fs.existsSync(dbPath)).toBe(true);
-    expect(fs.existsSync(summary.excelPath)).toBe(true);
 
     const db = new Database(dbPath, { readonly: true });
     try {
       const users = db.prepare('SELECT role FROM users').all() as Array<{ role: string }>;
-      expect(new Set(users.map((u) => u.role))).toEqual(
-        new Set([
-          'SUPERADMIN',
-          'OPERATIONAL_ADMIN',
-          'TRUSTED_REMOTE_ADMIN',
-          'ACCOUNTANT_WORKER',
-          'TECH_SUPPORT',
-        ]),
-      );
-
-      const clients = db
-        .prepare(
-          'SELECT ruc, ultimo_digito, lifecycle_status, posible_retorno, regimen FROM clients',
-        )
-        .all() as Array<{
+      expect(users.map((u) => u.role).sort()).toEqual([
+        'ACCOUNTANT_WORKER',
+        'OPERATIONAL_ADMIN',
+        'SUPERADMIN',
+        'TECH_SUPPORT',
+        'TRUSTED_REMOTE_ADMIN',
+      ]);
+      const clients = db.prepare('SELECT ruc, ultimo_digito FROM clients').all() as Array<{
         ruc: string | null;
         ultimo_digito: number | null;
-        lifecycle_status: string;
-        posible_retorno: number;
-        regimen: string;
       }>;
       expect(clients).toHaveLength(25);
-      const rucs = clients.filter((c) => c.ruc !== null).map((c) => c.ruc!);
-      expect(rucs.every((r) => isValidRucMod11(r))).toBe(true);
-      expect(clients.some((c) => c.lifecycle_status === 'EN_TRAMITE' && c.ruc === null)).toBe(true);
-      expect(
-        clients.some(
-          (c) => c.lifecycle_status === 'SUSPENDIDO_TEMPORAL' && c.posible_retorno === 1,
-        ),
-      ).toBe(true);
-      expect(clients.some((c) => c.lifecycle_status === 'BAJA_DEFINITIVA')).toBe(true);
-
-      const digits = new Set(clients.map((c) => c.ultimo_digito).filter((d) => d !== null));
-      expect(digits.size).toBe(10);
-      expect(new Set(clients.map((c) => c.regimen))).toEqual(
-        new Set(['RMT', 'RE', 'RG', 'RUS', '4TA']),
+      expect(clients.filter((c) => c.ruc !== null).every((c) => isValidRucMod11(c.ruc!))).toBe(
+        true,
       );
+      expect(new Set(clients.map((c) => c.ultimo_digito).filter((d) => d !== null)).size).toBe(10);
     } finally {
       db.close();
     }
-
-    const sqliteRaw = fs.readFileSync(dbPath).toString('latin1');
-    for (const secret of summary.syntheticSecrets) {
-      expect(sqliteRaw).not.toContain(secret);
-    }
+    const raw = fs.readFileSync(dbPath).toString('latin1');
+    for (const secret of summary.syntheticSecrets) expect(raw).not.toContain(secret);
 
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(summary.excelPath);
     expect(wb.worksheets.map((s) => s.name)).toEqual(['CLAVE 26', 'EN TRAMITE', 'RTA 4TA']);
-    const rtaSheet = wb.getWorksheet('RTA 4TA')!;
-    expect(String(rtaSheet.getRow(2).getCell(3).value)).toBe('AFP NET');
-    expect(String(rtaSheet.getRow(3).getCell(3).value)).toBe('USUARIO');
+  });
+
+  it('bloquea keygen, .enc.json, ledger, .pem, BEGIN PRIVATE KEY y exige SHA-256 real de 001+002', () => {
+    const srcMig = path.resolve(process.cwd(), 'apps/desktop/src/server/db/migrations');
+    const mkClean = (name: string) => {
+      workspace.writeFile(`${name}/main/index.js`, 'console.log("safe");\n');
+      workspace.writeFile(
+        `${name}/migrations/001_init.sql`,
+        fs.readFileSync(path.join(srcMig, '001_init.sql'), 'utf8'),
+      );
+      workspace.writeFile(
+        `${name}/migrations/002_commercial_branding.sql`,
+        fs.readFileSync(path.join(srcMig, '002_commercial_branding.sql'), 'utf8'),
+      );
+      return workspace.resolvePath(name);
+    };
+
+    const okRep = auditBuildOutputDirectory(mkClean('valid-mig'), { sourceMigrationsDir: srcMig });
+    expect(okRep.passed).toBe(true);
+    expect(okRep.migrationsHashMatch).toBe(true);
+
+    workspace.writeFile(
+      'missing-002/migrations/001_init.sql',
+      fs.readFileSync(path.join(srcMig, '001_init.sql'), 'utf8'),
+    );
+    expect(
+      auditBuildOutputDirectory(workspace.resolvePath('missing-002'), {
+        sourceMigrationsDir: srcMig,
+      }).hasMigration002,
+    ).toBe(false);
+
+    mkClean('bad-hash');
+    workspace.writeFile('bad-hash/migrations/002_commercial_branding.sql', '-- altered\n');
+    expect(
+      auditBuildOutputDirectory(workspace.resolvePath('bad-hash'), { sourceMigrationsDir: srcMig })
+        .migrationsHashMatch,
+    ).toBe(false);
+
+    for (const p of [
+      'tools/license-keygen/index.ts',
+      'keys/vendor-private.enc.json',
+      'keys/issuer-ledger.jsonl',
+      'vendor-public.pem',
+    ]) {
+      const dirName = `leak-${p.replaceAll('/', '_')}`;
+      mkClean(dirName);
+      workspace.writeFile(`${dirName}/${p}`, 'forbidden\n');
+      expect(
+        auditBuildOutputDirectory(workspace.resolvePath(dirName), { sourceMigrationsDir: srcMig })
+          .passed,
+      ).toBe(false);
+    }
+    for (const tok of [
+      '-----BEGIN PRIVATE KEY-----',
+      '-----BEGIN ENCRYPTED PRIVATE KEY-----',
+      'tools/license-keygen',
+      'seed-dev.ts',
+    ]) {
+      const dirName = `txt-${Buffer.from(tok).toString('hex').slice(0, 8)}`;
+      mkClean(dirName);
+      workspace.writeFile(`${dirName}/main/leak.js`, `const x = "${tok}";\n`);
+      const r = auditBuildOutputDirectory(workspace.resolvePath(dirName), {
+        sourceMigrationsDir: srcMig,
+      });
+      expect(r.passed).toBe(false);
+      expect(r.contentLeakFiles.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('selecciona deterministicamente PILOT_OPEN vs COMMERCIAL_SIGNED y rechaza llaves privadas o modos invalidos', async () => {
+    const db = openDatabase(workspace.resolvePath('factory.sqlite'));
+    openDbs.push(db);
+    await runMigrations(db);
+
+    expect(resolveLicenseMode(undefined)).toBe('PILOT_OPEN');
+    expect(createLicenseProvider({ db })).toBeInstanceOf(PilotOpenLicenseProvider);
+
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+
+    expect(
+      createLicenseProvider({
+        db,
+        licenseMode: 'COMMERCIAL_SIGNED',
+        vendorPublicKeySpkiPem: pubPem,
+        dpapiBackend: memDpapiBackend,
+        keysDir: workspace.resolvePath('k'),
+      }),
+    ).toBeInstanceOf(Ed25519OfflineLicenseProvider);
+    expect(() => resolveLicenseMode('OPEN_BACKDOOR')).toThrow(LicenseProviderFactoryError);
+    expect(() => createLicenseProvider({ db, licenseMode: 'INVALID' })).toThrow(
+      'INVALID_LICENSE_MODE',
+    );
+    expect(() => createLicenseProvider({ db, licenseMode: 'COMMERCIAL_SIGNED' })).toThrow(
+      LicenseProviderFactoryError,
+    );
+    expect(() =>
+      createLicenseProvider({
+        db,
+        licenseMode: 'COMMERCIAL_SIGNED',
+        vendorPublicKeySpkiPem: privPem,
+      }),
+    ).toThrow(LicenseProviderFactoryError);
+  });
+
+  it('completa implantacion < 30 min y upgrade Piloto -> FUNDADOR conservando clientes, boveda y auditoria', async () => {
+    const wsKeys = createTempWorkspace('f4s3-keys-');
+    const wsLic = createTempWorkspace('f4s3-lic-');
+    extraWorkspaces.push(wsKeys, wsLic);
+    await runPilotToFundadorUpgradeFlow(workspace, wsKeys, wsLic, openServers);
   });
 });

@@ -22,7 +22,8 @@
     "seed:dev": "tsx scripts/seed-dev.ts",
     "verify:hygiene": "node scripts/verify-build-hygiene.mjs",
     "dist:pilot:prepare": "npm run build:desktop && npm run rebuild:electron && npm run verify:hygiene",
-    "dist:pilot": "node scripts/build-pilot-release.mjs"
+    "dist:pilot": "node scripts/build-release.mjs --profile pilot",
+    "dist:commercial": "node scripts/build-release.mjs --profile commercial"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

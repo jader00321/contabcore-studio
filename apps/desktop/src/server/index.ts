@@ -22,7 +22,7 @@ import {
 import { wipeBuffer } from './crypto/vault-cipher';
 import { closeDatabaseCleanly } from './db/connection';
 import { initializeServerDatabase } from './db/migrator';
-import { PilotOpenLicenseProvider } from './licensing/pilot-open-provider';
+import { createLicenseProvider } from './licensing/provider-factory';
 import { PresenceTracker } from './realtime/presence-tracker';
 import { SocketHub } from './realtime/socket-hub';
 import { registerAllServerRoutes } from './routes/register-routes';
@@ -54,6 +54,10 @@ export interface EmbeddedServerOptions {
   tempPassDurationOverridesMs?: Partial<Record<TempPassDuration, number>>;
   licenseManager?: ILicenseManager;
   licenseManagerFactory?: (db: Database.Database) => ILicenseManager;
+  licenseMode?: string;
+  vendorPublicKeySpkiPem?: string | crypto.KeyObject;
+  keysDir?: string;
+  hardwareFingerprint?: string;
 }
 
 export interface EmbeddedServerStartResult {
@@ -124,7 +128,15 @@ export async function createEmbeddedServer(
     const licenseManager =
       options.licenseManager ??
       options.licenseManagerFactory?.(db) ??
-      new PilotOpenLicenseProvider(db);
+      createLicenseProvider({
+        db,
+        licenseMode: options.licenseMode,
+        vendorPublicKeySpkiPem: options.vendorPublicKeySpkiPem,
+        nowProvider,
+        keysDir: options.keysDir,
+        dpapiBackend: options.dpapiBackend,
+        hardwareFingerprint: options.hardwareFingerprint,
+      });
     const appVersion = options.appVersion ?? '0.1.0';
     const host = options.host ?? '127.0.0.1';
     const requestedPort = options.port ?? DEFAULT_SERVER_PORT;
@@ -148,25 +160,19 @@ export async function createEmbeddedServer(
     let mdnsService: BonjourService | null = null;
     let stopPromise: Promise<void> | null = null;
 
-    const resolveLanHost = (): string | null => {
-      if (options.lanHostOverride !== undefined) return options.lanHostOverride;
-      if (host !== '0.0.0.0' && host !== '::') return host;
-      return detectFirstIpv4((ip) => !isTailscaleCgnatIp(ip)) ?? '127.0.0.1';
-    };
-
-    const resolveTailscaleHost = (): string | null => {
-      if (options.tailscaleHostOverride !== undefined) return options.tailscaleHostOverride;
-      return detectFirstIpv4(isTailscaleCgnatIp);
-    };
-
+    const resolveHost = (override: string | null | undefined, pred: (ip: string) => boolean) =>
+      override !== undefined ? override : detectFirstIpv4(pred);
     const getEndpoints = () => {
-      const lanH = resolveLanHost();
-      const tsH = resolveTailscaleHost();
-      const lanEndpoint = lanH ? `https://${lanH}:${boundPort}` : null;
-      const tailscaleEndpoint = tsH ? `https://${tsH}:${boundPort}` : null;
+      const lanH =
+        options.lanHostOverride !== undefined
+          ? options.lanHostOverride
+          : host !== '0.0.0.0' && host !== '::'
+            ? host
+            : (detectFirstIpv4((ip) => !isTailscaleCgnatIp(ip)) ?? '127.0.0.1');
+      const tsH = resolveHost(options.tailscaleHostOverride, isTailscaleCgnatIp);
       return signNetworkEndpoints(
-        lanEndpoint,
-        tailscaleEndpoint,
+        lanH ? `https://${lanH}:${boundPort}` : null,
+        tsH ? `https://${tsH}:${boundPort}` : null,
         tlsIdentity.serverIdentityPrivPem,
         nowProvider().toISOString(),
       );
