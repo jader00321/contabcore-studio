@@ -1,24 +1,25 @@
-import { useState, type FormEvent } from 'react';
-import { AlertTriangle, Loader2, Unlock, UserPlus, Users } from 'lucide-react';
-import {
-  isRolePolicyCombinationValid,
-  OFFLINE_CACHE_POLICIES,
-  SECRET_SCOPES,
-  USER_ROLES,
-  type OfflineCachePolicy,
-  type SecretScope,
-  type UserRole,
-} from '@contabcore/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, Search, Unlock, Users } from 'lucide-react';
+import { USER_ROLES, type UserRole } from '@contabcore/shared';
 import type {
   AdminUserRecord,
   CreateAdminUserInput,
   UpdateAdminUserPolicyInput,
 } from '../../services/admin-bridge';
 import { getMutationGuardProps } from '../../services/contingency-guard';
-import { formatUserRoleLabel } from '../../services/ui-labels';
+import {
+  formatOfflineCachePolicyLabel,
+  formatSecretScopeLabel,
+  formatUserRoleLabel,
+} from '../../services/ui-labels';
+import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
+import { UserCreateForm } from './UserCreateForm';
+import { UserInspectorEditModal } from './UserInspectorEditModal';
+import { UserRoleGuideModal } from './UserRoleGuidanceCard';
 
 export interface UsersPermissionsPanelProps {
   users: AdminUserRecord[];
+  currentUserId: string;
   loading: boolean;
   isContingencyOffline: boolean;
   onCreateUser: (input: CreateAdminUserInput) => Promise<void>;
@@ -26,197 +27,218 @@ export interface UsersPermissionsPanelProps {
   onUnlockPin: (userId: string) => Promise<void>;
 }
 
-/** Gestion RBAC de usuarios, alcance de secretos y desbloqueo de PIN (Exclusivo SUPERADMIN). */
+const GUIDE_ID = 'admin-users-role-guide';
+const INSPECTOR_ID = 'admin-user-inspector';
+
+function PinBadge({ user }: { user: AdminUserRecord }) {
+  const [cls, txt] = user.pinLocked
+    ? ['bg-red-100 text-red-800', 'PIN bloqueado']
+    : user.hasPin === true
+      ? ['bg-emerald-100 text-emerald-800', 'PIN configurado']
+      : ['bg-slate-100 text-slate-600', user.hasPin === false ? 'Sin PIN' : 'PIN sin datos'];
+  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>{txt}</span>;
+}
+
+/** Gestion integral RBAC de usuarios, guia de roles en espanol e inspeccion/edicion. */
 export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
-  const [form, setForm] = useState({
-    username: '',
-    fullName: '',
-    password: '',
-    role: 'ACCOUNTANT_WORKER' as UserRole,
-    canViewSecretsDirect: false,
-    secretScope: 'NONE' as SecretScope,
-    offlineCachePolicy: 'DIRECTORY_ONLY' as OfflineCachePolicy,
-  });
-  const [saving, setSaving] = useState(false);
+  const occlusion = useOptionalOverlayOcclusion();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
-  const policyValid = isRolePolicyCombinationValid(
-    form.role,
-    form.canViewSecretsDirect,
-    form.secretScope,
-    form.offlineCachePolicy,
-  );
   const guard = getMutationGuardProps(p.isContingencyOffline, 'Gestionar usuarios y roles');
+  const activeSuperadminCount = useMemo(
+    () => p.users.filter((u) => u.role === 'SUPERADMIN' && u.isActive).length,
+    [p.users],
+  );
+  const inspectedUser = useMemo(
+    () => p.users.find((u) => u.id === inspectedUserId) ?? null,
+    [inspectedUserId, p.users],
+  );
 
-  const handleSubmit = async (evt: FormEvent<HTMLFormElement>) => {
-    evt.preventDefault();
-    if (!policyValid || guard.disabled || saving) return;
-    setSaving(true);
-    setActionError(null);
-    try {
-      await p.onCreateUser({
-        ...form,
-        username: form.username.trim(),
-        fullName: form.fullName.trim(),
+  const closeGuide = useCallback(() => {
+    setGuideOpen(false);
+    void occlusion?.releaseOcclusion(GUIDE_ID);
+  }, [occlusion]);
+
+  const openGuide = useCallback(() => {
+    setGuideOpen(true);
+    void occlusion?.acquireOcclusion({
+      id: GUIDE_ID,
+      reason: GUIDE_ID,
+      closeOnEsc: true,
+      onEscClose: closeGuide,
+    });
+  }, [closeGuide, occlusion]);
+
+  const closeInspector = useCallback(() => {
+    setInspectedUserId(null);
+    void occlusion?.releaseOcclusion(INSPECTOR_ID);
+  }, [occlusion]);
+
+  const openInspector = useCallback(
+    (userId: string) => {
+      setInspectedUserId(userId);
+      void occlusion?.acquireOcclusion({
+        id: INSPECTOR_ID,
+        reason: INSPECTOR_ID,
+        closeOnEsc: true,
+        onEscClose: closeInspector,
       });
-      setForm((prev) => ({ ...prev, username: '', fullName: '', password: '' }));
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'No se pudo crear el usuario.');
-    } finally {
-      setSaving(false);
-    }
-  };
+    },
+    [closeInspector, occlusion],
+  );
 
-  const toggleDirect = async (u: AdminUserRecord) => {
-    if (guard.disabled) return;
-    const nextDirect = !u.canViewSecretsDirect;
-    if (!isRolePolicyCombinationValid(u.role, nextDirect, u.secretScope, u.offlineCachePolicy)) {
-      setActionError(
-        `Combinación no válida para ${formatUserRoleLabel(u.role)} con alcance ${u.secretScope}.`,
+  const releaseRef = useRef(occlusion?.releaseOcclusion);
+  releaseRef.current = occlusion?.releaseOcclusion;
+
+  useEffect(() => {
+    return () => {
+      void releaseRef.current?.(GUIDE_ID);
+      void releaseRef.current?.(INSPECTOR_ID);
+    };
+  }, []);
+
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return p.users.filter((u) => {
+      if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+      if (statusFilter === 'ACTIVE' && !u.isActive) return false;
+      if (statusFilter === 'INACTIVE' && u.isActive) return false;
+      return (
+        !q ||
+        u.fullName.toLowerCase().includes(q) ||
+        u.username.toLowerCase().includes(q) ||
+        formatUserRoleLabel(u.role).toLowerCase().includes(q)
       );
-      return;
-    }
-    await p.onUpdatePolicy({ id: u.id, canViewSecretsDirect: nextDirect });
-  };
+    });
+  }, [p.users, roleFilter, searchQuery, statusFilter]);
 
-  const textInputs = [
-    ['username', 'Usuario', 'text', 3, 'admin-user-username-input'],
-    ['fullName', 'Nombre Completo', 'text', 2, 'admin-user-fullname-input'],
-    ['password', 'Contraseña Inicial', 'password', 8, 'admin-user-password-input'],
-  ] as const;
-
-  const selectFields = [
-    ['role', 'Rol', 'admin-user-role-select', USER_ROLES],
-    ['secretScope', 'Alcance Secretos', 'admin-user-scope-select', SECRET_SCOPES],
-    ['offlineCachePolicy', 'Política Offline', 'admin-user-offline-select', OFFLINE_CACHE_POLICIES],
-  ] as const;
+  const guideReady = guideOpen && (!occlusion || occlusion.isOverlayReady(GUIDE_ID));
+  const inspectorReady =
+    inspectedUser !== null && (!occlusion || occlusion.isOverlayReady(INSPECTOR_ID));
 
   return (
     <div className="flex flex-col gap-3">
-      <form
-        data-testid="admin-user-create-form"
-        onSubmit={(e) => void handleSubmit(e)}
-        className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm"
-      >
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-          <UserPlus className="h-4 w-4 text-brand" strokeWidth={1.75} />
-          <h3 className="text-sm font-bold text-slate-900">Alta de Usuario y Permisos</h3>
-        </div>
-        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {textInputs.map(([field, label, type, min, tid]) => (
-            <label key={field} className="text-xs font-medium text-slate-700">
-              {label}
-              <input
-                type={type}
-                data-testid={tid}
-                value={form[field]}
-                onChange={(e) => setForm({ ...form, [field]: e.target.value })}
-                required
-                minLength={min}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs"
-              />
-            </label>
-          ))}
-        </div>
+      <UserCreateForm
+        isContingencyOffline={p.isContingencyOffline}
+        onCreateUser={p.onCreateUser}
+        onOpenGuide={openGuide}
+      />
 
-        <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-          {selectFields.map(([field, label, tid, opts]) => (
-            <label key={field} className="text-xs font-medium text-slate-700">
-              {label}
-              <select
-                data-testid={tid}
-                value={form[field]}
-                onChange={(e) => setForm({ ...form, [field]: e.target.value })}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs"
-              >
-                {opts.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-          <label className="mt-5 flex items-center gap-2 text-xs font-medium text-slate-800">
-            <input
-              type="checkbox"
-              data-testid="admin-user-direct-secrets-checkbox"
-              checked={form.canViewSecretsDirect}
-              onChange={(e) => setForm({ ...form, canViewSecretsDirect: e.target.checked })}
-              className="h-4 w-4 rounded border-slate-300"
-            />
-            Ver secretos sin Pase
-          </label>
-        </div>
-
-        {!policyValid && (
-          <div
-            role="alert"
-            data-testid="admin-user-policy-error"
-            className="mt-3 flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800"
-          >
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            Combinación no válida para rol {formatUserRoleLabel(form.role)}: verifique visibilidad
-            directa, alcance y política sin conexión.
+      <section className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
+            <h3 className="text-sm font-bold text-slate-900">
+              Usuarios del Estudio ({filteredUsers.length} de {p.users.length})
+            </h3>
           </div>
-        )}
-        {actionError && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2 left-2 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="search"
+                data-testid="admin-users-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar por nombre o usuario..."
+                aria-label="Buscar usuarios por nombre o usuario"
+                className="rounded-md border border-slate-300 py-1 pr-2.5 pl-7 text-xs focus:border-brand focus:outline-none"
+              />
+            </div>
+            <select
+              data-testid="admin-users-role-filter"
+              aria-label="Filtrar por rol"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as 'ALL' | UserRole)}
+              className="rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-brand focus:outline-none"
+            >
+              <option value="ALL">Todos los roles</option>
+              {USER_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {formatUserRoleLabel(r)}
+                </option>
+              ))}
+            </select>
+            <select
+              data-testid="admin-users-status-filter"
+              aria-label="Filtrar por estado"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+              className="rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-brand focus:outline-none"
+            >
+              <option value="ALL">Todos los estados</option>
+              <option value="ACTIVE">Activos</option>
+              <option value="INACTIVE">Desactivados</option>
+            </select>
+          </div>
+        </div>
+
+        {listError && (
           <div
             role="alert"
             className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800"
           >
-            {actionError}
+            {listError}
           </div>
         )}
 
-        <div className="mt-3 flex justify-end">
-          <button
-            type="submit"
-            data-testid="admin-user-create-submit"
-            disabled={!policyValid || guard.disabled || saving}
-            title={guard.title}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Crear Usuario
-          </button>
-        </div>
-      </form>
-
-      <section className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
-        <div className="mb-2 flex items-center gap-2">
-          <Users className="h-4 w-4 text-slate-700" strokeWidth={1.75} />
-          <h3 className="text-sm font-bold text-slate-900">
-            Usuarios del Estudio ({p.users.length})
-          </h3>
-        </div>
         {p.loading && p.users.length === 0 ? (
           <p className="py-4 text-center text-xs text-slate-500">Cargando usuarios...</p>
-        ) : p.users.length === 0 ? (
-          <p className="py-4 text-center text-xs text-slate-500">Sin usuarios registrados.</p>
+        ) : filteredUsers.length === 0 ? (
+          <p className="py-4 text-center text-xs text-slate-500">
+            {p.users.length === 0
+              ? 'Sin usuarios registrados.'
+              : 'Ningún usuario coincide con la búsqueda o filtros aplicados.'}
+          </p>
         ) : (
           <ul className="divide-y divide-slate-200 text-xs">
-            {p.users.map((u) => (
-              <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <div>
-                  <p className="font-semibold text-slate-900">
-                    {u.fullName} <span className="font-mono text-slate-500">({u.username})</span>
-                  </p>
+            {filteredUsers.map((u) => (
+              <li
+                key={u.id}
+                data-testid={`admin-user-row-${u.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-slate-900">{u.fullName}</span>
+                    <span className="font-mono text-[11px] text-slate-500">@{u.username}</span>
+                    {u.id === p.currentUserId && (
+                      <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand-text">
+                        (Tú)
+                      </span>
+                    )}
+                    <span className="rounded border border-brand-border bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand-text">
+                      {formatUserRoleLabel(u.role)}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${u.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}
+                    >
+                      {u.isActive ? 'Activo' : 'Desactivado'}
+                    </span>
+                    <PinBadge user={u} />
+                  </div>
                   <p className="text-[11px] text-slate-600">
-                    {formatUserRoleLabel(u.role)} · Alcance: {u.secretScope} · Offline:{' '}
-                    {u.offlineCachePolicy}
+                    {formatSecretScopeLabel(u.secretScope)} ·{' '}
+                    {formatOfflineCachePolicyLabel(u.offlineCachePolicy)} ·{' '}
+                    {u.canViewSecretsDirect
+                      ? 'Acceso directo sin pase'
+                      : 'Sin clave visible (requiere pase)'}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={guard.disabled}
-                    title={guard.title}
-                    onClick={() => void toggleDirect(u)}
-                    className="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 disabled:opacity-50"
+                    data-testid={`admin-user-inspect-btn-${u.id}`}
+                    onClick={() => openInspector(u.id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-text hover:bg-brand-soft-hover"
                   >
-                    {u.canViewSecretsDirect ? 'Directo: SÍ' : 'Directo: NO'}
+                    <Eye className="h-3 w-3" /> Inspeccionar / Editar
                   </button>
                   {u.pinLocked && (
                     <button
@@ -226,7 +248,15 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
                       title={guard.title}
                       onClick={() => {
                         setUnlockingId(u.id);
-                        void p.onUnlockPin(u.id).finally(() => setUnlockingId(null));
+                        setListError(null);
+                        void p
+                          .onUnlockPin(u.id)
+                          .catch((err) =>
+                            setListError(
+                              err instanceof Error ? err.message : 'No se pudo desbloquear el PIN.',
+                            ),
+                          )
+                          .finally(() => setUnlockingId(null));
                       }}
                       className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 disabled:opacity-50"
                     >
@@ -239,6 +269,19 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
           </ul>
         )}
       </section>
+
+      {guideReady && <UserRoleGuideModal onClose={closeGuide} />}
+      {inspectorReady && (
+        <UserInspectorEditModal
+          user={inspectedUser}
+          currentUserId={p.currentUserId}
+          activeSuperadminCount={activeSuperadminCount}
+          isContingencyOffline={p.isContingencyOffline}
+          onClose={closeInspector}
+          onSave={p.onUpdatePolicy}
+          onUnlockPin={p.onUnlockPin}
+        />
+      )}
     </div>
   );
 }

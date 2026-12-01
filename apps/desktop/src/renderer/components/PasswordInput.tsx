@@ -14,6 +14,7 @@ export interface PasswordInputProps {
   autoComplete?: string;
   disabled?: boolean;
   maxLength?: number;
+  minLength?: number;
   inputMode?: 'text' | 'numeric' | 'tel' | 'email' | 'search' | 'url';
   pattern?: string;
   ariaLabel?: string;
@@ -38,6 +39,7 @@ export function PasswordInput({
   autoComplete,
   disabled,
   maxLength,
+  minLength,
   inputMode,
   pattern,
   ariaLabel,
@@ -64,6 +66,7 @@ export function PasswordInput({
         autoComplete={autoComplete}
         disabled={disabled}
         maxLength={maxLength}
+        minLength={minLength}
         inputMode={inputMode}
         pattern={pattern}
         aria-label={ariaLabel}

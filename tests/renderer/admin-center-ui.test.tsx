@@ -261,7 +261,12 @@ describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Co
     expect(revokePairedDevice).toHaveBeenCalledWith('pc-lan-01');
 
     await userEvent.click(screen.getByTestId('admin-tab-users'));
-    await userEvent.click(await screen.findByTestId('admin-user-direct-secrets-checkbox'));
+    expect(await screen.findByTestId('admin-user-direct-secrets-checkbox')).toBeDisabled();
+    await userEvent.selectOptions(
+      screen.getByTestId('admin-user-role-select'),
+      'TRUSTED_REMOTE_ADMIN',
+    );
+    await userEvent.selectOptions(screen.getByTestId('admin-user-scope-select'), 'NONE');
     expect(await screen.findByTestId('admin-user-policy-error')).toBeInTheDocument();
     expect(screen.getByTestId('admin-user-create-submit')).toBeDisabled();
 

@@ -256,6 +256,7 @@ export function AdminCenterCoordinator({
       {subTab === 'users' && isSuperAdmin && (
         <UsersPermissionsPanel
           users={users}
+          currentUserId={currentUser.id}
           loading={loadingUsers}
           isContingencyOffline={isContingencyOffline}
           onCreateUser={async (input) => {
@@ -268,7 +269,13 @@ export function AdminCenterCoordinator({
           }}
           onUnlockPin={async (uid) => {
             await bridge.unlockUserPin(uid);
-            setUsers((prev) => prev.map((u) => (u.id === uid ? { ...u, pinLocked: false } : u)));
+            setUsers((prev) =>
+              prev.map((u) =>
+                u.id === uid
+                  ? { ...u, pinLocked: false, pinLockedUntil: null, pinFailedAttempts: 0 }
+                  : u,
+              ),
+            );
           }}
         />
       )}
