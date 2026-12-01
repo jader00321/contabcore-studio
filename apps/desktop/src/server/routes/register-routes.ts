@@ -7,6 +7,7 @@ import { registerClientsRoutes } from './clients.routes';
 import { registerDiagnosticsRoutes } from './diagnostics.routes';
 import { registerHierarchyRoutes } from './hierarchy.routes';
 import { registerImporterRoutes } from './importer.routes';
+import { registerLicenseRoutes } from './license.routes';
 import { registerOperationsCampaignsRoutes } from './operations-campaigns.routes';
 import { registerPassesRoutes } from './passes.routes';
 import { registerPortalsDownloadsRoutes } from './portals-downloads.routes';
@@ -24,6 +25,7 @@ export async function registerAllServerRoutes(
   const modules = [
     registerAuthPairingRoutes,
     registerStudioUsersRoutes,
+    registerLicenseRoutes,
     registerClientsRoutes,
     registerVaultBaseRoutes,
     (instance: FastifyInstance, runtimeCtx: ServerRuntimeContext) =>

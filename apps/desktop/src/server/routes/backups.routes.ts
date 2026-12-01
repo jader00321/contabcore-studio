@@ -31,6 +31,7 @@ import {
 } from '../backups/ccbak-packager';
 import { DisasterRestoreError, restoreFromCcbak } from '../backups/disaster-restore';
 import { GoogleDriveBackupError } from '../backups/google-drive-client';
+import { requireLicenseFeature } from '../middleware/license-guards';
 
 function resolveSuperadminApproval(
   ctx: ServerRuntimeContext,
@@ -170,6 +171,7 @@ export async function registerBackupsRoutes(
 
   app.post('/api/v1/backups/drive/auth-url', async (req, reply) => {
     if (!(await gateAuth(ctx, req, reply, ['SUPERADMIN']))) return;
+    if (!requireLicenseFeature(ctx, 'googleDriveBackup', reply)) return;
     if (!ctx.driveClient) return reply.code(503).send({ error: 'DRIVE_CLIENT_UNAVAILABLE' });
     const body = await parseOr400(DriveAuthUrlBodySchema, req.body ?? {}, reply);
     if (!body) return;
@@ -186,6 +188,7 @@ export async function registerBackupsRoutes(
   app.post('/api/v1/backups/drive/callback', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN']);
     if (!actor) return;
+    if (!requireLicenseFeature(ctx, 'googleDriveBackup', reply)) return;
     if (!ctx.driveClient) return reply.code(503).send({ error: 'DRIVE_CLIENT_UNAVAILABLE' });
     const body = await parseOr400(DriveCallbackBodySchema, req.body, reply);
     if (!body) return;
@@ -213,6 +216,7 @@ export async function registerBackupsRoutes(
     if (actor.role === 'OPERATIONAL_ADMIN' && actor.nodeRole !== 'SERVER_MAIN') {
       return reply.code(403).send({ error: 'LOCAL_BACKUP_PC_MAIN_ONLY' });
     }
+    if (!requireLicenseFeature(ctx, 'googleDriveBackup', reply)) return;
     if (!ctx.driveClient) return reply.code(503).send({ error: 'DRIVE_CLIENT_UNAVAILABLE' });
     const body = await parseOr400(DriveUploadBodySchema, req.body ?? {}, reply);
     if (!body) return;

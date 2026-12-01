@@ -14,6 +14,7 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { gateAuth, parseOr400, type ServerRuntimeContext } from '../auth/auth-middleware';
+import { requireLicenseWriteAccess } from '../middleware/license-guards';
 import {
   createCampaignWithUniverse,
   getCampaignMatrix,
@@ -111,6 +112,7 @@ export async function registerOperationsCampaignsRoutes(
   app.put('/api/v1/schedules/:year', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const { year: rawYear } = req.params as { year: string };
     const fiscalYear = parseYearOr400(rawYear, reply);
     if (fiscalYear === null) return;
@@ -145,6 +147,7 @@ export async function registerOperationsCampaignsRoutes(
   app.post('/api/v1/schedules/:year/import-csv', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const { year: rawYear } = req.params as { year: string };
     const fiscalYear = parseYearOr400(rawYear, reply);
     if (fiscalYear === null) return;
@@ -201,6 +204,7 @@ export async function registerOperationsCampaignsRoutes(
   app.post('/api/v1/campaigns', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const body = await parseOr400(CreateCampaignRequestSchema, req.body, reply);
     if (!body) return;
     try {
@@ -223,6 +227,7 @@ export async function registerOperationsCampaignsRoutes(
     if (actor.role === 'TECH_SUPPORT') {
       return reply.code(403).send({ error: 'FORBIDDEN_ROLE', message: 'Rol no autorizado.' });
     }
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const { id, itemId } = req.params as { id: string; itemId: string };
     const body = await parseOr400(LinkCampaignEvidenceRequestSchema, req.body ?? {}, reply);
     if (!body) return;
@@ -249,6 +254,7 @@ export async function registerOperationsCampaignsRoutes(
   app.patch('/api/v1/campaigns/:id/items/:itemId/status', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const { id, itemId } = req.params as { id: string; itemId: string };
     const body = await parseOr400(UpdateCampaignItemStatusSchema, req.body, reply);
     if (!body) return;

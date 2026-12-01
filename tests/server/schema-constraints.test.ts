@@ -98,8 +98,17 @@ describe('001_init.sql constraints, migrator, 18 portals seed and PilotOpenLicen
   it('crea exactamente 29 tablas de usuario, 2 triggers e integrity_check ok', async () => {
     const { db, appliedMigrations, seededPortalsCount, totalPortalsCount } =
       await setupInitializedDb();
-    expect(appliedMigrations).toHaveLength(1);
-    expect(appliedMigrations[0]?.version).toBe('001');
+    expect(appliedMigrations).toHaveLength(2);
+    expect(appliedMigrations.map((m) => m.version)).toEqual(['001', '002']);
+    for (const mig of appliedMigrations) {
+      expect(mig.checksumSha256).toMatch(/^[a-f0-9]{64}$/);
+    }
+    const persistedMigs = db
+      .prepare('SELECT version, checksum_sha256 FROM schema_migrations ORDER BY version ASC')
+      .all() as Array<{ version: string; checksum_sha256: string }>;
+    expect(persistedMigs).toEqual(
+      appliedMigrations.map((m) => ({ version: m.version, checksum_sha256: m.checksumSha256 })),
+    );
     expect(seededPortalsCount).toBe(18);
     expect(totalPortalsCount).toBe(18);
 
@@ -126,7 +135,7 @@ describe('001_init.sql constraints, migrator, 18 portals seed and PilotOpenLicen
     const { db } = await setupInitializedDb('f1s1-idempotent-');
     const secondMigration = await runMigrations(db);
     expect(secondMigration.appliedMigrations).toEqual([]);
-    expect(secondMigration.totalAppliedCount).toBe(1);
+    expect(secondMigration.totalAppliedCount).toBe(2);
 
     const secondSeed = seedInitialCatalogs(db, { nowIso: NOW_ISO });
     expect(secondSeed).toEqual({

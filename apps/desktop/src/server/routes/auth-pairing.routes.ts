@@ -23,6 +23,7 @@ import {
 } from '../auth/auth-middleware';
 import { verifyPassword, verifyUserPinWithLockout } from '../crypto/password-hasher';
 import { runImmediateTransaction } from '../db/connection';
+import { requirePairingNodeSlot } from '../middleware/license-guards';
 
 const PAIRING_TTL_MS = 5 * 60 * 1000;
 const MAX_PAIRING_ATTEMPTS_PER_IP = 3;
@@ -119,12 +120,7 @@ export async function registerAuthPairingRoutes(
   app.post('/api/v1/pairing/code', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
-    const { cnt } = ctx.db
-      .prepare('SELECT COUNT(*) AS cnt FROM paired_devices WHERE is_revoked = 0')
-      .get() as { cnt: number };
-    const allowance = ctx.licenseProvider.canPairNewDevice(cnt);
-    if (!allowance.allowed)
-      return reply.code(403).send({ error: 'PAIRING_LIMIT_REACHED', message: allowance.reason });
+    if (!requirePairingNodeSlot(ctx, reply)) return;
 
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
     const now = ctx.now();
@@ -187,6 +183,13 @@ export async function registerAuthPairingRoutes(
       return reply
         .code(record.blocked ? 429 : 403)
         .send({ error: record.blocked ? 'PAIRING_LOCKED' : 'PAIRING_CODE_MISMATCH' });
+    }
+
+    const existingDev = ctx.db
+      .prepare('SELECT id, is_revoked FROM paired_devices WHERE device_id = ?')
+      .get(data.deviceId) as { id: string; is_revoked: number } | undefined;
+    if (!existingDev || existingDev.is_revoked !== 0) {
+      if (!requirePairingNodeSlot(ctx, reply)) return;
     }
 
     record.used = true;
@@ -336,6 +339,7 @@ export async function registerAuthPairingRoutes(
       entityId: session.sessionId,
       meta: { isPinMode, transportMode },
     });
+    (ctx.licenseManager ?? ctx.licenseProvider).getStatus();
     const profile = AuthUserProfileSchema.parse({
       id: user.id,
       username: user.username,

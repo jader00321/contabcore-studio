@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   canRevealSecretWithoutPass,
+  type ILicenseManager,
   type OfflineCachePolicy,
   type PortalsConfigManifest,
   type SecretScope,
@@ -18,7 +19,6 @@ import {
   type SignedNetworkEndpointsPayload,
 } from '../crypto/tls-identity';
 import { runImmediateTransaction } from '../db/connection';
-import type { PilotOpenLicenseProvider } from '../licensing/pilot-open-provider';
 import type { PresenceTracker } from '../realtime/presence-tracker';
 import type { SocketHub } from '../realtime/socket-hub';
 
@@ -33,7 +33,8 @@ export interface ServerRuntimeContext {
   dbPath?: string;
   vmk: Buffer;
   tlsIdentity: ServerTlsIdentity;
-  licenseProvider: PilotOpenLicenseProvider;
+  licenseProvider: ILicenseManager;
+  licenseManager: ILicenseManager;
   appVersion: string;
   backupDir?: string;
   updatesDir?: string;

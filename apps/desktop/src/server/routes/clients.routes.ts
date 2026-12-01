@@ -25,6 +25,7 @@ import {
   type ClientListQuery,
 } from '../db/client-queries';
 import { runImmediateTransaction } from '../db/connection';
+import { requireLicenseWriteAccess } from '../middleware/license-guards';
 
 /** Registra rutas CRUD de clientes, ciclo de vida, asignaciones, notas, etiquetas y campos dinamicos. */
 export async function registerClientsRoutes(
@@ -50,6 +51,7 @@ export async function registerClientsRoutes(
   app.post('/api/v1/clients', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const d = await parseOr400(CreateClientRequestSchema, sanitizeBodyRuc(req.body), reply);
     if (!d) return;
     if (d.ruc !== null && ctx.db.prepare('SELECT id FROM clients WHERE ruc = ?').get(d.ruc)) {
@@ -132,6 +134,7 @@ export async function registerClientsRoutes(
   app.patch('/api/v1/clients/:id', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const { id } = req.params as { id: string };
     const d = await parseOr400(PatchClientSchema, sanitizeBodyRuc(req.body), reply);
     if (!d) return;
@@ -174,6 +177,7 @@ export async function registerClientsRoutes(
     if (ROLE_CAPABILITIES[actor.role].canManageLifecycle === 'NONE') {
       return reply.code(403).send({ error: 'FORBIDDEN_ROLE' });
     }
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const d = await parseOr400(UpdateClientLifecycleRequestSchema, req.body, reply);
     if (!d) return;
     const { id } = req.params as { id: string };
@@ -226,6 +230,7 @@ export async function registerClientsRoutes(
     if (!ROLE_CAPABILITIES[actor.role].canAssignPortfolios) {
       return reply.code(403).send({ error: 'FORBIDDEN_ROLE' });
     }
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const d = await parseOr400(AssignClientsSchema, req.body, reply);
     if (!d) return;
     const target = ctx.db.prepare('SELECT id, is_active FROM users WHERE id = ?').get(d.userId) as
@@ -275,6 +280,7 @@ export async function registerClientsRoutes(
     if (!actor) return;
     const { id } = req.params as { id: string };
     if (!canAccessClient(ctx.db, actor, id)) return reply.code(403).send({ error: 'FORBIDDEN' });
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const d = await parseOr400(ClientNoteSchema, req.body, reply);
     if (!d) return;
     const nid = crypto.randomUUID();
@@ -303,6 +309,7 @@ export async function registerClientsRoutes(
   app.post('/api/v1/tags', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const d = await parseOr400(ClientTagSchema, req.body, reply);
     if (!d) return;
     const tid = crypto.randomUUID();
@@ -320,6 +327,7 @@ export async function registerClientsRoutes(
   app.put('/api/v1/clients/:id/tags', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const { id } = req.params as { id: string };
     const { tagIds } = (req.body ?? {}) as { tagIds?: string[] };
     if (!Array.isArray(tagIds)) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
@@ -337,6 +345,7 @@ export async function registerClientsRoutes(
   app.post('/api/v1/custom-fields', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const d = await parseOr400(CustomFieldDefSchema, req.body, reply);
     if (!d) return;
     const did = crypto.randomUUID();
@@ -367,6 +376,7 @@ export async function registerClientsRoutes(
   app.put('/api/v1/clients/:id/custom-values', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const { id } = req.params as { id: string };
     const { fieldDefId, valueText } = (req.body ?? {}) as {
       fieldDefId?: string;

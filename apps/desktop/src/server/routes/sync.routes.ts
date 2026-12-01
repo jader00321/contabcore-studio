@@ -22,6 +22,7 @@ import {
   type ServerRuntimeContext,
 } from '../auth/auth-middleware';
 import { decryptVaultSecret, wipeBuffer } from '../crypto/vault-cipher';
+import { requireLicenseFeature } from '../middleware/license-guards';
 
 const DeltaQuerySchema = z.object({ cursor: z.coerce.number().int().min(0) });
 type Row = Record<string, unknown>;
@@ -169,6 +170,7 @@ export async function registerSyncRoutes(
     if (actor.role === 'TECH_SUPPORT' || actor.offlineCachePolicy === 'DISABLED') {
       return reply.code(403).send({ error: 'OFFLINE_SYNC_FORBIDDEN' });
     }
+    if (!requireLicenseFeature(ctx, 'offlineCache', reply)) return;
     const scoped = isScoped(actor);
     const dirOnly =
       actor.role === 'ACCOUNTANT_WORKER' || actor.offlineCachePolicy !== 'FULL_READONLY';
@@ -231,6 +233,7 @@ export async function registerSyncRoutes(
     if (actor.role === 'TECH_SUPPORT' || actor.offlineCachePolicy === 'DISABLED') {
       return reply.code(403).send({ error: 'OFFLINE_SYNC_FORBIDDEN' });
     }
+    if (!requireLicenseFeature(ctx, 'offlineCache', reply)) return;
     const query = await parseOr400(DeltaQuerySchema, req.query ?? {}, reply);
     if (!query) return;
 

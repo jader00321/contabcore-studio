@@ -3,7 +3,8 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import type { PortalsConfigManifest, TempPassDuration } from '@contabcore/shared';
+import type { ILicenseManager, PortalsConfigManifest, TempPassDuration } from '@contabcore/shared';
+import type Database from 'better-sqlite3';
 import { Bonjour, type Service as BonjourService } from 'bonjour-service';
 import type { FastifyInstance } from 'fastify';
 import fastify from 'fastify';
@@ -51,6 +52,8 @@ export interface EmbeddedServerOptions {
   enableMdns?: boolean;
   nowProvider?: () => Date;
   tempPassDurationOverridesMs?: Partial<Record<TempPassDuration, number>>;
+  licenseManager?: ILicenseManager;
+  licenseManagerFactory?: (db: Database.Database) => ILicenseManager;
 }
 
 export interface EmbeddedServerStartResult {
@@ -69,6 +72,7 @@ export interface EmbeddedServerHandle {
   readonly socketHub: SocketHub;
   readonly presenceTracker: PresenceTracker;
   readonly tempPassService: TempPassService;
+  readonly licenseManager: ILicenseManager;
   readonly db: Awaited<ReturnType<typeof initializeServerDatabase>>['db'];
   readonly tlsIdentity: ServerTlsIdentity;
   start: () => Promise<EmbeddedServerStartResult>;
@@ -117,7 +121,10 @@ export async function createEmbeddedServer(
       extraSanIps: options.extraSanIps,
       secretWrapper: options.secretWrapper,
     });
-    const licenseProvider = new PilotOpenLicenseProvider(db);
+    const licenseManager =
+      options.licenseManager ??
+      options.licenseManagerFactory?.(db) ??
+      new PilotOpenLicenseProvider(db);
     const appVersion = options.appVersion ?? '0.1.0';
     const host = options.host ?? '127.0.0.1';
     const requestedPort = options.port ?? DEFAULT_SERVER_PORT;
@@ -188,7 +195,8 @@ export async function createEmbeddedServer(
       dbPath: options.dbPath,
       vmk: vmkCopy,
       tlsIdentity,
-      licenseProvider,
+      licenseProvider: licenseManager,
+      licenseManager,
       appVersion,
       backupDir,
       updatesDir:
@@ -237,6 +245,7 @@ export async function createEmbeddedServer(
     await registerAllServerRoutes(app, ctx, tempPassService);
 
     const start = async (): Promise<EmbeddedServerStartResult> => {
+      licenseManager.getStatus();
       tempPassService.rehydrateActiveTimers();
       await app.listen({ host, port: requestedPort });
       const addr = app.server.address() as AddressInfo | null;
@@ -306,7 +315,18 @@ export async function createEmbeddedServer(
       return stopPromise;
     };
 
-    return { app, io, socketHub, presenceTracker, tempPassService, db, tlsIdentity, start, stop };
+    return {
+      app,
+      io,
+      socketHub,
+      presenceTracker,
+      tempPassService,
+      licenseManager,
+      db,
+      tlsIdentity,
+      start,
+      stop,
+    };
   } catch (err) {
     closeDatabaseCleanly(db);
     wipeBuffer(vmkCopy);

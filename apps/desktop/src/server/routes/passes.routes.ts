@@ -7,6 +7,7 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { gateAuth, parseOr400, type ServerRuntimeContext } from '../auth/auth-middleware';
+import { requireLicenseFeature, requireLicenseWriteAccess } from '../middleware/license-guards';
 import { TempPassServiceError, type TempPassService } from '../vault/temp-pass-service';
 
 const ListTempPassesQuerySchema = z.object({
@@ -37,6 +38,8 @@ export async function registerPassesRoutes(
     if (actor.role === 'TECH_SUPPORT') {
       return reply.code(403).send({ error: 'FORBIDDEN_ROLE', message: 'Rol no autorizado.' });
     }
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'tempAccessPasses', reply)) return;
     const body = await parseOr400(RequestTempPassRequestSchema, req.body, reply);
     if (!body) return;
     try {
@@ -65,6 +68,8 @@ export async function registerPassesRoutes(
   app.patch('/api/v1/passes/:id/resolve', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'tempAccessPasses', reply)) return;
     const { id } = req.params as { id: string };
     const body = await parseOr400(ResolveTempPassRequestSchema, req.body, reply);
     if (!body) return;
@@ -78,6 +83,8 @@ export async function registerPassesRoutes(
   app.post('/api/v1/passes/:id/revoke', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'tempAccessPasses', reply)) return;
     const { id } = req.params as { id: string };
     const body = await parseOr400(RevokeTempPassRequestSchema, req.body ?? {}, reply);
     if (!body) return;

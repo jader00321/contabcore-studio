@@ -16,6 +16,7 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { gateAuth, parseOr400, type ServerRuntimeContext } from '../auth/auth-middleware';
+import { requireLicenseFeature, requireLicenseWriteAccess } from '../middleware/license-guards';
 import {
   acknowledgeDirectOrder,
   addFindingComment,
@@ -115,6 +116,8 @@ export async function registerHierarchyRoutes(
     if (actor.role === 'TECH_SUPPORT') {
       return reply.code(403).send({ error: 'FORBIDDEN_ROLE', message: 'Rol no autorizado.' });
     }
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'hierarchyWorkflow', reply)) return;
     const body = await parseOr400(CreateFindingRequestSchema, req.body, reply);
     if (!body) return;
     try {
@@ -135,6 +138,8 @@ export async function registerHierarchyRoutes(
   app.post('/api/v1/findings/:id/comments', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'hierarchyWorkflow', reply)) return;
     const { id } = req.params as { id: string };
     const body = await parseOr400(AddFindingCommentRequestSchema, req.body, reply);
     if (!body) return;
@@ -156,6 +161,8 @@ export async function registerHierarchyRoutes(
   app.patch('/api/v1/findings/:id/triage', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'hierarchyWorkflow', reply)) return;
     const { id } = req.params as { id: string };
     const body = await parseOr400(TriageFindingRequestSchema, req.body, reply);
     if (!body) return;
@@ -177,6 +184,8 @@ export async function registerHierarchyRoutes(
   app.post('/api/v1/findings/:id/escalate', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'hierarchyWorkflow', reply)) return;
     const { id } = req.params as { id: string };
     try {
       const now = ctx.now();
@@ -197,6 +206,8 @@ export async function registerHierarchyRoutes(
   app.post('/api/v1/findings/:id/decide', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'hierarchyWorkflow', reply)) return;
     const { id } = req.params as { id: string };
     const body = await parseOr400(ResolveFindingRequestSchema, req.body, reply);
     if (!body) return;
@@ -230,6 +241,8 @@ export async function registerHierarchyRoutes(
   app.post('/api/v1/orders', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN']);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'hierarchyWorkflow', reply)) return;
     const body = await parseOr400(CreateDirectOrderRequestSchema, req.body, reply);
     if (!body) return;
     try {
@@ -256,6 +269,8 @@ export async function registerHierarchyRoutes(
   app.post('/api/v1/orders/:id/ack', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'hierarchyWorkflow', reply)) return;
     const { id } = req.params as { id: string };
     const body = await parseOr400(AckDirectOrderRequestSchema, req.body ?? {}, reply);
     if (!body) return;
@@ -277,6 +292,8 @@ export async function registerHierarchyRoutes(
   app.post('/api/v1/orders/:id/complete', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    if (!requireLicenseFeature(ctx, 'hierarchyWorkflow', reply)) return;
     const { id } = req.params as { id: string };
     try {
       const now = ctx.now();

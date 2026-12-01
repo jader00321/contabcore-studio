@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { appendAuditEvent } from '../audit/audit-service';
 import { gateAuth, parseOr400, type ServerRuntimeContext } from '../auth/auth-middleware';
+import { requireLicenseWriteAccess } from '../middleware/license-guards';
 import {
   buildImportDryRunPlan,
   type DuplicateResolutionDecision,
@@ -151,6 +152,7 @@ export async function registerImporterRoutes(
   app.post('/api/v1/importer/inspect', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ALLOWED);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const body = await parseOr400(InspectBodySchema, req.body, reply);
     if (!body) return;
     try {
@@ -163,6 +165,7 @@ export async function registerImporterRoutes(
   app.post('/api/v1/importer/dry-run', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ALLOWED);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const body = await parseOr400(DryRunOrCommitSchema, req.body, reply);
     if (!body) return;
     const mergedConfigs = mergeSheetConfigsWithTemplate(ctx, body.templateId, body.sheetConfigs);
@@ -190,6 +193,7 @@ export async function registerImporterRoutes(
   app.post('/api/v1/importer/commit', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ALLOWED);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const body = await parseOr400(DryRunOrCommitSchema, req.body, reply);
     if (!body) return;
     const mergedConfigs = mergeSheetConfigsWithTemplate(ctx, body.templateId, body.sheetConfigs);
@@ -235,6 +239,7 @@ export async function registerImporterRoutes(
   app.post('/api/v1/importer/templates', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ALLOWED);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const body = await parseOr400(SaveTemplateSchema, req.body, reply);
     if (!body) return;
     try {
@@ -261,6 +266,7 @@ export async function registerImporterRoutes(
   app.delete('/api/v1/importer/templates/:id', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ALLOWED);
     if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
     const { id } = req.params as { id: string };
     try {
       if (!deleteImportTemplate(ctx.db, id)) {

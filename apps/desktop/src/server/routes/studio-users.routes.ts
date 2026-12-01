@@ -223,11 +223,6 @@ export async function registerStudioUsersRoutes(
     );
   });
 
-  app.get('/api/v1/license/status', async (req, reply) => {
-    if (!(await gateAuth(ctx, req, reply))) return;
-    return ctx.licenseProvider.getStatus();
-  });
-
   app.get('/api/v1/users', async (req, reply) => {
     if (!(await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']))) return;
     const rows = ctx.db
