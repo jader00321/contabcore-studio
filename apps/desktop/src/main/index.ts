@@ -1,59 +1,28 @@
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain } from 'electron';
-import Database from 'better-sqlite3';
 import {
   BootstrapResponseSchema,
   IPC_CHANNELS,
   VaultCopySecretIpcRequestSchema,
-  type BootstrapResponse,
 } from '@contabcore/shared/contracts/ipc';
-import { registerPortalIpcHandlers } from './ipc/portal-ipc';
+import { app, BrowserWindow, ipcMain } from 'electron';
+import Database from 'better-sqlite3';
+import { resolveLicenseMode } from '../server/licensing/provider-factory';
+import { registerLocalExcelIpcHandlers } from './importer/local-excel-ipc';
+import { MainApiProxyService, registerApiProxyIpcHandlers } from './ipc/api-proxy-ipc';
+import {
+  buildRuntimeBootstrapResponse,
+  pointProxyToConfig,
+  registerOnboardingAuthIpcHandlers,
+} from './ipc/onboarding-auth-ipc';
+import { buildPortalProxyCallbacks, registerPortalIpcHandlers } from './ipc/portal-ipc';
+import { createNodeConfigStore } from './runtime/node-config-store';
+import { buildDefaultLicenseSnapshot, ServerRuntimeHost } from './runtime/server-lifecycle';
 import { ClipboardGuard } from './security/clipboard-guard';
 import { BootCanaryManager } from './updater/lan-updater';
 import { PortalViewManager, type ContentViewHostLike } from './windows/portal-view-manager';
 
 const bootStartMs = Date.now();
 const isSmokeMode = process.env.CONTABCORE_SMOKE_EXIT === '1';
-
-function buildInitialBootstrap(): BootstrapResponse {
-  return BootstrapResponseSchema.parse({
-    isConfigured: false,
-    nodeRole: 'UNCONFIGURED',
-    serverState: 'STOPPED',
-    serverPort: 4820,
-    appVersion: app.getVersion(),
-    transportMode: 'LOCAL_SERVER',
-    license: {
-      mode: 'PILOT_OPEN',
-      lifecycleState: 'PILOT_OPEN',
-      planTier: 'PILOT_OPEN',
-      billingCycle: 'PILOT',
-      licenseId: null,
-      studioName: null,
-      studioRuc: null,
-      issuedAt: null,
-      expiresAt: null,
-      daysRemaining: null,
-      graceDaysRemaining: 0,
-      clockTamperDetected: false,
-      hardwareMismatchWarning: false,
-      features: {
-        lanSync: true,
-        remoteTailscale: true,
-        tempAccessPasses: true,
-        offlineCache: true,
-        hierarchyWorkflow: true,
-        googleDriveBackup: true,
-        lanAutoUpdater: true,
-        whiteLabelBranding: true,
-        executiveReports: true,
-        auditExport: true,
-        portalHotUpdates: true,
-      },
-    },
-    studioSettingsPublic: null,
-  });
-}
 
 function verifyBetterSqlite3ElectronAbi(): void {
   const db = new Database(':memory:');
@@ -95,12 +64,11 @@ function createMainWindow(): BrowserWindow {
       console.error(`SMOKE_BOOT_FAILED=${errorCode}:${errorDescription}`);
       app.exit(1);
     });
-
     win.webContents.once('did-finish-load', () => {
       try {
         verifyBetterSqlite3ElectronAbi();
-        const elapsedMs = Date.now() - bootStartMs;
-        console.log(`SMOKE_BOOT_OK ELAPSED_MS=${elapsedMs}`);
+        console.log(`LICENSE_MODE_ACTIVE=${resolveLicenseMode()}`);
+        console.log(`SMOKE_BOOT_OK ELAPSED_MS=${Date.now() - bootStartMs}`);
         app.exit(0);
       } catch (err) {
         console.error(
@@ -112,67 +80,157 @@ function createMainWindow(): BrowserWindow {
   }
 
   const devRendererUrl = process.env.ELECTRON_RENDERER_URL;
-  if (devRendererUrl) {
-    void win.loadURL(devRendererUrl);
-  } else {
-    void win.loadFile(rendererHtml);
-  }
-
+  void (devRendererUrl ? win.loadURL(devRendererUrl) : win.loadFile(rendererHtml));
   return win;
 }
 
-const hasSingleInstanceLock = app.requestSingleInstanceLock();
-if (!hasSingleInstanceLock && !isSmokeMode) {
+const hasSingleInstanceLock = isSmokeMode ? true : app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   let mainWindow: BrowserWindow | null = null;
 
   app.on('second-instance', () => {
     if (mainWindow) {
-      if (mainWindow.isMinimized()) {
-        mainWindow.restore();
-      }
+      if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
+    if (isSmokeMode) {
+      ipcMain.handle(IPC_CHANNELS.APP_GET_BOOTSTRAP, () =>
+        BootstrapResponseSchema.parse({
+          isConfigured: false,
+          nodeRole: 'UNCONFIGURED',
+          serverState: 'STOPPED',
+          serverPort: 4820,
+          appVersion: app.getVersion(),
+          transportMode: 'LOCAL_SERVER',
+          license: buildDefaultLicenseSnapshot(resolveLicenseMode()),
+          studioSettingsPublic: null,
+        }),
+      );
+      mainWindow = createMainWindow();
+      return;
+    }
+
+    const userDataDir = app.getPath('userData');
+    const appVersion = app.getVersion();
+    const defaultDownloadsRoot = path.join(app.getPath('documents'), 'Carpeta_Estudio');
     const bootCanary = new BootCanaryManager({
-      canaryFilePath: path.join(app.getPath('userData'), 'boot_canary.json'),
+      canaryFilePath: path.join(userDataDir, 'boot_canary.json'),
     });
     void bootCanary.recordStartupAttempt();
-    const clipboardGuard = new ClipboardGuard();
-    ipcMain.handle(IPC_CHANNELS.APP_GET_BOOTSTRAP, () => buildInitialBootstrap());
-    ipcMain.handle(IPC_CHANNELS.UPDATE_TRIGGER_INSTALL, async () => {
-      return { ok: true, message: 'Reinicio programado para aplicar actualizacion LAN.' };
+
+    const nodeConfigStore = createNodeConfigStore(userDataDir, defaultDownloadsRoot);
+    const initialCfg = nodeConfigStore.load();
+    const serverRuntimeHost = new ServerRuntimeHost({
+      userDataDir,
+      appVersion,
+      defaultPort: initialCfg.serverPort,
     });
+    const apiProxy = new MainApiProxyService();
+    const clipboardGuard = new ClipboardGuard();
+
+    if (initialCfg.isConfigured && initialCfg.nodeRole === 'SERVER_MAIN') {
+      const outcome = await serverRuntimeHost.start({
+        port: initialCfg.serverPort,
+        host: '0.0.0.0',
+      });
+      if (outcome.ok && outcome.startInfo) {
+        apiProxy.setLocalServerTarget(outcome.startInfo);
+      }
+    } else if (initialCfg.isConfigured) {
+      pointProxyToConfig(apiProxy, initialCfg);
+    }
+
+    const runtimeDeps = {
+      ipcMain,
+      appVersion,
+      nodeConfigStore,
+      serverRuntimeHost,
+      apiProxy,
+    };
+
+    ipcMain.handle(IPC_CHANNELS.APP_GET_BOOTSTRAP, () =>
+      buildRuntimeBootstrapResponse(runtimeDeps),
+    );
+    ipcMain.handle(IPC_CHANNELS.UPDATE_TRIGGER_INSTALL, async () => ({
+      ok: true,
+      message: 'Reinicio programado para aplicar actualizacion LAN.',
+    }));
     ipcMain.handle(IPC_CHANNELS.VAULT_COPY_SECRET, (_evt, raw: unknown) => {
       const parsed = VaultCopySecretIpcRequestSchema.parse(raw);
       clipboardGuard.copySecretWithAutoWipe(parsed.secretText);
     });
     ipcMain.handle(IPC_CHANNELS.VAULT_WIPE_CLIPBOARD, () => clipboardGuard.wipeNowIfStillSecret());
-    app.on('before-quit', () => {
-      clipboardGuard.wipeNowIfStillSecret();
-      clipboardGuard.dispose();
+
+    registerApiProxyIpcHandlers(ipcMain, apiProxy);
+    registerOnboardingAuthIpcHandlers(runtimeDeps);
+    registerLocalExcelIpcHandlers(ipcMain, {
+      inspectWorkbookViaApi: async (payload) => {
+        const res = await apiProxy.request<{ message?: string; error?: string }>({
+          method: 'POST',
+          path: '/api/v1/importer/inspect',
+          body: payload,
+        });
+        if (!res.ok) {
+          throw new Error(res.data.message ?? res.data.error ?? `HTTP ${res.status}`);
+        }
+        return res.data;
+      },
     });
+
     mainWindow = createMainWindow();
     const portalPreloadPath = path.join(app.getAppPath(), 'out', 'preload', 'preload-portal.js');
-    const downloadsRoot = path.join(app.getPath('documents'), 'Carpeta_Estudio');
     const portalManager = new PortalViewManager({
       hostWindow: mainWindow as unknown as ContentViewHostLike,
       preloadPortalPath: portalPreloadPath,
-      getDownloadsRootPath: () => downloadsRoot,
+      getDownloadsRootPath: () => nodeConfigStore.load().downloadsRootPath,
       onPushEvent: (payload) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC_CHANNELS.EVENT_PUSH, payload);
         }
       },
     });
+
     registerPortalIpcHandlers({
       ipcMain,
       portalManager,
-      getDownloadsRootPath: () => downloadsRoot,
+      getDownloadsRootPath: () => nodeConfigStore.load().downloadsRootPath,
+      ...buildPortalProxyCallbacks({
+        requestApi: (req) => apiProxy.request(req),
+        getServerIdentityPubPem: () =>
+          serverRuntimeHost.getState().handle?.tlsIdentity.serverIdentityPubPem ??
+          nodeConfigStore.load().serverIdentityPubPem,
+        onCaptchaDetected: ({ viewId, clientId }) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(IPC_CHANNELS.EVENT_PUSH, {
+              type: 'portal:captcha-detected',
+              viewId,
+              clientId,
+            });
+          }
+        },
+      }),
     });
+
+    let isQuitting = false;
+    app.on('before-quit', (event) => {
+      clipboardGuard.wipeNowIfStillSecret();
+      clipboardGuard.dispose();
+      portalManager.disposeAll();
+      apiProxy.dispose();
+      if (!isQuitting && serverRuntimeHost.getState().handle) {
+        event.preventDefault();
+        isQuitting = true;
+        void serverRuntimeHost.stop().finally(() => {
+          app.quit();
+        });
+      }
+    });
+
     mainWindow.webContents.once('did-finish-load', () => {
       bootCanary.markBootHealthy();
     });

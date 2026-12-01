@@ -9,6 +9,9 @@ import type { DpapiBackend } from '../../main/security/dpapi-vmk-store';
 import { Ed25519OfflineLicenseProvider } from './ed25519-offline-provider';
 import { PilotOpenLicenseProvider, type PilotOpenProviderOptions } from './pilot-open-provider';
 
+declare const __CONTABCORE_LICENSE_MODE__: string | undefined;
+declare const __CONTABCORE_VENDOR_PUBLIC_KEY_PEM__: string | undefined;
+
 export const LICENSE_MODES_RUNTIME = ['PILOT_OPEN', 'COMMERCIAL_SIGNED'] as const;
 export type LicenseProviderMode = (typeof LICENSE_MODES_RUNTIME)[number];
 
@@ -40,22 +43,50 @@ export interface CreateLicenseProviderOptions {
   defaultTrialDays?: 15 | 30;
 }
 
+function readBakedLicenseMode(): string | undefined {
+  return typeof __CONTABCORE_LICENSE_MODE__ === 'string' &&
+    __CONTABCORE_LICENSE_MODE__.trim().length > 0
+    ? __CONTABCORE_LICENSE_MODE__.trim()
+    : undefined;
+}
+
+function readBakedVendorPublicKeyPem(): string | undefined {
+  return typeof __CONTABCORE_VENDOR_PUBLIC_KEY_PEM__ === 'string' &&
+    __CONTABCORE_VENDOR_PUBLIC_KEY_PEM__.trim().length > 0
+    ? __CONTABCORE_VENDOR_PUBLIC_KEY_PEM__.trim()
+    : undefined;
+}
+
 /**
- * Resuelve el modo operativo de licenciamiento fail-closed desde variable o configuracion explicita.
+ * Resuelve el modo operativo de licenciamiento fail-closed.
+ * Precedencia: argumento explicito > constante horneada en build > process.env > PILOT_OPEN.
  */
-export function resolveLicenseMode(
-  envValue: string | undefined = process.env.CONTABCORE_LICENSE_MODE,
-): LicenseProviderMode {
-  if (envValue === undefined || envValue.trim() === '') {
+export function resolveLicenseMode(explicitValue?: string): LicenseProviderMode {
+  const effectiveRaw =
+    explicitValue !== undefined
+      ? explicitValue
+      : (readBakedLicenseMode() ?? process.env.CONTABCORE_LICENSE_MODE);
+  if (effectiveRaw === undefined || effectiveRaw.trim() === '') {
     return 'PILOT_OPEN';
   }
-  const normalized = envValue.trim().toUpperCase();
+  const normalized = effectiveRaw.trim().toUpperCase();
   if (normalized === 'PILOT_OPEN') return 'PILOT_OPEN';
   if (normalized === 'COMMERCIAL_SIGNED') return 'COMMERCIAL_SIGNED';
   throw new LicenseProviderFactoryError(
     'INVALID_LICENSE_MODE',
-    `INVALID_LICENSE_MODE: modo de licenciamiento no soportado "${envValue}".`,
+    `INVALID_LICENSE_MODE: modo de licenciamiento no soportado "${effectiveRaw}".`,
   );
+}
+
+/** Resuelve el SPKI publico Ed25519 con precedencia: explicito > constante horneada > env var. */
+export function resolveVendorPublicKeySpkiPem(
+  explicitKey?: string | crypto.KeyObject,
+): string | crypto.KeyObject | undefined {
+  if (explicitKey !== undefined) return explicitKey;
+  const baked = readBakedVendorPublicKeyPem();
+  if (baked) return baked;
+  const envVal = process.env.CONTABCORE_VENDOR_PUBLIC_KEY_PEM?.trim();
+  return envVal && envVal.length > 0 ? envVal : undefined;
 }
 
 function assertValidEd25519PublicKey(
@@ -105,7 +136,9 @@ export function createLicenseProvider(options: CreateLicenseProviderOptions): IL
     return new PilotOpenLicenseProvider(options.db, options.pilotOptions);
   }
 
-  const vendorPublicKeySpkiPem = assertValidEd25519PublicKey(options.vendorPublicKeySpkiPem);
+  const vendorPublicKeySpkiPem = assertValidEd25519PublicKey(
+    resolveVendorPublicKeySpkiPem(options.vendorPublicKeySpkiPem),
+  );
   return new Ed25519OfflineLicenseProvider(options.db, {
     vendorPublicKeySpkiPem,
     nowProvider: options.nowProvider,

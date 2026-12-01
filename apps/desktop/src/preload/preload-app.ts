@@ -1,13 +1,21 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+  ApiRequestIpcPayloadSchema,
+  AuthLoginIpcRequestSchema,
+  AuthUnlockPinIpcRequestSchema,
+  ClientPairingIpcRequestSchema,
   IPC_CHANNELS,
+  ImporterSelectInspectIpcRequestSchema,
   IpcEventPushPayloadSchema,
   PortalArchiveInlinePdfRequestSchema,
+  PortalLaunchBlindRequestSchema,
   PortalOpenClientFolderRequestSchema,
+  PortalReinjectIpcRequestSchema,
   PortalResizeBoundsRequestSchema,
   PortalSetOverlayStateRequestSchema,
   PortalSwitchTabRequestSchema,
   PortalViewActionRequestSchema,
+  ServerBootstrapIpcRequestSchema,
   VaultCopySecretIpcRequestSchema,
   type BootstrapResponse,
   type ContabCoreBridgeApi,
@@ -17,6 +25,59 @@ import {
 const bridgeApi: ContabCoreBridgeApi = {
   getBootstrap: (): Promise<BootstrapResponse> =>
     ipcRenderer.invoke(IPC_CHANNELS.APP_GET_BOOTSTRAP),
+
+  apiRequest: (payload) =>
+    ipcRenderer.invoke(IPC_CHANNELS.API_REQUEST, ApiRequestIpcPayloadSchema.parse(payload)),
+
+  completeServerOnboarding: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.ONBOARDING_COMPLETE_SERVER,
+      ServerBootstrapIpcRequestSchema.parse(payload),
+    ),
+
+  completeClientOnboarding: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.ONBOARDING_COMPLETE_CLIENT,
+      ClientPairingIpcRequestSchema.parse(payload),
+    ),
+
+  discoverNetworkServers: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.NETWORK_DISCOVER_AND_PAIR, { mode: 'DISCOVER_MDNS' }),
+
+  login: (payload) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGIN, AuthLoginIpcRequestSchema.parse(payload)),
+
+  logout: () => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT),
+
+  unlockPin: (payload) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUTH_UNLOCK_PIN, AuthUnlockPinIpcRequestSchema.parse(payload)),
+
+  toggleServerState: (action) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SERVER_TOGGLE_STATE, action === 'STOP' ? 'STOP' : 'START'),
+
+  retryServerStart: (): Promise<BootstrapResponse> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SERVER_RETRY_START),
+
+  launchBlindPortal: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.PORTAL_LAUNCH_BLIND,
+      PortalLaunchBlindRequestSchema.parse(payload),
+    ),
+
+  reinjectPortalCredentials: (viewId, opts) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.PORTAL_REINJECT_CREDENTIALS,
+      PortalReinjectIpcRequestSchema.parse({ viewId, ...(opts ?? {}) }),
+    ),
+
+  selectAndInspectExcel: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.IMPORTER_SELECT_AND_INSPECT,
+      ImporterSelectInspectIpcRequestSchema.parse(payload),
+    ),
+
+  restoreFromBackupFile: (filePath, recoveryKey) =>
+    ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE_CCBAK, { filePath, recoveryKey }),
 
   resizePortalBounds: (payload): Promise<void> =>
     ipcRenderer.invoke(

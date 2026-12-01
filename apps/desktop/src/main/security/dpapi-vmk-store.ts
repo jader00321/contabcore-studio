@@ -152,6 +152,44 @@ export function loadOrCreateVmk(
   }
 }
 
+/** Guarda de forma atomica una Recovery Key cifrada con DPAPI en disco (.tmp -> rename). */
+export function saveWrappedRecoveryKey(
+  dpapiFilePath: string,
+  recoveryKey: string,
+  backend: DpapiBackend = createElectronDpapiBackend(),
+): void {
+  const cleaned = recoveryKey.replace(/[\s-]+/g, '').trim();
+  if (cleaned.length < 32) {
+    throw new DpapiStoreError('INVALID_VMK', 'La Recovery Key no tiene entropia suficiente.');
+  }
+  assertDpapiAvailable(backend);
+  const resolvedPath = path.resolve(dpapiFilePath);
+  fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+  const tempPath = `${resolvedPath}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, backend.encryptString(recoveryKey.trim()));
+    fs.renameSync(tempPath, resolvedPath);
+  } catch (error) {
+    if (fs.existsSync(tempPath)) fs.rmSync(tempPath, { force: true });
+    throw error;
+  }
+}
+
+/** Lee y descifra una Recovery Key almacenada con DPAPI en userData/keys/recovery_key.dpapi. */
+export function loadWrappedRecoveryKey(
+  dpapiFilePath: string,
+  backend: DpapiBackend = createElectronDpapiBackend(),
+): string | null {
+  const resolvedPath = path.resolve(dpapiFilePath);
+  if (!fs.existsSync(resolvedPath)) return null;
+  assertDpapiAvailable(backend);
+  const plain = backend.decryptString(fs.readFileSync(resolvedPath)).trim();
+  if (plain.replace(/[\s-]+/g, '').length < 32) {
+    throw new DpapiStoreError('VMK_CORRUPTED', 'El contenido de recovery_key.dpapi esta corrupto.');
+  }
+  return plain;
+}
+
 function unwrapPortPayload(raw: unknown): unknown {
   if (typeof raw === 'object' && raw !== null && 'data' in raw && !('type' in raw)) {
     return (raw as { data: unknown }).data;

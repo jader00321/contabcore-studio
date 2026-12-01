@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
 import {
   AuthUserProfileSchema,
+  BootstrapStudioRequestSchema,
   isBrandAccentWcagCompliant,
   isRolePolicyCombinationValid,
-  isValidRucMod11,
   OFFLINE_CACHE_POLICIES,
   SECRET_SCOPES,
   StudioSettingsPublicSchema,
@@ -24,29 +24,9 @@ import {
   parseOr400,
   type ServerRuntimeContext,
 } from '../auth/auth-middleware';
-import { hashPassword, hashPin } from '../crypto/password-hasher';
+import { hashPassword, hashPin, resetUserPinLockout } from '../crypto/password-hasher';
 import { runImmediateTransaction } from '../db/connection';
 import { requireLicenseWriteAccess } from '../middleware/license-guards';
-
-const BootstrapSchema = z.object({
-  studioName: z.string().trim().min(1),
-  studioRuc: z.string().refine(isValidRucMod11, 'RUC invalido por Modulo 11').nullable().optional(),
-  downloadsRootPath: z.string().trim().min(3),
-  admin: z.object({
-    username: z.string().trim().min(3),
-    fullName: z.string().trim().min(2),
-    password: z.string().min(8),
-    pin: z
-      .string()
-      .regex(/^\d{4,6}$/)
-      .optional(),
-  }),
-  serverDevice: z.object({
-    deviceId: z.string().min(8),
-    deviceName: z.string().trim().min(2),
-    publicKeyEd25519: z.string().min(16),
-  }),
-});
 
 const CreateUserSchema = z.object({
   username: z.string().trim().min(3),
@@ -68,9 +48,9 @@ const PatchUserSchema = CreateUserSchema.omit({ username: true, password: true, 
   .extend({ isActive: z.boolean().optional() });
 
 const SAFE_USER_COLS =
-  'id, username, full_name, role, can_view_secrets_direct, secret_scope, offline_cache_policy, is_active, created_at, updated_at';
+  'id, username, full_name, role, can_view_secrets_direct, secret_scope, offline_cache_policy, is_active, pin_locked_until, created_at, updated_at';
 const INSERT_STUDIO_SQL =
-  "INSERT INTO studio_settings (id, studio_name, studio_ruc, downloads_root_path, updated_at, updated_by, sync_seq) VALUES ('default', ?, ?, ?, ?, ?, ?)";
+  "INSERT INTO studio_settings (id, studio_name, studio_ruc, commercial_brand, brand_accent_hex, downloads_root_path, updated_at, updated_by, sync_seq) VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?)";
 const UPDATE_STUDIO_SQL =
   "UPDATE studio_settings SET studio_name=?, studio_ruc=?, commercial_brand=?, logo_path=?, brand_accent_hex=?, downloads_root_path=?, shift_end_time_pet=?, backup_retention_local=?, offline_cache_ttl_hours=?, sqlite_sync_mode=?, en_tramite_alert_days=?, updated_at=?, updated_by=?, sync_seq=? WHERE id='default'";
 const INSERT_USER_SQL =
@@ -78,7 +58,7 @@ const INSERT_USER_SQL =
 const INSERT_DEV_SQL =
   "INSERT INTO paired_devices (id, device_id, device_name, node_role, public_key_ed25519, is_revoked, last_seen_at, app_version, created_at, updated_at, sync_seq) VALUES (?, ?, ?, 'SERVER_MAIN', ?, 0, ?, ?, ?, ?, ?)";
 
-const mapUser = (u: Record<string, unknown>) => ({
+const mapUser = (u: Record<string, unknown>, nowMs = Date.now()) => ({
   ...AuthUserProfileSchema.parse({
     id: u.id,
     username: u.username,
@@ -89,6 +69,10 @@ const mapUser = (u: Record<string, unknown>) => ({
     offlineCachePolicy: u.offline_cache_policy,
   }),
   isActive: u.is_active === 1,
+  pinLocked:
+    typeof u.pin_locked_until === 'string' &&
+    Number.isFinite(Date.parse(u.pin_locked_until)) &&
+    Date.parse(u.pin_locked_until) > nowMs,
   createdAt: u.created_at as string,
   updatedAt: u.updated_at as string,
 });
@@ -137,25 +121,53 @@ export async function registerStudioUsersRoutes(
     });
 
   app.post('/api/v1/studio/bootstrap', async (req, reply) => {
-    const data = await parseOr400(BootstrapSchema, req.body, reply);
+    const data = await parseOr400(BootstrapStudioRequestSchema, req.body, reply);
     if (!data) return;
     if ((ctx.db.prepare('SELECT COUNT(*) AS cnt FROM users').get() as { cnt: number }).cnt > 0) {
       return reply.code(409).send({ error: 'ALREADY_BOOTSTRAPPED' });
     }
+    if (data.brandAccentHex !== undefined && !isBrandAccentWcagCompliant(data.brandAccentHex)) {
+      return reply.code(400).send({
+        error: 'INVALID_BRAND_ACCENT_CONTRAST',
+        message: 'El color de acento requiere contraste WCAG >= 4.5:1 sobre fondo blanco.',
+      });
+    }
     const { studioName, downloadsRootPath, admin, serverDevice: dev } = data;
+    const commercialBrand = data.commercialBrand ?? 'ContabCore Studio';
+    const brandAccentHex = data.brandAccentHex ?? '#1E40AF';
     const passHash = await hashPassword(admin.password);
     const pinHash = admin.pin ? await hashPin(admin.pin) : null;
+    const techPassHash = data.techSupportPassword
+      ? await hashPassword(data.techSupportPassword)
+      : null;
     const now = ctx.now();
     const nowIso = now.toISOString();
     const userId = crypto.randomUUID();
+    const techUserId = techPassHash ? crypto.randomUUID() : null;
     const devPk = crypto.randomUUID();
 
     runImmediateTransaction(ctx.db, () => {
-      const s = [studioName, data.studioRuc ?? null, downloadsRootPath, nowIso, userId];
+      const s = [
+        studioName,
+        data.studioRuc ?? null,
+        commercialBrand,
+        brandAccentHex,
+        downloadsRootPath,
+        nowIso,
+        userId,
+      ];
       ctx.db.prepare(INSERT_STUDIO_SQL).run(...s, nextSyncSeq(ctx.db));
       const u1 = [userId, admin.username, admin.fullName, 'SUPERADMIN', passHash, pinHash];
       const u2 = [1, 'GLOBAL', 'FULL_READONLY', nowIso, nowIso, nextSyncSeq(ctx.db)];
       ctx.db.prepare(INSERT_USER_SQL).run(...u1, ...u2);
+      if (techUserId && techPassHash) {
+        if (admin.username.trim().toLowerCase() === 'tech') {
+          throw new Error('RESERVADO_TECH_USERNAME');
+        }
+        const tu1 = [techUserId, 'tech', 'Soporte Tecnico', 'TECH_SUPPORT', techPassHash, null];
+        const tu2 = [0, 'NONE', 'DISABLED', nowIso, nowIso, nextSyncSeq(ctx.db)];
+        ctx.db.prepare(INSERT_USER_SQL).run(...tu1, ...tu2);
+      }
       const d1 = [devPk, dev.deviceId, dev.deviceName, dev.publicKeyEd25519, nowIso];
       ctx.db
         .prepare(INSERT_DEV_SQL)
@@ -172,8 +184,37 @@ export async function registerStudioUsersRoutes(
     const who = { userId, role: 'SUPERADMIN' as UserRole, deviceId: dev.deviceId };
     auditS(who, 'STUDIO_BOOTSTRAPPED', 'default', `Estudio: ${studioName}`, {
       username: admin.username,
+      commercialBrand,
+      brandAccentHex,
     });
-    return reply.code(201).send({ bootstrapped: true, userId, pairedDevicePk: devPk, session });
+    if (techUserId) {
+      auditS(who, 'USER_CREATED', techUserId, 'Usuario tecnico inicial: tech', {
+        role: 'TECH_SUPPORT',
+        secretScope: 'NONE',
+      });
+    }
+    return reply.code(201).send({
+      bootstrapped: true,
+      userId,
+      ...(techUserId ? { techSupportUserId: techUserId } : {}),
+      pairedDevicePk: devPk,
+      session,
+      user: AuthUserProfileSchema.parse({
+        id: userId,
+        username: admin.username,
+        fullName: admin.fullName,
+        role: 'SUPERADMIN',
+        canViewSecretsDirect: true,
+        secretScope: 'GLOBAL',
+        offlineCachePolicy: 'FULL_READONLY',
+      }),
+      studioSettingsPublic: {
+        studioName,
+        commercialBrand,
+        logoPath: null,
+        brandAccentHex,
+      },
+    });
   });
 
   app.get('/api/v1/studio/settings', async (req, reply) => {
@@ -239,7 +280,8 @@ export async function registerStudioUsersRoutes(
     const rows = ctx.db
       .prepare(`SELECT ${SAFE_USER_COLS} FROM users ORDER BY created_at ASC`)
       .all() as Record<string, unknown>[];
-    return { items: rows.map(mapUser) };
+    const nowMs = ctx.now().getTime();
+    return { items: rows.map((row) => mapUser(row, nowMs)) };
   });
 
   app.post('/api/v1/users', async (req, reply) => {
@@ -315,6 +357,26 @@ export async function registerStudioUsersRoutes(
           .run(nowIso, id);
     });
     auditS(actor, 'USER_UPDATED', id, `Usuario: ${String(ex.username)}`, { role, isActive });
-    return mapUser(fetchUser(ctx.db, id));
+    return mapUser(fetchUser(ctx.db, id), nowMsFromIso(nowIso));
+  });
+
+  app.post('/api/v1/users/:id/unlock-pin', async (req, reply) => {
+    const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
+    if (!actor) return;
+    const { id } = req.params as { id: string };
+    const ex = ctx.db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(id) as
+      Record<string, unknown> | undefined;
+    if (!ex) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+    const nowIso = ctx.now().toISOString();
+    resetUserPinLockout(ctx.db, id, nowIso);
+    runImmediateTransaction(ctx.db, () => {
+      ctx.db.prepare('UPDATE users SET sync_seq = ? WHERE id = ?').run(nextSyncSeq(ctx.db), id);
+    });
+    auditS(actor, 'USER_PIN_UNLOCKED', id, `PIN desbloqueado para ${String(ex.username)}`, {
+      unlockedBy: actor.userId,
+    });
+    return { unlocked: true, userId: id };
   });
 }
+
+const nowMsFromIso = (iso: string): number => Date.parse(iso);

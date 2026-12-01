@@ -17,6 +17,7 @@ export const REQUIRED_PACKAGING_EXCLUSIONS = [
   '!**/*.lic',
   '!**/*.ccbak',
   '!**/*.enc.json',
+  '!**/*.dpapi',
   '!**/issuer-ledger.jsonl',
 ];
 
@@ -52,6 +53,7 @@ const FORBIDDEN_EXTS = new Set([
   '.pem',
   '.lic',
   '.ccbak',
+  '.dpapi',
 ]);
 
 const sha256Hex = (/** @type {string} */ absPath) =>
@@ -189,12 +191,40 @@ export function auditBuildOutputDirectory(
   };
 }
 
-function resolveUnpackedArg(/** @type {string[]} */ argv, /** @type {string} */ rootDir) {
-  const idx = argv.indexOf('--unpacked-dir');
+function resolveCliArg(
+  /** @type {string[]} */ argv,
+  /** @type {string} */ flag,
+  /** @type {string} */ fb,
+) {
+  const idx = argv.indexOf(flag);
   const nextArg = idx >= 0 ? argv[idx + 1] : undefined;
-  if (nextArg) return path.resolve(nextArg);
-  const eq = argv.find((a) => a.startsWith('--unpacked-dir='));
-  return eq ? path.resolve(eq.slice(15)) : path.join(rootDir, 'release', 'win-unpacked');
+  if (nextArg) return nextArg;
+  const eq = argv.find((a) => a.startsWith(`${flag}=`));
+  return eq ? eq.slice(flag.length + 1) : fb;
+}
+
+/**
+ * Audita que out/main/index.js haya horneado el modo de licencia esperado sin filtrar llaves privadas.
+ * @param {string} mainBundleText
+ * @param {'PILOT_OPEN' | 'COMMERCIAL_SIGNED'} expectedMode
+ */
+export function auditBakedLicenseInMainBundle(mainBundleText, expectedMode) {
+  /** @type {string[]} */
+  const errors = [];
+  if (/BEGIN PRIVATE KEY|BEGIN ENCRYPTED PRIVATE KEY/i.test(mainBundleText)) {
+    errors.push('Contaminacion critica: llave privada detectada en out/main/index.js.');
+  }
+  if (expectedMode === 'COMMERCIAL_SIGNED') {
+    if (!mainBundleText.includes('COMMERCIAL_SIGNED')) {
+      errors.push('Falta horneado de COMMERCIAL_SIGNED en out/main/index.js.');
+    }
+    if (!mainBundleText.includes('BEGIN PUBLIC KEY')) {
+      errors.push('Falta SPKI publico Ed25519 horneado en out/main/index.js.');
+    }
+  } else if (!mainBundleText.includes('PILOT_OPEN')) {
+    errors.push('Falta horneado de PILOT_OPEN en out/main/index.js.');
+  }
+  return { passed: errors.length === 0, errors };
 }
 
 function runCli() {
@@ -202,7 +232,10 @@ function runCli() {
   const requireUnpacked = process.argv.includes('--require-unpacked');
   const ymlPath = path.join(rootDir, 'electron-builder.yml');
   const outDir = path.join(rootDir, 'apps', 'desktop', 'out');
-  const unpackedDir = resolveUnpackedArg(process.argv, rootDir);
+  const unpackedDir = path.resolve(
+    resolveCliArg(process.argv, '--unpacked-dir', path.join(rootDir, 'release', 'win-unpacked')),
+  );
+  const expectedModeRaw = resolveCliArg(process.argv, '--expected-license-mode', '');
   const srcMigDir = path.join(rootDir, 'apps', 'desktop', 'src', 'server', 'db', 'migrations');
 
   if (!fs.existsSync(ymlPath)) {
@@ -218,12 +251,32 @@ function runCli() {
     dir: t,
     report: auditBuildOutputDirectory(t, { sourceMigrationsDir: srcMigDir }),
   }));
+
+  /** @type {{ passed: boolean; errors: string[] }} */
+  let bakedAudit = { passed: true, errors: [] };
+  if (expectedModeRaw === 'PILOT_OPEN' || expectedModeRaw === 'COMMERCIAL_SIGNED') {
+    const mainBundlePath = path.join(outDir, 'main', 'index.js');
+    if (!fs.existsSync(mainBundlePath)) {
+      bakedAudit = { passed: false, errors: [`Falta bundle compilado ${mainBundlePath}`] };
+    } else {
+      bakedAudit = auditBakedLicenseInMainBundle(
+        fs.readFileSync(mainBundlePath, 'utf8'),
+        expectedModeRaw,
+      );
+    }
+  } else if (expectedModeRaw !== '') {
+    bakedAudit = {
+      passed: false,
+      errors: [`Modo esperado invalido: ${expectedModeRaw}`],
+    };
+  }
+
   const totalForbidden = reports.reduce((s, r) => s + r.report.forbiddenFiles.length, 0);
   const totalLeaks = reports.reduce((s, r) => s + r.report.contentLeakFiles.length, 0);
   const allMig001 = reports.every((r) => r.report.hasMigration001);
   const allMig002 = reports.every((r) => r.report.hasMigration002);
   const allHashMatch = reports.every((r) => r.report.migrationsHashMatch);
-  const overallPassed = cfg.passed && reports.every((r) => r.report.passed);
+  const overallPassed = cfg.passed && reports.every((r) => r.report.passed) && bakedAudit.passed;
 
   console.log(`HYGIENE_CONFIG_OK=${cfg.passed ? 'True' : 'False'}`);
   console.log(`FORBIDDEN_BUILD_FILES=${totalForbidden}`);
@@ -231,10 +284,14 @@ function runCli() {
   console.log(`MIGRATION_001_PACKAGED=${allMig001 ? 'True' : 'False'}`);
   console.log(`MIGRATION_002_PACKAGED=${allMig002 ? 'True' : 'False'}`);
   console.log(`MIGRATIONS_HASH_MATCH=${allHashMatch ? 'True' : 'False'}`);
+  if (expectedModeRaw) {
+    console.log(`BAKED_LICENSE_AUDIT=${bakedAudit.passed ? 'True' : 'False'}`);
+  }
   console.log(`HYGIENE_SCANNED_DIRS=${targets.length}`);
   console.log(`HYGIENE_RESULT=${overallPassed ? 'PASS' : 'FAIL'}`);
 
   for (const err of cfg.errors) console.error(`[CONFIG] ${err}`);
+  for (const err of bakedAudit.errors) console.error(`[BAKED_MODE] ${err}`);
   for (const item of reports)
     for (const err of item.report.errors) console.error(`[${item.dir}] ${err}`);
   return overallPassed ? 0 : 1;

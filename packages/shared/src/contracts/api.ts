@@ -51,6 +51,64 @@ export const AuthLoginRequestSchema = z.object({
   deviceId: z.string().min(8),
 });
 
+export const AuthVerifyUnlockRequestSchema = z.object({
+  secretOrPin: z.string().min(1),
+  asMasterPassword: z.boolean().default(false),
+});
+export type AuthVerifyUnlockRequest = z.infer<typeof AuthVerifyUnlockRequestSchema>;
+
+export const ServerStatusResponseSchema = z.object({
+  serverState: z.enum(['RUNNING', 'STOPPED', 'ERROR']),
+  port: z.number().int().min(1024).max(65535),
+  lanIp: z.string().nullable(),
+  tailscaleIp: z.string().nullable(),
+  connectedClientsCount: z.number().int().min(0),
+  pairedDevicesCount: z.number().int().min(0).optional(),
+});
+export type ServerStatusResponse = z.infer<typeof ServerStatusResponseSchema>;
+
+export const PairedDeviceSummarySchema = z.object({
+  id: z.string().uuid(),
+  deviceId: z.string().min(1),
+  deviceName: z.string().min(1),
+  nodeRole: z.enum(['SERVER_MAIN', 'CLIENT_LAN', 'CLIENT_REMOTE', 'CLIENT_HYBRID_BOSS']),
+  isRevoked: z.boolean(),
+  lastSeenAt: z.string().nullable(),
+  appVersion: z.string().nullable().optional(),
+});
+export type PairedDeviceSummary = z.infer<typeof PairedDeviceSummarySchema>;
+
+export const BootstrapStudioRequestSchema = z.object({
+  studioName: z.string().trim().min(1),
+  studioRuc: z
+    .string()
+    .refine((val) => isValidRucMod11(val), 'RUC invalido por Modulo 11')
+    .nullable()
+    .optional(),
+  commercialBrand: z.string().trim().min(1).optional(),
+  brandAccentHex: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .optional(),
+  downloadsRootPath: z.string().trim().min(3),
+  admin: z.object({
+    username: z.string().trim().min(3),
+    fullName: z.string().trim().min(2),
+    password: z.string().min(8),
+    pin: z
+      .string()
+      .regex(/^\d{4,6}$/)
+      .optional(),
+  }),
+  techSupportPassword: z.string().min(6).optional(),
+  serverDevice: z.object({
+    deviceId: z.string().min(8),
+    deviceName: z.string().trim().min(2),
+    publicKeyEd25519: z.string().min(16),
+  }),
+});
+export type BootstrapStudioRequest = z.infer<typeof BootstrapStudioRequestSchema>;
+
 export const AuthUserProfileSchema = z.object({
   id: z.string().uuid(),
   username: z.string().min(3),

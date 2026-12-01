@@ -340,6 +340,25 @@ export class PortalViewManager {
     return archiveInlinePdf(tab.view.webContents, explicitPdfUrl);
   }
 
+  /** Devuelve el WebContents vivo de una pestana activa para inyeccion ciega segura. */
+  getWebContentsForView(viewId: string): PortalViewAdapter['webContents'] | null {
+    const tab = this.tabs.find((t) => t.viewId === viewId);
+    return tab?.view && !tab.isHibernated ? tab.view.webContents : null;
+  }
+
+  /** Desmonta de forma limpia todas las vistas WebContentsView al cerrar la aplicacion. */
+  disposeAll(): void {
+    for (const tab of this.tabs) {
+      if (tab.view) {
+        this.deps.hostWindow.contentView.removeChildView(tab.view);
+        tab.view.webContents.close?.();
+        tab.view = null;
+      }
+    }
+    this.tabs.length = 0;
+    this.activeViewId = null;
+  }
+
   /** Actualiza dominios permitidos en vivo sin cerrar, recargar ni destruir sesiones WebContentsView activas. */
   refreshPortalPolicies(manifest: PortalsConfigManifest): number {
     let updatedCount = 0;

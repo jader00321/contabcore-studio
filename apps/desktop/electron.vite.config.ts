@@ -8,6 +8,19 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 const desktopDir = path.dirname(fileURLToPath(import.meta.url));
 const sharedSrcDir = path.resolve(desktopDir, '../../packages/shared/src');
 
+const bakedLicenseMode =
+  process.env.CONTABCORE_LICENSE_MODE?.trim().toUpperCase() === 'COMMERCIAL_SIGNED'
+    ? 'COMMERCIAL_SIGNED'
+    : 'PILOT_OPEN';
+const bakedVendorPublicKeyPem =
+  bakedLicenseMode === 'COMMERCIAL_SIGNED'
+    ? (process.env.CONTABCORE_VENDOR_PUBLIC_KEY_PEM?.trim() ?? '')
+    : '';
+
+if (/PRIVATE KEY/i.test(bakedVendorPublicKeyPem)) {
+  throw new Error('FORBIDDEN_PRIVATE_KEY_INPUT: prohibido hornear llaves privadas en el bundle.');
+}
+
 function copyMigrationsPlugin() {
   return {
     name: 'contabcore-copy-migrations',
@@ -27,6 +40,10 @@ function copyMigrationsPlugin() {
 
 export default defineConfig({
   main: {
+    define: {
+      __CONTABCORE_LICENSE_MODE__: JSON.stringify(bakedLicenseMode),
+      __CONTABCORE_VENDOR_PUBLIC_KEY_PEM__: JSON.stringify(bakedVendorPublicKeyPem),
+    },
     plugins: [
       externalizeDepsPlugin({ exclude: ['@contabcore/shared', 'zod'] }),
       copyMigrationsPlugin(),

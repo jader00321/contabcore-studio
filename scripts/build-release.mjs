@@ -29,10 +29,60 @@ function resolveBuilderCli() {
   );
 }
 
+/**
+ * Valida y resuelve el SPKI publico Ed25519 para compilaciones COMMERCIAL_SIGNED sin guardar privadas en disco.
+ * @param {NodeJS.ProcessEnv} sourceEnv
+ * @param {{ strictVendorKey?: boolean }} [options]
+ * @returns {{ publicKeyPem: string; ephemeral: boolean }}
+ */
+export function resolveCommercialPublicKeyForBuild(sourceEnv, options = {}) {
+  const keyPath = sourceEnv.CONTABCORE_VENDOR_PUBLIC_KEY_PATH?.trim();
+  const keyPemEnv = sourceEnv.CONTABCORE_VENDOR_PUBLIC_KEY_PEM?.trim();
+  const candidatePem = keyPath
+    ? (() => {
+        if (!fs.existsSync(keyPath)) {
+          throw new Error(`CONTABCORE_VENDOR_PUBLIC_KEY_PATH no encontrado: ${keyPath}`);
+        }
+        return fs.readFileSync(keyPath, 'utf8').trim();
+      })()
+    : keyPemEnv;
+
+  if (candidatePem && candidatePem.length > 0) {
+    if (/PRIVATE KEY/i.test(candidatePem)) {
+      throw new Error(
+        'FORBIDDEN_PRIVATE_KEY_INPUT: se recibio una llave privada como clave de proveedor.',
+      );
+    }
+    const pubObj = crypto.createPublicKey({ key: candidatePem, format: 'pem' });
+    if (pubObj.type !== 'public' || pubObj.asymmetricKeyType !== 'ed25519') {
+      throw new Error('INVALID_VENDOR_PUBLIC_KEY: se requiere SPKI Ed25519 valido.');
+    }
+    return {
+      publicKeyPem: pubObj.export({ type: 'spki', format: 'pem' }).toString().trim(),
+      ephemeral: false,
+    };
+  }
+
+  if (options.strictVendorKey) {
+    throw new Error(
+      'MISSING_VENDOR_PUBLIC_KEY: --strict-vendor-key requiere CONTABCORE_VENDOR_PUBLIC_KEY_PATH o CONTABCORE_VENDOR_PUBLIC_KEY_PEM.',
+    );
+  }
+
+  const pair = crypto.generateKeyPairSync('ed25519');
+  const publicKeyPem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString().trim();
+  /** @type {crypto.KeyObject | null} */
+  let ephemeralPriv = pair.privateKey;
+  ephemeralPriv = null;
+  void ephemeralPriv;
+  return { publicKeyPem, ephemeral: true };
+}
+
 function smokeUnpacked(
   /** @type {string} */ dir,
   /** @type {NodeJS.ProcessEnv} */ baseEnv,
   /** @type {string} */ tag,
+  /** @type {'PILOT_OPEN' | 'COMMERCIAL_SIGNED'} */ expectedMode,
 ) {
   const exe = fs
     .readdirSync(dir)
@@ -41,6 +91,10 @@ function smokeUnpacked(
   /** @type {NodeJS.ProcessEnv} */
   const env = { ...baseEnv, CONTABCORE_SMOKE_EXIT: '1' };
   delete env.ELECTRON_RUN_AS_NODE;
+  delete env.CONTABCORE_LICENSE_MODE;
+  delete env.CONTABCORE_VENDOR_PUBLIC_KEY_PEM;
+  delete env.CONTABCORE_VENDOR_PUBLIC_KEY_PATH;
+
   const t0 = Date.now();
   const res = spawnSync(path.join(dir, exe), [], {
     cwd: dir,
@@ -51,15 +105,23 @@ function smokeUnpacked(
   if (res.error) throw res.error;
   if (res.status !== 0)
     throw new Error(`Fallo smoke ${exe} (${String(res.status)}): ${res.stderr ?? ''}`);
-  if (res.stdout?.trim()) process.stdout.write(`${res.stdout.trim()}\n`);
+  const outText = res.stdout ?? '';
+  if (outText.trim()) process.stdout.write(`${outText.trim()}\n`);
+  const modeMatch = /LICENSE_MODE_ACTIVE=(PILOT_OPEN|COMMERCIAL_SIGNED)/.exec(outText);
+  if (!modeMatch || modeMatch[1] !== expectedMode) {
+    throw new Error(
+      `Modo horneado inesperado sin env vars: esperado=${expectedMode}, obtenido=${modeMatch?.[1] ?? 'NINGUNO'}`,
+    );
+  }
   console.log(`${tag}_UNPACKED_SMOKE_OK ELAPSED_MS=${Date.now() - t0}`);
 }
 
 /**
  * Orquesta compilacion dual NSIS (pilot vs commercial), verify-build-hygiene, smoke binario y restauracion Node ABI.
  * @param {'pilot' | 'commercial'} profile
+ * @param {{ strictVendorKey?: boolean }} [options]
  */
-export function runReleaseBuild(profile) {
+export function runReleaseBuild(profile, options = {}) {
   const root = process.cwd();
   const isComm = profile === 'commercial';
   const mode = isComm ? 'COMMERCIAL_SIGNED' : 'PILOT_OPEN';
@@ -67,7 +129,26 @@ export function runReleaseBuild(profile) {
   const outRel = isComm ? 'release/commercial' : 'release';
   const outDir = path.resolve(root, outRel);
   const unpacked = path.join(outDir, 'win-unpacked');
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, CONTABCORE_LICENSE_MODE: mode };
+  delete env.CONTABCORE_VENDOR_PUBLIC_KEY_PEM;
+
+  if (isComm) {
+    const resolved = resolveCommercialPublicKeyForBuild(process.env, {
+      strictVendorKey: Boolean(options.strictVendorKey),
+    });
+    env.CONTABCORE_VENDOR_PUBLIC_KEY_PEM = resolved.publicKeyPem;
+    if (resolved.ephemeral) {
+      console.log('COMMERCIAL_DEV_EPHEMERAL_SPKI=True');
+    } else {
+      const spkiHash = crypto
+        .createHash('sha256')
+        .update(resolved.publicKeyPem, 'utf8')
+        .digest('hex');
+      console.log(`COMMERCIAL_VENDOR_SPKI_SHA256=${spkiHash}`);
+    }
+  }
+
   const buildCmd = process.platform === 'win32' ? (process.env.ComSpec ?? 'cmd.exe') : 'npm';
   const buildArgs =
     process.platform === 'win32'
@@ -87,6 +168,10 @@ export function runReleaseBuild(profile) {
 
   try {
     run(buildCmd, buildArgs, env);
+    const mainBundlePath = path.join(root, 'apps', 'desktop', 'out', 'main', 'index.js');
+    console.log(
+      `${tag}_MAIN_BUNDLE_BYTES=${fs.statSync(mainBundlePath).size}\n${tag}_MAIN_BUNDLE_SHA256=${sha256(mainBundlePath)}`,
+    );
     run(process.execPath, [abiScript, 'electron'], env);
     if (fs.existsSync(outDir)) {
       for (const name of fs.readdirSync(outDir)) {
@@ -108,8 +193,19 @@ export function runReleaseBuild(profile) {
       ],
       env,
     );
-    run(process.execPath, [hygieneScript, '--require-unpacked', '--unpacked-dir', unpacked], env);
-    smokeUnpacked(unpacked, env, tag);
+    run(
+      process.execPath,
+      [
+        hygieneScript,
+        '--require-unpacked',
+        '--unpacked-dir',
+        unpacked,
+        '--expected-license-mode',
+        mode,
+      ],
+      env,
+    );
+    smokeUnpacked(unpacked, process.env, tag, mode);
 
     const pat = isComm
       ? /^ContabCore-Studio-Commercial-Setup-.*\.exe$/i
@@ -152,6 +248,12 @@ if (
   const i = argv.indexOf('--profile');
   const v =
     (i >= 0 ? argv[i + 1] : undefined) ?? argv.find((a) => a.startsWith('--profile='))?.slice(10);
+  const strictVendorKey = argv.includes('--strict-vendor-key');
   if (v !== 'pilot' && v !== 'commercial') throw new Error('Uso: --profile <pilot|commercial>');
-  process.exitCode = runReleaseBuild(v);
+  try {
+    process.exitCode = runReleaseBuild(v, { strictVendorKey });
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 1;
+  }
 }

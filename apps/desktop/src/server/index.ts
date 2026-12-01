@@ -1,16 +1,23 @@
 import crypto from 'node:crypto';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import type { ILicenseManager, PortalsConfigManifest, TempPassDuration } from '@contabcore/shared';
+import type {
+  ILicenseManager,
+  PortalsConfigManifest,
+  ServerStatusResponse,
+  TempPassDuration,
+} from '@contabcore/shared';
 import type Database from 'better-sqlite3';
 import { Bonjour, type Service as BonjourService } from 'bonjour-service';
 import type { FastifyInstance } from 'fastify';
 import fastify from 'fastify';
 import { Server as SocketIoServer } from 'socket.io';
 import { authenticateToken, type ServerRuntimeContext } from './auth/auth-middleware';
-import type { DpapiBackend } from '../main/security/dpapi-vmk-store';
+import {
+  loadWrappedRecoveryKey,
+  saveWrappedRecoveryKey,
+  type DpapiBackend,
+} from '../main/security/dpapi-vmk-store';
 import { GoogleDriveBackupClient, type DriveFetchLike } from './backups/google-drive-client';
 import { generateRecoveryKey } from './crypto/recovery-key';
 import {
@@ -25,6 +32,11 @@ import { initializeServerDatabase } from './db/migrator';
 import { createLicenseProvider } from './licensing/provider-factory';
 import { PresenceTracker } from './realtime/presence-tracker';
 import { SocketHub } from './realtime/socket-hub';
+import {
+  buildLiveServerStatusSnapshot,
+  detectFirstIpv4,
+  isTailscaleCgnatIp,
+} from './routes/network-status-helpers';
 import { registerAllServerRoutes } from './routes/register-routes';
 import { TempPassService } from './vault/temp-pass-service';
 
@@ -79,30 +91,9 @@ export interface EmbeddedServerHandle {
   readonly licenseManager: ILicenseManager;
   readonly db: Awaited<ReturnType<typeof initializeServerDatabase>>['db'];
   readonly tlsIdentity: ServerTlsIdentity;
+  getLiveNetworkStatus: () => ServerStatusResponse;
   start: () => Promise<EmbeddedServerStartResult>;
   stop: () => Promise<void>;
-}
-
-function detectFirstIpv4(predicate: (ip: string) => boolean): string | null {
-  const ifaces = os.networkInterfaces();
-  for (const addrs of Object.values(ifaces)) {
-    for (const addr of addrs ?? []) {
-      if (
-        addr.family === 'IPv4' &&
-        !addr.internal &&
-        net.isIPv4(addr.address) &&
-        predicate(addr.address)
-      ) {
-        return addr.address;
-      }
-    }
-  }
-  return null;
-}
-
-function isTailscaleCgnatIp(ip: string): boolean {
-  const parts = ip.split('.').map(Number);
-  return parts[0] === 100 && (parts[1] ?? 0) >= 64 && (parts[1] ?? 0) <= 127;
 }
 
 /** Construye la instancia testable del servidor HTTPS embebido (Fastify + Socket.IO + SQLite WAL). */
@@ -143,7 +134,7 @@ export async function createEmbeddedServer(
 
     const app = fastify({
       https: { key: tlsIdentity.tlsKeyPem, cert: tlsIdentity.tlsCertPem },
-      bodyLimit: 32 * 1024 * 1024,
+      bodyLimit: 40 * 1024 * 1024,
       logger: false,
     });
 
@@ -155,6 +146,7 @@ export async function createEmbeddedServer(
       durationMsOverrides: options.tempPassDurationOverridesMs,
     });
     let boundPort = requestedPort;
+    let isStarted = false;
     let isStopping = false;
     let bonjour: Bonjour | null = null;
     let mdnsService: BonjourService | null = null;
@@ -185,7 +177,36 @@ export async function createEmbeddedServer(
       (options.dbPath !== ':memory:'
         ? path.join(path.dirname(options.dbPath), 'backups')
         : undefined);
-    const serverRecoveryKey = options.backupRecoveryKey ?? generateRecoveryKey();
+    const recoveryKeyPath = options.keysDir
+      ? path.join(options.keysDir, 'recovery_key.dpapi')
+      : null;
+    const canUseDpapiRecovery = Boolean(
+      recoveryKeyPath && options.dpapiBackend?.isEncryptionAvailable(),
+    );
+    let serverRecoveryKey = options.backupRecoveryKey;
+    if (!serverRecoveryKey && canUseDpapiRecovery && recoveryKeyPath && options.dpapiBackend) {
+      serverRecoveryKey =
+        loadWrappedRecoveryKey(recoveryKeyPath, options.dpapiBackend) ?? undefined;
+    }
+    const generatedFallback = !serverRecoveryKey;
+    serverRecoveryKey ??= generateRecoveryKey();
+    if (
+      canUseDpapiRecovery &&
+      recoveryKeyPath &&
+      options.dpapiBackend &&
+      (options.backupRecoveryKey || generatedFallback)
+    ) {
+      saveWrappedRecoveryKey(recoveryKeyPath, serverRecoveryKey, options.dpapiBackend);
+    }
+    const getLiveNetworkStatus = (): ServerStatusResponse =>
+      buildLiveServerStatusSnapshot({
+        db,
+        serverState: isStopping || !isStarted ? 'STOPPED' : 'RUNNING',
+        port: boundPort,
+        connectedClientsCount: socketHub.getConnectedDevicesCount(),
+        lanHostOverride: options.lanHostOverride,
+        tailscaleHostOverride: options.tailscaleHostOverride,
+      });
     const driveClient =
       options.driveClient ??
       new GoogleDriveBackupClient({
@@ -222,6 +243,7 @@ export async function createEmbeddedServer(
         activePortalsManifest = manifest;
       },
       getEndpoints,
+      getLiveNetworkStatus,
       now: nowProvider,
       isShuttingDown: () => isStopping,
     };
@@ -254,6 +276,7 @@ export async function createEmbeddedServer(
       licenseManager.getStatus();
       tempPassService.rehydrateActiveTimers();
       await app.listen({ host, port: requestedPort });
+      isStarted = true;
       const addr = app.server.address() as AddressInfo | null;
       if (addr && typeof addr.port === 'number') boundPort = addr.port;
 
@@ -291,6 +314,7 @@ export async function createEmbeddedServer(
     const stop = async (): Promise<void> => {
       if (stopPromise) return stopPromise;
       stopPromise = (async () => {
+        isStarted = false;
         isStopping = true;
         tempPassService.dispose();
         presenceTracker.clear();
@@ -330,6 +354,7 @@ export async function createEmbeddedServer(
       licenseManager,
       db,
       tlsIdentity,
+      getLiveNetworkStatus,
       start,
       stop,
     };

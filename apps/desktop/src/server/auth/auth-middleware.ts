@@ -5,6 +5,7 @@ import {
   type OfflineCachePolicy,
   type PortalsConfigManifest,
   type SecretScope,
+  type ServerStatusResponse,
   type UserRole,
 } from '@contabcore/shared';
 import type Database from 'better-sqlite3';
@@ -48,6 +49,7 @@ export interface ServerRuntimeContext {
   getActivePortalsManifest?: () => PortalsConfigManifest | null;
   setActivePortalsManifest?: (manifest: PortalsConfigManifest) => void;
   getEndpoints: () => SignedNetworkEndpointsPayload;
+  getLiveNetworkStatus?: () => ServerStatusResponse;
   now: () => Date;
   isShuttingDown: () => boolean;
 }

@@ -4,11 +4,16 @@ import { LicenseStatusSnapshotSchema } from './license';
 
 export const IPC_CHANNELS = {
   APP_GET_BOOTSTRAP: 'app:get-bootstrap',
+  API_REQUEST: 'api:request',
+  ONBOARDING_COMPLETE_SERVER: 'onboarding:complete-server',
+  ONBOARDING_COMPLETE_CLIENT: 'onboarding:complete-client',
   SERVER_TOGGLE_STATE: 'server:toggle-state',
+  SERVER_RETRY_START: 'server:retry-start',
   NETWORK_DISCOVER_AND_PAIR: 'network:discover-and-pair',
   NETWORK_RETRY_CONNECTION: 'network:retry-connection',
   AUTH_LOGIN: 'auth:login',
   AUTH_LOGOUT: 'auth:logout',
+  AUTH_UNLOCK_PIN: 'auth:unlock-pin',
   PORTAL_LAUNCH_BLIND: 'portal:launch-blind',
   PORTAL_CLOSE_VIEW: 'portal:close-view',
   PORTAL_RESIZE_BOUNDS: 'portal:resize-bounds',
@@ -22,7 +27,9 @@ export const IPC_CHANNELS = {
   VAULT_WIPE_CLIPBOARD: 'vault:wipe-clipboard',
   DOWNLOADS_CONFIGURE_ROOT: 'downloads:configure-root',
   IMPORTER_PARSE_XLSX: 'importer:parse-xlsx',
+  IMPORTER_SELECT_AND_INSPECT: 'importer:select-and-inspect',
   BACKUP_MANAGE: 'backup:manage',
+  BACKUP_RESTORE_CCBAK: 'backup:restore-ccbak',
   SQLITE_DIAGNOSTIC: 'sqlite:diagnostic',
   UPDATE_TRIGGER_INSTALL: 'update:trigger-install',
   EVENT_PUSH: 'event:push',
@@ -37,6 +44,7 @@ const officialPortalCodes = OFFICIAL_PORTALS_CATALOG.map((item) => item.portalCo
 
 export const BootstrapResponseSchema = z.object({
   isConfigured: z.boolean(),
+  requiresLogin: z.boolean().optional(),
   nodeRole: z.enum([
     'UNCONFIGURED',
     'SERVER_MAIN',
@@ -45,7 +53,9 @@ export const BootstrapResponseSchema = z.object({
     'CLIENT_HYBRID_BOSS',
   ]),
   serverState: z.enum(['STOPPED', 'STARTING', 'RUNNING', 'ERROR']),
+  serverError: z.string().nullable().optional(),
   serverPort: z.number().int().min(1024).max(65535),
+  connectedClientsCount: z.number().int().min(0).optional(),
   appVersion: z.string().min(1),
   transportMode: z.enum(['LOCAL_SERVER', 'LAN', 'TAILSCALE', 'OFFLINE_READONLY']),
   license: LicenseStatusSnapshotSchema,
@@ -64,8 +74,79 @@ export const PortalLaunchBlindRequestSchema = z.object({
   clientId: z.string().uuid(),
   portalCode: z.enum(officialPortalCodes),
   dualChoice: z.enum(['RNP_OSCE', 'SENCICO']).optional(),
+  ruc: z.string().nullable().optional(),
+  preferAlternative: z.boolean().optional(),
 });
 export type PortalLaunchBlindRequest = z.infer<typeof PortalLaunchBlindRequestSchema>;
+
+export const PortalReinjectIpcRequestSchema = z.object({
+  viewId: z.string().min(1),
+  forceReinject: z.boolean().optional(),
+  reason: z.string().trim().min(3).max(240).optional(),
+});
+export type PortalReinjectIpcRequest = z.infer<typeof PortalReinjectIpcRequestSchema>;
+
+export const ApiRequestIpcPayloadSchema = z.object({
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  path: z.string().regex(/^\/api\/v1\//),
+  body: z.unknown().optional(),
+  overrideToken: z.string().min(1).nullable().optional(),
+});
+export type ApiRequestIpcPayload = z.infer<typeof ApiRequestIpcPayloadSchema>;
+
+export interface ApiProxyResponse<T = unknown> {
+  ok: boolean;
+  status: number;
+  data: T;
+}
+
+export const ServerBootstrapIpcRequestSchema = z.object({
+  studioName: z.string().trim().min(1),
+  studioRuc: z.string().trim().nullable(),
+  commercialBrand: z.string().trim().min(1),
+  brandAccentHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+  downloadsRootPath: z.string().trim().min(3),
+  fullName: z.string().trim().min(2),
+  username: z.string().trim().min(3),
+  password: z.string().min(8),
+  pin: z.string().regex(/^\d{4,6}$/),
+  techSupportPassword: z.string().min(6).optional(),
+});
+export type ServerBootstrapIpcRequest = z.infer<typeof ServerBootstrapIpcRequestSchema>;
+
+export const ClientPairingIpcRequestSchema = z.object({
+  host: z.string().trim().min(3),
+  port: z.number().int().min(1024).max(65535),
+  pairingCode: z.string().regex(/^\d{6}$/),
+  nodeRole: z.enum(['CLIENT_LAN', 'CLIENT_REMOTE', 'CLIENT_HYBRID_BOSS']),
+});
+export type ClientPairingIpcRequest = z.infer<typeof ClientPairingIpcRequestSchema>;
+
+export const AuthLoginIpcRequestSchema = z.object({
+  username: z.string().trim().min(3),
+  password: z.string().min(1).optional(),
+  pin: z
+    .string()
+    .regex(/^\d{4,6}$/)
+    .optional(),
+});
+export type AuthLoginIpcRequest = z.infer<typeof AuthLoginIpcRequestSchema>;
+
+export const AuthUnlockPinIpcRequestSchema = z.object({
+  secretOrPin: z.string().min(1),
+  asMasterPassword: z.boolean().default(false),
+});
+export type AuthUnlockPinIpcRequest = z.infer<typeof AuthUnlockPinIpcRequestSchema>;
+
+export const ImporterSelectInspectIpcRequestSchema = z
+  .object({
+    filePath: z.string().min(1).optional(),
+    fileName: z.string().min(1).optional(),
+    fileBase64: z.string().min(4).optional(),
+    convertWithLibreOffice: z.boolean().optional(),
+  })
+  .optional();
+export type ImporterSelectInspectIpcRequest = z.infer<typeof ImporterSelectInspectIpcRequestSchema>;
 
 export const PortalResizeBoundsRequestSchema = z.object({
   viewId: z.string().min(1),
@@ -178,6 +259,29 @@ export type IpcEventPushPayload = z.infer<typeof IpcEventPushPayloadSchema>;
 
 export interface ContabCoreBridgeApi {
   getBootstrap: () => Promise<BootstrapResponse>;
+  apiRequest?: <T = unknown>(payload: ApiRequestIpcPayload) => Promise<ApiProxyResponse<T>>;
+  completeServerOnboarding?: (payload: ServerBootstrapIpcRequest) => Promise<unknown>;
+  completeClientOnboarding?: (payload: ClientPairingIpcRequest) => Promise<unknown>;
+  discoverNetworkServers?: () => Promise<unknown[]>;
+  login?: (payload: AuthLoginIpcRequest) => Promise<unknown>;
+  logout?: () => Promise<{ loggedOut: boolean }>;
+  unlockPin?: (payload: AuthUnlockPinIpcRequest) => Promise<{ ok: boolean }>;
+  toggleServerState?: (action: 'START' | 'STOP') => Promise<{
+    serverState: 'RUNNING' | 'STOPPED' | 'ERROR';
+    port: number;
+    serverError?: string | null;
+  }>;
+  retryServerStart?: () => Promise<BootstrapResponse>;
+  launchBlindPortal?: (payload: PortalLaunchBlindRequest) => Promise<unknown>;
+  reinjectPortalCredentials?: (
+    viewId: string,
+    opts?: { forceReinject?: boolean; reason?: string },
+  ) => Promise<unknown>;
+  selectAndInspectExcel?: (payload?: ImporterSelectInspectIpcRequest) => Promise<unknown>;
+  restoreFromBackupFile?: (
+    filePath: string,
+    recoveryKey: string,
+  ) => Promise<{ ok: boolean; message: string }>;
   resizePortalBounds: (payload: PortalResizeBoundsRequest) => Promise<void>;
   setPortalOverlayState: (payload: PortalSetOverlayStateRequest) => Promise<void>;
   switchPortalTab: (payload: PortalSwitchTabRequest) => Promise<boolean>;

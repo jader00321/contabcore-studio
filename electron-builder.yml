@@ -25,6 +25,7 @@ files:
   - "!**/*.lic"
   - "!**/*.ccbak"
   - "!**/*.enc.json"
+  - "!**/*.dpapi"
   - "!**/issuer-ledger.jsonl"
 extraResources:
   - from: apps/desktop/src/server/db/migrations

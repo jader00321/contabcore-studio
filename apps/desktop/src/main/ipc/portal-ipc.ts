@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { OfficialPortalCode, PortalsConfigManifest } from '@contabcore/shared';
 import {
   buildCanonicalDownloadPath,
   isPathStrictlyInsideRoot,
@@ -7,18 +8,32 @@ import {
 import {
   IPC_CHANNELS,
   PortalArchiveInlinePdfRequestSchema,
+  PortalLaunchBlindRequestSchema,
   PortalOpenClientFolderRequestSchema,
+  PortalReinjectIpcRequestSchema,
   PortalResizeBoundsRequestSchema,
   PortalSetOverlayStateRequestSchema,
   PortalSwitchTabRequestSchema,
   PortalViewActionRequestSchema,
 } from '@contabcore/shared/contracts/ipc';
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
+import { executeBlindAutoLogin, type WebContentsLike } from '../security/blind-login-injector';
 import type { PortalViewManager } from '../windows/portal-view-manager';
 
 export interface ClientFolderMeta {
   ruc: string | null;
   razonSocial: string;
+}
+
+export interface PortalInjectServerPayload {
+  clientId: string;
+  ruc: string | null;
+  razonSocial: string;
+  portalCode: OfficialPortalCode;
+  requiresCredentials: boolean;
+  vaultEntryId: string | null;
+  usernamePlain: string | null;
+  secretPlain: string | null;
 }
 
 export interface PortalIpcDeps {
@@ -29,6 +44,23 @@ export interface PortalIpcDeps {
     clientId: string,
   ) => Promise<ClientFolderMeta | null> | ClientFolderMeta | null;
   openFolderInOs?: (dirPath: string) => Promise<string>;
+  requestInjectPayload?: (payload: {
+    clientId: string;
+    portalCode: OfficialPortalCode;
+    dualChoice?: 'RNP_OSCE' | 'SENCICO';
+    preferAlternative?: boolean;
+    forceReinject?: boolean;
+    isReinject?: boolean;
+    reinjectReason?: string;
+  }) => Promise<PortalInjectServerPayload>;
+  getPortalsManifest?: () => Promise<PortalsConfigManifest>;
+  getServerIdentityPubPem?: () => string | null;
+  patchVaultHealth?: (
+    vaultEntryId: string,
+    status: 'OK' | 'RECHAZADA',
+    reason?: string | null,
+  ) => Promise<void>;
+  onCaptchaDetected?: (detail: { viewId: string; clientId: string }) => void;
 }
 
 async function defaultOpenFolder(dirPath: string): Promise<string> {
@@ -36,9 +68,132 @@ async function defaultOpenFolder(dirPath: string): Promise<string> {
   return shell.openPath(dirPath);
 }
 
-/** Registra de forma aislada los canales IPC de WebContentsView, Z-Order y carpetas cliente. */
+function asWebContentsLike(wc: unknown): WebContentsLike | null {
+  if (typeof wc === 'object' && wc !== null && 'mainFrame' in wc) {
+    return wc as WebContentsLike;
+  }
+  return null;
+}
+
+/** Registra de forma aislada los canales IPC de WebContentsView, Inyeccion Ciega y carpetas cliente. */
 export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
   const { ipcMain, portalManager } = deps;
+  const activeViewMeta = new Map<
+    string,
+    {
+      clientId: string;
+      portalCode: OfficialPortalCode;
+      dualChoice?: 'RNP_OSCE' | 'SENCICO';
+      preferAlternative?: boolean;
+    }
+  >();
+
+  const runBlindInjection = async (
+    viewId: string,
+    inject: PortalInjectServerPayload,
+    manifest: PortalsConfigManifest,
+  ): Promise<
+    'AUTHENTICATED' | 'ALREADY_AUTHENTICATED' | 'CAPTCHA_REQUIRED' | 'CREDENTIALS_REJECTED'
+  > => {
+    if (!inject.requiresCredentials) return 'AUTHENTICATED';
+    const webContents = asWebContentsLike(portalManager.getWebContentsForView(viewId));
+    const serverPubPem = deps.getServerIdentityPubPem?.();
+    if (!webContents || !serverPubPem) {
+      return 'AUTHENTICATED';
+    }
+    const secretBuf = inject.secretPlain ? Buffer.from(inject.secretPlain, 'utf8') : null;
+    inject.secretPlain = null;
+    const res = await executeBlindAutoLogin({
+      viewId,
+      webContents,
+      manifest,
+      serverIdentityPubPem: serverPubPem,
+      payload: {
+        clientId: inject.clientId,
+        ruc: inject.ruc,
+        portalCode: inject.portalCode,
+        vaultEntryId: inject.vaultEntryId,
+        usernamePlain: inject.usernamePlain,
+        secretBuffer: secretBuf,
+      },
+      onHealthUpdate: async (status, reason) => {
+        if (inject.vaultEntryId) {
+          await deps.patchVaultHealth?.(inject.vaultEntryId, status, reason);
+        }
+      },
+      onCaptchaDetected: () => {
+        deps.onCaptchaDetected?.({ viewId, clientId: inject.clientId });
+      },
+    });
+    if (res.status === 'FAILED') {
+      throw new Error(res.message);
+    }
+    return res.status;
+  };
+
+  ipcMain.handle(
+    IPC_CHANNELS.PORTAL_LAUNCH_BLIND,
+    async (_evt: IpcMainInvokeEvent, raw: unknown) => {
+      const parsed = PortalLaunchBlindRequestSchema.parse(raw);
+      if (!deps.requestInjectPayload || !deps.getPortalsManifest) {
+        throw new Error('PORTAL_INJECTION_BACKEND_UNAVAILABLE');
+      }
+      const [manifest, inject] = await Promise.all([
+        deps.getPortalsManifest(),
+        deps.requestInjectPayload({
+          clientId: parsed.clientId,
+          portalCode: parsed.portalCode,
+          dualChoice: parsed.dualChoice,
+          preferAlternative: parsed.preferAlternative,
+        }),
+      ]);
+      const portalDef = manifest.portals.find((p) => p.portalCode === parsed.portalCode);
+      if (!portalDef) {
+        throw new Error(`Portal ${parsed.portalCode} no encontrado en manifiesto firmado.`);
+      }
+      const opened = await portalManager.openOrActivateTab({
+        clientId: parsed.clientId,
+        ruc: inject.ruc,
+        razonSocial: inject.razonSocial,
+        portalCode: parsed.portalCode,
+        url: portalDef.launchUrl,
+        allowedDomains: portalDef.allowedDomains,
+      });
+      activeViewMeta.set(opened.viewId, {
+        clientId: parsed.clientId,
+        portalCode: parsed.portalCode,
+        dualChoice: parsed.dualChoice,
+        preferAlternative: parsed.preferAlternative,
+      });
+      const status = await runBlindInjection(opened.viewId, inject, manifest);
+      return { ...opened, status, inlinePdfUrl: null };
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.PORTAL_REINJECT_CREDENTIALS,
+    async (_evt: IpcMainInvokeEvent, raw: unknown) => {
+      const parsed = PortalReinjectIpcRequestSchema.parse(raw);
+      const meta = activeViewMeta.get(parsed.viewId);
+      if (!meta || !deps.requestInjectPayload || !deps.getPortalsManifest) {
+        throw new Error(`No existe sesion activa re-inyectable para ${parsed.viewId}.`);
+      }
+      const [manifest, inject] = await Promise.all([
+        deps.getPortalsManifest(),
+        deps.requestInjectPayload({
+          ...meta,
+          isReinject: true,
+          forceReinject: parsed.forceReinject,
+          reinjectReason: parsed.reason,
+        }),
+      ]);
+      const status = await runBlindInjection(parsed.viewId, inject, manifest);
+      return {
+        ok: status === 'AUTHENTICATED' || status === 'ALREADY_AUTHENTICATED',
+        status: status === 'ALREADY_AUTHENTICATED' ? 'AUTHENTICATED' : status,
+      };
+    },
+  );
 
   ipcMain.handle(IPC_CHANNELS.PORTAL_RESIZE_BOUNDS, (_evt: IpcMainInvokeEvent, raw: unknown) => {
     const parsed = PortalResizeBoundsRequestSchema.parse(raw);
@@ -60,6 +215,7 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
 
   ipcMain.handle(IPC_CHANNELS.PORTAL_CLOSE_VIEW, (_evt: IpcMainInvokeEvent, raw: unknown) => {
     const parsed = PortalViewActionRequestSchema.parse(raw);
+    activeViewMeta.delete(parsed.viewId);
     return portalManager.closeTab(parsed.viewId);
   });
 
@@ -99,4 +255,64 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
       return clientDir;
     },
   );
+}
+
+/** Construye adaptadores Portal <-> MainApiProxyService sin acoplar detalles HTTP en main/index.ts. */
+export function buildPortalProxyCallbacks(input: {
+  requestApi: <T = unknown>(req: {
+    method: 'GET' | 'POST' | 'PATCH';
+    path: string;
+    body?: unknown;
+  }) => Promise<{ ok: boolean; status: number; data: T }>;
+  getServerIdentityPubPem: () => string | null;
+  onCaptchaDetected: (detail: { viewId: string; clientId: string }) => void;
+}): Omit<PortalIpcDeps, 'ipcMain' | 'portalManager' | 'getDownloadsRootPath'> {
+  return {
+    getServerIdentityPubPem: input.getServerIdentityPubPem,
+    onCaptchaDetected: input.onCaptchaDetected,
+    resolveClientMeta: async (clientId) => {
+      const res = await input.requestApi<{ ruc?: string | null; razonSocial?: string }>({
+        method: 'GET',
+        path: `/api/v1/clients/${encodeURIComponent(clientId)}`,
+      });
+      return res.ok && res.data.razonSocial
+        ? { ruc: res.data.ruc ?? null, razonSocial: res.data.razonSocial }
+        : null;
+    },
+    getPortalsManifest: async () => {
+      const res = await input.requestApi<PortalsConfigManifest & { error?: string }>({
+        method: 'GET',
+        path: '/api/v1/portals/config',
+      });
+      if (!res.ok) throw new Error(res.data.error ?? 'No se pudo obtener manifiesto de portales.');
+      return res.data;
+    },
+    requestInjectPayload: async (payload) => {
+      const res = await input.requestApi<PortalInjectServerPayload & { error?: string }>({
+        method: 'POST',
+        path: `/api/v1/vault/client/${encodeURIComponent(payload.clientId)}/inject-payload`,
+        body: {
+          portalCode: payload.portalCode,
+          dualChoice: payload.dualChoice,
+          preferAlternative: payload.preferAlternative,
+          forceReinject: payload.forceReinject,
+          isReinject: payload.isReinject,
+          reinjectReason: payload.reinjectReason,
+        },
+      });
+      if (!res.ok) throw new Error(res.data.error ?? `Fallo inject-payload (HTTP ${res.status})`);
+      return res.data;
+    },
+    patchVaultHealth: async (vaultEntryId, status, reason) => {
+      await input.requestApi({
+        method: 'PATCH',
+        path: `/api/v1/vault/entries/${encodeURIComponent(vaultEntryId)}/health`,
+        body: {
+          healthStatus: status,
+          updateLastLogin: status === 'OK',
+          reason: reason ?? undefined,
+        },
+      });
+    },
+  };
 }

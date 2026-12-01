@@ -2,10 +2,13 @@ import crypto from 'node:crypto';
 import {
   AuthLoginRequestSchema,
   AuthUserProfileSchema,
+  AuthVerifyUnlockRequestSchema,
   HealthResponseSchema,
   NetworkEndpointsResponseSchema,
+  PairedDeviceSummarySchema,
   PairingCodeResponseSchema,
   PairingCompleteRequestSchema,
+  ServerStatusResponseSchema,
   type OfflineCachePolicy,
   type SecretScope,
   type UserRole,
@@ -21,9 +24,14 @@ import {
   sha256Hex,
   type ServerRuntimeContext,
 } from '../auth/auth-middleware';
-import { verifyPassword, verifyUserPinWithLockout } from '../crypto/password-hasher';
+import {
+  resetUserPinLockout,
+  verifyPassword,
+  verifyUserPinWithLockout,
+} from '../crypto/password-hasher';
 import { runImmediateTransaction } from '../db/connection';
 import { requirePairingNodeSlot } from '../middleware/license-guards';
+import { buildLiveServerStatusSnapshot } from './network-status-helpers';
 
 const PAIRING_TTL_MS = 5 * 60 * 1000;
 const MAX_PAIRING_ATTEMPTS_PER_IP = 3;
@@ -116,6 +124,49 @@ export async function registerAuthPairingRoutes(
   app.get('/api/v1/network/endpoints', async () =>
     NetworkEndpointsResponseSchema.parse(ctx.getEndpoints()),
   );
+
+  app.get('/api/v1/server/status', async (req, reply) => {
+    if (!(await gateAuth(ctx, req, reply))) return;
+    const status =
+      ctx.getLiveNetworkStatus?.() ??
+      buildLiveServerStatusSnapshot({
+        db: ctx.db,
+        serverState: ctx.isShuttingDown() ? 'STOPPED' : 'RUNNING',
+        port: req.socket.localPort ?? 4820,
+        connectedClientsCount: ctx.socketHub.getConnectedDevicesCount(),
+      });
+    return ServerStatusResponseSchema.parse(status);
+  });
+
+  app.get('/api/v1/pairing/devices', async (req, reply) => {
+    if (!(await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']))) return;
+    const rows = ctx.db
+      .prepare(
+        'SELECT id, device_id, device_name, node_role, is_revoked, last_seen_at, app_version FROM paired_devices ORDER BY created_at ASC',
+      )
+      .all() as Array<{
+      id: string;
+      device_id: string;
+      device_name: string;
+      node_role: 'SERVER_MAIN' | 'CLIENT_LAN' | 'CLIENT_REMOTE' | 'CLIENT_HYBRID_BOSS';
+      is_revoked: number;
+      last_seen_at: string | null;
+      app_version: string | null;
+    }>;
+    return {
+      items: rows.map((row) =>
+        PairedDeviceSummarySchema.parse({
+          id: row.id,
+          deviceId: row.device_id,
+          deviceName: row.device_name,
+          nodeRole: row.node_role,
+          isRevoked: row.is_revoked === 1,
+          lastSeenAt: row.last_seen_at,
+          appVersion: row.app_version,
+        }),
+      ),
+    };
+  });
 
   app.post('/api/v1/pairing/code', async (req, reply) => {
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
@@ -369,5 +420,70 @@ export async function registerAuthPairingRoutes(
       entityId: actor.sessionId,
     });
     return { loggedOut: true };
+  });
+
+  app.post('/api/v1/auth/verify-unlock', async (req, reply) => {
+    const actor = await gateAuth(ctx, req, reply);
+    if (!actor) return;
+    const data = await parseOr400(AuthVerifyUnlockRequestSchema, req.body, reply);
+    if (!data) return;
+    const row = ctx.db
+      .prepare('SELECT id, password_hash, is_active FROM users WHERE id = ?')
+      .get(actor.userId) as { id: string; password_hash: string; is_active: number } | undefined;
+    if (!row || row.is_active !== 1) {
+      return reply.code(401).send({ ok: false, error: 'INVALID_CREDENTIALS' });
+    }
+    const now = ctx.now();
+    const nowIso = now.toISOString();
+    if (data.asMasterPassword) {
+      const ok = await verifyPassword(data.secretOrPin, row.password_hash);
+      if (!ok) {
+        logEvt(
+          'AUTH_PIN_UNLOCK_FAILED',
+          'user_sessions',
+          `Unlock fallido: ${actor.username}`,
+          nowIso,
+          {
+            userId: actor.userId,
+            role: actor.role,
+            deviceId: actor.deviceId,
+          },
+        );
+        return reply.code(401).send({ ok: false, error: 'INVALID_CREDENTIALS' });
+      }
+      resetUserPinLockout(ctx.db, actor.userId, nowIso);
+      logEvt(
+        'AUTH_PIN_UNLOCK_SUCCESS',
+        'user_sessions',
+        `Unlock master: ${actor.username}`,
+        nowIso,
+        {
+          userId: actor.userId,
+          role: actor.role,
+          deviceId: actor.deviceId,
+        },
+      );
+      return { ok: true };
+    }
+    const pinRes = await verifyUserPinWithLockout(ctx.db, actor.userId, data.secretOrPin, now);
+    if (pinRes.status === 'LOCKED') {
+      return reply
+        .code(423)
+        .send({ ok: false, error: 'PIN_LOCKED', pinLockedUntil: pinRes.pinLockedUntil });
+    }
+    if (pinRes.status === 'NO_PIN_CONFIGURED') {
+      return reply.code(400).send({ ok: false, error: 'NO_PIN_CONFIGURED' });
+    }
+    if (pinRes.status !== 'UNLOCKED') {
+      return reply
+        .code(401)
+        .send({ ok: false, error: 'INVALID_PIN', failedAttempts: pinRes.failedAttempts });
+    }
+    logEvt('AUTH_PIN_UNLOCK_SUCCESS', 'user_sessions', `Unlock PIN: ${actor.username}`, nowIso, {
+      userId: actor.userId,
+      role: actor.role,
+      deviceId: actor.deviceId,
+    });
+    return { ok: true };
   });
 }

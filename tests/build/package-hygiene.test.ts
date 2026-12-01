@@ -15,8 +15,10 @@ import {
   LicenseProviderFactoryError,
   resolveLicenseMode,
 } from '../../apps/desktop/src/server/licensing/provider-factory';
+import { resolveCommercialPublicKeyForBuild } from '../../scripts/build-release.mjs';
 import { runDevSeed } from '../../scripts/seed-dev';
 import {
+  auditBakedLicenseInMainBundle,
   auditBuildOutputDirectory,
   auditPackagingConfig,
   REQUIRED_PACKAGING_EXCLUSIONS,
@@ -231,5 +233,96 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
     const wsLic = createTempWorkspace('f4s3-lic-');
     extraWorkspaces.push(wsKeys, wsLic);
     await runPilotToFundadorUpgradeFlow(workspace, wsKeys, wsLic, openServers);
+  });
+
+  it('bloquea *.dpapi en empaquetado, valida SPKI comercial efimero vs --strict-vendor-key y precedencia de modo horneado', async () => {
+    const srcMig = path.resolve(process.cwd(), 'apps/desktop/src/server/db/migrations');
+    expect(REQUIRED_PACKAGING_EXCLUSIONS).toContain('!**/*.dpapi');
+
+    workspace.writeFile('dpapi-leak/main/index.js', 'console.log("safe");\n');
+    workspace.writeFile(
+      'dpapi-leak/migrations/001_init.sql',
+      fs.readFileSync(path.join(srcMig, '001_init.sql'), 'utf8'),
+    );
+    workspace.writeFile(
+      'dpapi-leak/migrations/002_commercial_branding.sql',
+      fs.readFileSync(path.join(srcMig, '002_commercial_branding.sql'), 'utf8'),
+    );
+    workspace.writeFile('dpapi-leak/keys/recovery_key.dpapi', 'sealed-bytes');
+    const dpapiReport = auditBuildOutputDirectory(workspace.resolvePath('dpapi-leak'), {
+      sourceMigrationsDir: srcMig,
+    });
+    expect(dpapiReport.passed).toBe(false);
+    expect(dpapiReport.forbiddenFiles.some((f) => f.file.endsWith('.dpapi'))).toBe(true);
+
+    // Resolucion de SPKI comercial
+    const ephemeral = resolveCommercialPublicKeyForBuild({}, { strictVendorKey: false });
+    expect(ephemeral.ephemeral).toBe(true);
+    expect(ephemeral.publicKeyPem).toContain('BEGIN PUBLIC KEY');
+    expect(ephemeral.publicKeyPem).not.toContain('PRIVATE KEY');
+
+    expect(() => resolveCommercialPublicKeyForBuild({}, { strictVendorKey: true })).toThrow(
+      /MISSING_VENDOR_PUBLIC_KEY/,
+    );
+
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    expect(() =>
+      resolveCommercialPublicKeyForBuild({ CONTABCORE_VENDOR_PUBLIC_KEY_PEM: privPem }),
+    ).toThrow(/FORBIDDEN_PRIVATE_KEY_INPUT/);
+
+    const pubPath = workspace.resolvePath('vendor_spki.pem');
+    fs.writeFileSync(pubPath, pubPem, 'utf8');
+    const fromFile = resolveCommercialPublicKeyForBuild({
+      CONTABCORE_VENDOR_PUBLIC_KEY_PATH: pubPath,
+    });
+    expect(fromFile.ephemeral).toBe(false);
+    expect(fromFile.publicKeyPem).toContain('BEGIN PUBLIC KEY');
+
+    // Auditoria del bundle out/main/index.js
+    expect(auditBakedLicenseInMainBundle(`const m="PILOT_OPEN";`, 'PILOT_OPEN').passed).toBe(true);
+    expect(auditBakedLicenseInMainBundle(`const m="PILOT_OPEN";`, 'COMMERCIAL_SIGNED').passed).toBe(
+      false,
+    );
+    expect(
+      auditBakedLicenseInMainBundle(
+        `const m="COMMERCIAL_SIGNED";const k=${JSON.stringify(pubPem)};`,
+        'COMMERCIAL_SIGNED',
+      ).passed,
+    ).toBe(true);
+    expect(
+      auditBakedLicenseInMainBundle(
+        `const m="COMMERCIAL_SIGNED";const k=${JSON.stringify(privPem)};`,
+        'COMMERCIAL_SIGNED',
+      ).passed,
+    ).toBe(false);
+
+    // Precedencia: parametro explicito > constante horneada > process.env > PILOT_OPEN
+    const db = openDatabase(workspace.resolvePath('baked-precedence.sqlite'));
+    openDbs.push(db);
+    await runMigrations(db);
+    const g = globalThis as Record<string, unknown>;
+    const prevEnvMode = process.env.CONTABCORE_LICENSE_MODE;
+    try {
+      g.__CONTABCORE_LICENSE_MODE__ = 'COMMERCIAL_SIGNED';
+      g.__CONTABCORE_VENDOR_PUBLIC_KEY_PEM__ = pubPem;
+      process.env.CONTABCORE_LICENSE_MODE = 'PILOT_OPEN';
+
+      expect(resolveLicenseMode()).toBe('COMMERCIAL_SIGNED');
+      expect(resolveLicenseMode('PILOT_OPEN')).toBe('PILOT_OPEN');
+      expect(
+        createLicenseProvider({
+          db,
+          dpapiBackend: memDpapiBackend,
+          keysDir: workspace.resolvePath('k-baked'),
+        }),
+      ).toBeInstanceOf(Ed25519OfflineLicenseProvider);
+    } finally {
+      delete g.__CONTABCORE_LICENSE_MODE__;
+      delete g.__CONTABCORE_VENDOR_PUBLIC_KEY_PEM__;
+      if (prevEnvMode === undefined) delete process.env.CONTABCORE_LICENSE_MODE;
+      else process.env.CONTABCORE_LICENSE_MODE = prevEnvMode;
+    }
   });
 });

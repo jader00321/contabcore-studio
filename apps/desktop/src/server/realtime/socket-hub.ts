@@ -94,6 +94,16 @@ export class SocketHub {
     void socket.join(deviceRoom(actor.deviceId));
   }
 
+  /** Devuelve el numero de dispositivos distintos conectados actualmente via Socket.IO. */
+  getConnectedDevicesCount(): number {
+    const deviceIds = new Set<string>();
+    for (const socket of this.io.sockets.sockets.values()) {
+      const actor = socket.data?.actor as SocketActorIdentity | undefined;
+      deviceIds.add(actor?.deviceId ?? socket.id);
+    }
+    return deviceIds.size;
+  }
+
   emitPassRequested(payload: PassRequestedEventInput): void {
     const event = RealtimeEventPayloadsSchema.parse({ event: 'pass:requested', ...payload });
     this.io
