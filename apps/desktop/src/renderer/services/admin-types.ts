@@ -37,7 +37,12 @@ export interface PairedDeviceDto {
 
 export interface AdminUserRecord extends AuthUserProfile {
   isActive: boolean;
+  hasPin?: boolean;
   pinLocked?: boolean;
+  pinLockedUntil?: string | null;
+  pinFailedAttempts?: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface CreateAdminUserInput {
@@ -53,11 +58,15 @@ export interface CreateAdminUserInput {
 
 export interface UpdateAdminUserPolicyInput {
   id: string;
+  fullName?: string;
   role?: UserRole;
   canViewSecretsDirect?: boolean;
   secretScope?: SecretScope;
   offlineCachePolicy?: OfflineCachePolicy;
   isActive?: boolean;
+  password?: string;
+  pin?: string | null;
+  clearPin?: boolean;
 }
 
 export interface BackupHistoryEntryDto {

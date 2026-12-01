@@ -163,8 +163,17 @@ export function isRolePolicyCombinationValid(
     return !canViewSecretsDirect && secretScope === 'NONE' && offlineCachePolicy === 'DISABLED';
   }
 
-  if (role === 'TRUSTED_REMOTE_ADMIN' && canViewSecretsDirect) {
-    return secretScope === 'ASSIGNED' || secretScope === 'GLOBAL';
+  if (canViewSecretsDirect && secretScope === 'NONE') {
+    return false;
+  }
+
+  if (role === 'TRUSTED_REMOTE_ADMIN') {
+    if (secretScope === 'SUPERVISED') {
+      return false;
+    }
+    if (canViewSecretsDirect) {
+      return secretScope === 'ASSIGNED' || secretScope === 'GLOBAL';
+    }
   }
 
   return true;

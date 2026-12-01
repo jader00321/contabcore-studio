@@ -1,8 +1,12 @@
-import type {
-  ClientLifecycleStatus,
-  TaxRegime,
-  UserRole,
-  VaultPortalCode,
+import {
+  OFFLINE_POLICY_GUIDANCE,
+  SECRET_SCOPE_GUIDANCE,
+  type ClientLifecycleStatus,
+  type OfflineCachePolicy,
+  type SecretScope,
+  type TaxRegime,
+  type UserRole,
+  type VaultPortalCode,
 } from '@contabcore/shared';
 import type { FindingStatus } from '@contabcore/shared/contracts/hierarchy';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
@@ -14,6 +18,19 @@ export const USER_ROLE_LABELS: Readonly<Record<UserRole, string>> = {
   TRUSTED_REMOTE_ADMIN: 'Supervisor Remoto',
   ACCOUNTANT_WORKER: 'Contador de Cartera',
   TECH_SUPPORT: 'Soporte Técnico',
+};
+
+export const SECRET_SCOPE_LABELS: Readonly<Record<SecretScope, string>> = {
+  NONE: SECRET_SCOPE_GUIDANCE.NONE.label,
+  ASSIGNED: SECRET_SCOPE_GUIDANCE.ASSIGNED.label,
+  SUPERVISED: SECRET_SCOPE_GUIDANCE.SUPERVISED.label,
+  GLOBAL: SECRET_SCOPE_GUIDANCE.GLOBAL.label,
+};
+
+export const OFFLINE_CACHE_POLICY_LABELS: Readonly<Record<OfflineCachePolicy, string>> = {
+  FULL_READONLY: OFFLINE_POLICY_GUIDANCE.FULL_READONLY.label,
+  DIRECTORY_ONLY: OFFLINE_POLICY_GUIDANCE.DIRECTORY_ONLY.label,
+  DISABLED: OFFLINE_POLICY_GUIDANCE.DISABLED.label,
 };
 
 export const NODE_ROLE_LABELS: Readonly<Record<BootstrapResponse['nodeRole'], string>> = {
@@ -96,6 +113,34 @@ export const VAULT_PORTAL_LABELS: Readonly<Record<VaultPortalCode, string>> = {
 /** Traduce el rol técnico a su etiqueta oficial de estudio contable peruano. */
 export function formatUserRoleLabel(role: string): string {
   return (USER_ROLE_LABELS as Readonly<Record<string, string>>)[role] ?? role;
+}
+
+/** Traduce el alcance de acceso a claves a español contable claro. */
+export function formatSecretScopeLabel(scope: string): string {
+  return (SECRET_SCOPE_LABELS as Readonly<Record<string, string>>)[scope] ?? scope;
+}
+
+/** Traduce la política de trabajo sin conexión a español contable claro. */
+export function formatOfflineCachePolicyLabel(policy: string): string {
+  return (OFFLINE_CACHE_POLICY_LABELS as Readonly<Record<string, string>>)[policy] ?? policy;
+}
+
+const PERU_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('es-PE', {
+  timeZone: 'America/Lima',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+/** Formatea una fecha ISO UTC a zona horaria de Perú (America/Lima). */
+export function formatPeruDateTime(isoUtc: string | null | undefined): string {
+  if (!isoUtc) return '—';
+  const ms = Date.parse(isoUtc);
+  if (!Number.isFinite(ms)) return '—';
+  return `${PERU_DATE_TIME_FORMATTER.format(new Date(ms))} (Hora Perú)`;
 }
 
 /** Traduce el rol de nodo de red a lenguaje natural de oficina contable. */

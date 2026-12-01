@@ -120,6 +120,71 @@ export const AuthUserProfileSchema = z.object({
 });
 export type AuthUserProfile = z.infer<typeof AuthUserProfileSchema>;
 
+export const CreateUserRequestSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, 'El nombre de usuario requiere al menos 3 caracteres.')
+    .max(64, 'El nombre de usuario no puede superar 64 caracteres.')
+    .regex(/^\S+$/, 'El nombre de usuario no puede contener espacios.'),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'El nombre completo requiere al menos 2 caracteres.')
+    .max(120, 'El nombre completo no puede superar 120 caracteres.'),
+  role: z.enum(USER_ROLES),
+  password: z
+    .string()
+    .min(8, 'La contraseña inicial debe tener al menos 8 caracteres.')
+    .max(128, 'La contraseña no puede superar 128 caracteres.'),
+  pin: z
+    .string()
+    .regex(/^\d{4,6}$/, 'El PIN rápido debe tener entre 4 y 6 dígitos numéricos.')
+    .nullable()
+    .optional(),
+  canViewSecretsDirect: z.boolean(),
+  secretScope: z.enum(SECRET_SCOPES),
+  offlineCachePolicy: z.enum(OFFLINE_CACHE_POLICIES),
+});
+export type CreateUserRequest = z.infer<typeof CreateUserRequestSchema>;
+
+export const UpdateUserRequestSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'El nombre completo requiere al menos 2 caracteres.')
+    .max(120, 'El nombre completo no puede superar 120 caracteres.')
+    .optional(),
+  role: z.enum(USER_ROLES).optional(),
+  canViewSecretsDirect: z.boolean().optional(),
+  secretScope: z.enum(SECRET_SCOPES).optional(),
+  offlineCachePolicy: z.enum(OFFLINE_CACHE_POLICIES).optional(),
+  isActive: z.boolean().optional(),
+  password: z
+    .string()
+    .min(8, 'La nueva contraseña debe tener al menos 8 caracteres.')
+    .max(128, 'La contraseña no puede superar 128 caracteres.')
+    .optional(),
+  pin: z
+    .string()
+    .regex(/^\d{4,6}$/, 'El PIN rápido debe tener entre 4 y 6 dígitos numéricos.')
+    .nullable()
+    .optional(),
+  clearPin: z.boolean().optional(),
+});
+export type UpdateUserRequest = z.infer<typeof UpdateUserRequestSchema>;
+
+export const AdminUserDtoSchema = AuthUserProfileSchema.extend({
+  isActive: z.boolean(),
+  hasPin: z.boolean(),
+  pinLocked: z.boolean(),
+  pinLockedUntil: z.string().nullable(),
+  pinFailedAttempts: z.number().int().min(0),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type AdminUserDto = z.infer<typeof AdminUserDtoSchema>;
+
 export const StudioSettingsPublicSchema = z.object({
   studioName: z.string().trim().min(1),
   studioRuc: z

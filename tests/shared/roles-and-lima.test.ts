@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  OFFLINE_CACHE_POLICIES,
+  OFFLINE_POLICY_GUIDANCE,
   ROLE_CAPABILITIES,
+  ROLE_GUIDANCE_CATALOG,
+  SECRET_SCOPES,
+  SECRET_SCOPE_GUIDANCE,
   USER_ROLES,
+  buildLiveRoleGuidance,
   canCreateLocalBackupOnDevice,
   canRevealSecretWithoutPass,
+  getDisabledPolicyOptionsForRole,
+  getRecommendedPolicyForRole,
   isRolePolicyCombinationValid,
-} from '@contabcore/shared/security/roles-matrix';
+  reconcilePolicyOnRoleChange,
+} from '@contabcore/shared';
 import {
   SPANISH_MONTH_FOLDERS,
   calculateTempPassExpiresAtUtc,
@@ -36,6 +45,81 @@ describe('roles-matrix y utilidades America/Lima + PEN', () => {
     expect(
       isRolePolicyCombinationValid('TRUSTED_REMOTE_ADMIN', true, 'ASSIGNED', 'FULL_READONLY'),
     ).toBe(true);
+    expect(
+      isRolePolicyCombinationValid('TRUSTED_REMOTE_ADMIN', false, 'NONE', 'FULL_READONLY'),
+    ).toBe(true);
+    expect(
+      isRolePolicyCombinationValid('TRUSTED_REMOTE_ADMIN', true, 'SUPERVISED', 'FULL_READONLY'),
+    ).toBe(false);
+    expect(
+      isRolePolicyCombinationValid('TRUSTED_REMOTE_ADMIN', false, 'SUPERVISED', 'FULL_READONLY'),
+    ).toBe(false);
+    expect(isRolePolicyCombinationValid('SUPERADMIN', true, 'NONE', 'FULL_READONLY')).toBe(false);
+    expect(isRolePolicyCombinationValid('OPERATIONAL_ADMIN', true, 'NONE', 'FULL_READONLY')).toBe(
+      false,
+    );
+    expect(isRolePolicyCombinationValid('OPERATIONAL_ADMIN', false, 'NONE', 'FULL_READONLY')).toBe(
+      true,
+    );
+  });
+
+  it('provee catalogo de guia en espanol limpio sin jerga tecnica y helpers consistentes', () => {
+    const forbiddenJargon =
+      /(Blind Auto-Login|AES-256-GCM|DPAPI|HTTP 403|OFFLINE_SYNC_FORBIDDEN|quick_check|integrity_check|wal_checkpoint_truncate|\bvacuum\b|\bWAL\b|RN-14|SHA-256|SUPERADMIN|FULL_READONLY|DIRECTORY_ONLY|DISABLED|\bNONE\b)/;
+
+    for (const role of USER_ROLES) {
+      const spec = ROLE_GUIDANCE_CATALOG[role];
+      const rec = getRecommendedPolicyForRole(role);
+      expect(reconcilePolicyOnRoleChange(role)).toEqual(rec);
+      expect(
+        isRolePolicyCombinationValid(
+          role,
+          rec.canViewSecretsDirect,
+          rec.secretScope,
+          rec.offlineCachePolicy,
+        ),
+      ).toBe(true);
+      expect(spec.capabilities.length).toBeGreaterThanOrEqual(3);
+      expect(spec.restrictions.length).toBeGreaterThanOrEqual(3);
+
+      const live = buildLiveRoleGuidance(role, rec);
+      expect(live.isValid).toBe(true);
+      expect(live.warnings).toHaveLength(0);
+      const allText = [
+        spec.label,
+        spec.summary,
+        ...spec.modules,
+        ...live.canDo,
+        ...live.restricted,
+      ].join(' ');
+      expect(allText).not.toMatch(forbiddenJargon);
+    }
+
+    for (const sc of SECRET_SCOPES) {
+      const item = SECRET_SCOPE_GUIDANCE[sc];
+      expect([item.label, item.description, item.securityNote].join(' ')).not.toMatch(
+        forbiddenJargon,
+      );
+    }
+    for (const pol of OFFLINE_CACHE_POLICIES) {
+      const item = OFFLINE_POLICY_GUIDANCE[pol];
+      expect([item.label, item.description, item.securityNote].join(' ')).not.toMatch(
+        forbiddenJargon,
+      );
+    }
+
+    const workerDisabled = getDisabledPolicyOptionsForRole('ACCOUNTANT_WORKER');
+    expect(workerDisabled.canViewSecretsDisabled).toBe(true);
+    expect(workerDisabled.disabledOfflinePolicies.FULL_READONLY).toBeTruthy();
+    expect(workerDisabled.disabledSecretScopes.GLOBAL).toBeTruthy();
+
+    const invalidLive = buildLiveRoleGuidance('OPERATIONAL_ADMIN', {
+      canViewSecretsDirect: true,
+      secretScope: 'NONE',
+      offlineCachePolicy: 'FULL_READONLY',
+    });
+    expect(invalidLive.isValid).toBe(false);
+    expect(invalidLive.warnings.length).toBeGreaterThan(0);
   });
 
   it('evalua visibilidad directa de secretos y exclusividad de respaldos locales en PC Principal', () => {

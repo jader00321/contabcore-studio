@@ -114,11 +114,18 @@ export function createAdminBridge(
     listUsers: async () => getList('/api/v1/users', stUsers),
     createUser: async (i) => {
       if (live()) return tr.request('POST', '/api/v1/users', i);
+      const { password: _pw, pin, ...safeFields } = i;
+      const nowIso = new Date().toISOString();
       const u: AdminUserRecord = {
         id: `usr-${Date.now()}`,
-        ...i,
+        ...safeFields,
         isActive: true,
+        hasPin: typeof pin === 'string' && pin.length > 0,
         pinLocked: false,
+        pinLockedUntil: null,
+        pinFailedAttempts: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
       };
       stUsers = [...stUsers, u];
       return u;
@@ -127,13 +134,26 @@ export function createAdminBridge(
       if (live()) return tr.request('PATCH', `/api/v1/users/${enc(id)}`, patch);
       const ex = stUsers.find((u) => u.id === id);
       if (!ex) throw new Error('Usuario no encontrado');
-      const upd = { ...ex, ...patch };
+      const { password: _pw, pin, clearPin, ...safePatch } = patch;
+      const hasNewPin = typeof pin === 'string' && pin.length > 0;
+      const shouldClearPin = !hasNewPin && (clearPin === true || pin === null);
+      const upd: AdminUserRecord = {
+        ...ex,
+        ...safePatch,
+        hasPin: hasNewPin ? true : shouldClearPin ? false : ex.hasPin,
+        pinLocked: hasNewPin || shouldClearPin ? false : ex.pinLocked,
+        pinLockedUntil: hasNewPin || shouldClearPin ? null : (ex.pinLockedUntil ?? null),
+        pinFailedAttempts: hasNewPin || shouldClearPin ? 0 : (ex.pinFailedAttempts ?? 0),
+        updatedAt: new Date().toISOString(),
+      };
       stUsers = stUsers.map((u) => (u.id === id ? upd : u));
       return upd;
     },
     unlockUserPin: async (id) => {
       if (live()) return tr.request('POST', `/api/v1/users/${enc(id)}/unlock-pin`, {});
-      stUsers = stUsers.map((u) => (u.id === id ? { ...u, pinLocked: false } : u));
+      stUsers = stUsers.map((u) =>
+        u.id === id ? { ...u, pinLocked: false, pinLockedUntil: null, pinFailedAttempts: 0 } : u,
+      );
       return { unlocked: true, userId: id };
     },
     getStudioSettings: async () => {
