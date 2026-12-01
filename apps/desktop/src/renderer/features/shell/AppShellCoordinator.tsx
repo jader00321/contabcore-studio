@@ -4,6 +4,7 @@ import type { BootstrapResponse, IpcEventPushPayload } from '@contabcore/shared/
 import type { AdminBridgeApi } from '../../services/admin-bridge';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import type { DiagnosticsBridge } from '../../services/diagnostics-bridge';
+import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { isOfflineReadOnly } from '../../services/contingency-guard';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
 import {
@@ -27,6 +28,7 @@ export interface AppShellCoordinatorProps {
   bootstrap: BootstrapResponse;
   diagnosticsBridge?: DiagnosticsBridge;
   adminBridge?: AdminBridgeApi;
+  operationsBridge?: OperationsBridgeApi;
 }
 
 function useOccludedOverlay(id: string, blocked = false) {
@@ -57,6 +59,7 @@ function AppShellInner({
   bootstrap,
   diagnosticsBridge,
   adminBridge,
+  operationsBridge,
 }: AppShellCoordinatorProps) {
   const { isOverlayReady, acquireOcclusion, releaseOcclusion, subscribeShortcuts } =
     useOverlayOcclusion();
@@ -239,6 +242,7 @@ function AppShellInner({
             bridge={bridge}
             diagnosticsBridge={diagnosticsBridge}
             adminBridge={adminBridge}
+            operationsBridge={operationsBridge}
             onSelectRoute={s.setActiveRoute}
             onOpenOmniSearch={omni.open}
             onOpenClient360={openDrawer360}
@@ -292,6 +296,7 @@ export function AppShellCoordinator({
   bootstrap,
   diagnosticsBridge,
   adminBridge,
+  operationsBridge,
 }: AppShellCoordinatorProps) {
   const setTransportMode = useAuthSessionStore((st) => st.setTransportMode);
   const pushNotification = useAuthSessionStore((st) => st.pushNotification);
@@ -323,6 +328,7 @@ export function AppShellCoordinator({
         bootstrap={bootstrap}
         diagnosticsBridge={diagnosticsBridge}
         adminBridge={adminBridge}
+        operationsBridge={operationsBridge}
       />
     </OverlayOcclusionProvider>
   );

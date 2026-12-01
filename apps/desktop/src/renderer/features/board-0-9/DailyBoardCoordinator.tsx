@@ -6,21 +6,23 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
-  Users,
 } from 'lucide-react';
 import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { BoardFiltersBar } from './BoardFiltersBar';
 import { countClientsByTab, filterBoardClients } from './board-filters';
+import { CollisionWarningDialog, type ConflictingPresenceEntry } from './CollisionWarningDialog';
 import { DigitGroupedList } from './DigitGroupedList';
 import { DynamicClientsTable } from './DynamicClientsTable';
 
 export interface DailyBoardCoordinatorProps {
   currentUser: AuthUserProfile;
   isContingencyOffline: boolean;
+  operationsBridge?: OperationsBridgeApi;
   onLaunchClientPortal: (
     client: BoardClientItem,
     portalCode: OfficialPortalCode,
@@ -36,6 +38,7 @@ interface PendingCollision {
   client: BoardClientItem;
   portalCode: OfficialPortalCode;
   dualChoice?: 'RNP_OSCE' | 'SENCICO';
+  conflictingUsers: ConflictingPresenceEntry[];
 }
 
 const isAdminRole = (role: UserRole): boolean =>
@@ -45,6 +48,7 @@ const isAdminRole = (role: UserRole): boolean =>
 export function DailyBoardCoordinator({
   currentUser,
   isContingencyOffline,
+  operationsBridge,
   onLaunchClientPortal,
   onOpenClient360,
   onNavigateToImporter,
@@ -91,12 +95,32 @@ export function DailyBoardCoordinator({
 
   const closeCollision = () => {
     setPendingCollision(null);
-    void occlusion?.releaseOcclusion('board-collision-dialog');
+    void occlusion?.releaseOcclusion('portal-collision-dialog');
   };
 
   const closeRejectedModal = () => {
     setRejectedKeyClient(null);
     void occlusion?.releaseOcclusion('board-rejected-key');
+  };
+
+  const openCollisionPrompt = (
+    client: BoardClientItem,
+    portalCode: OfficialPortalCode,
+    conflictingUsers: ConflictingPresenceEntry[],
+    dualChoice?: 'RNP_OSCE' | 'SENCICO',
+  ) => {
+    setPendingCollision({
+      client,
+      portalCode,
+      conflictingUsers,
+      ...(dualChoice ? { dualChoice } : {}),
+    });
+    void occlusion?.acquireOcclusion({
+      id: 'portal-collision-dialog',
+      reason: 'portal-collision-dialog',
+      closeOnEsc: true,
+      onEscClose: closeCollision,
+    });
   };
 
   const handleRequestLaunch = (
@@ -105,13 +129,48 @@ export function DailyBoardCoordinator({
     dualChoice?: 'RNP_OSCE' | 'SENCICO',
   ) => {
     if (client.activePresence && client.activePresence.userId !== currentUser.id) {
-      setPendingCollision({ client, portalCode, ...(dualChoice ? { dualChoice } : {}) });
-      void occlusion?.acquireOcclusion({
-        id: 'board-collision-dialog',
-        reason: 'board-collision-dialog',
-        closeOnEsc: true,
-        onEscClose: closeCollision,
-      });
+      openCollisionPrompt(
+        client,
+        portalCode,
+        [
+          {
+            userId: client.activePresence.userId,
+            userDisplayName: client.activePresence.userFullName,
+            portalCode: client.activePresence.portalCode,
+            startedAt: client.activePresence.startedAt ?? null,
+          },
+        ],
+        dualChoice,
+      );
+      return;
+    }
+    if (operationsBridge) {
+      void operationsBridge
+        .getActivePresence({ clientId: client.id, portalCode })
+        .then((res) => {
+          const conflicts: ConflictingPresenceEntry[] =
+            res.collision?.collisionDetected && res.collision.conflictingUsers.length > 0
+              ? res.collision.conflictingUsers.map((u) => ({
+                  userId: u.userId,
+                  userDisplayName: u.userDisplayName,
+                  portalCode,
+                  startedAt: u.startedAt,
+                }))
+              : res.items
+                  .filter((s) => s.userId !== currentUser.id && s.clientId === client.id)
+                  .map((s) => ({
+                    userId: s.userId,
+                    userDisplayName: s.userDisplayName,
+                    portalCode: s.portalCode,
+                    startedAt: s.startedAt,
+                  }));
+          if (conflicts.length > 0) {
+            openCollisionPrompt(client, portalCode, conflicts, dualChoice);
+            return;
+          }
+          onLaunchClientPortal(client, portalCode, dualChoice);
+        })
+        .catch(() => onLaunchClientPortal(client, portalCode, dualChoice));
       return;
     }
     onLaunchClientPortal(client, portalCode, dualChoice);
@@ -129,7 +188,8 @@ export function DailyBoardCoordinator({
 
   const canRegister = isAdminRole(currentUser.role) && !isContingencyOffline;
   const showCollisionDialog =
-    Boolean(pendingCollision) && (!occlusion || occlusion.isOverlayReady('board-collision-dialog'));
+    Boolean(pendingCollision) &&
+    (!occlusion || occlusion.isOverlayReady('portal-collision-dialog'));
   const showRejectedDialog =
     Boolean(rejectedKeyClient) && (!occlusion || occlusion.isOverlayReady('board-rejected-key'));
 
@@ -279,45 +339,18 @@ export function DailyBoardCoordinator({
       </footer>
 
       {showCollisionDialog && pendingCollision && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            data-testid="portal-collision-dialog"
-            className="w-full max-w-md rounded-xl border border-amber-300 bg-white p-5 shadow-xl"
-          >
-            <div className="mb-3 flex items-center gap-2 text-amber-900">
-              <Users className="h-5 w-5 shrink-0" strokeWidth={1.75} />
-              <h3 className="text-sm font-bold">Advertencia Anti-Colision en Vivo</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              <strong>{pendingCollision.client.activePresence?.userFullName}</strong> opera
-              actualmente <strong>{pendingCollision.client.razonSocial}</strong> en{' '}
-              {pendingCollision.client.activePresence?.portalCode}. Abrir otra sesion puede expulsar
-              la sesion SUNAT activa.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeCollision}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
-              >
-                Cancelar y Volver
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const target = pendingCollision;
-                  closeCollision();
-                  onLaunchClientPortal(target.client, target.portalCode, target.dualChoice);
-                }}
-                className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
-              >
-                Abrir de Todas Formas
-              </button>
-            </div>
-          </div>
-        </div>
+        <CollisionWarningDialog
+          clientName={pendingCollision.client.razonSocial}
+          clientRuc={pendingCollision.client.ruc}
+          portalCode={pendingCollision.portalCode}
+          conflictingUsers={pendingCollision.conflictingUsers}
+          onCancel={closeCollision}
+          onForceOpen={() => {
+            const target = pendingCollision;
+            closeCollision();
+            onLaunchClientPortal(target.client, target.portalCode, target.dualChoice);
+          }}
+        />
       )}
 
       {showRejectedDialog && rejectedKeyClient && (

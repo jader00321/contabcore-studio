@@ -6,8 +6,10 @@ import type { AppRouteId } from '../../hooks/useAuthSessionStore';
 import type { AdminBridgeApi } from '../../services/admin-bridge';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import type { DiagnosticsBridge } from '../../services/diagnostics-bridge';
+import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { AdminCenterCoordinator } from '../admin/AdminCenterCoordinator';
 import { DailyBoardCoordinator } from '../board-0-9/DailyBoardCoordinator';
+import { CampaignsBoardCoordinator } from '../campaigns/CampaignsBoardCoordinator';
 import { DiagnosticsCoordinator } from '../diagnostics/DiagnosticsCoordinator';
 import { ImportWizardCoordinator } from '../importer/ImportWizardCoordinator';
 import { MultiSessionCoordinator } from '../portals/MultiSessionCoordinator';
@@ -21,6 +23,7 @@ export interface ShellContentRouterProps {
   bridge: DesktopBridge;
   diagnosticsBridge?: DiagnosticsBridge;
   adminBridge?: AdminBridgeApi;
+  operationsBridge?: OperationsBridgeApi;
   onSelectRoute: (route: AppRouteId) => void;
   onOpenOmniSearch: () => void;
   onOpenClient360: (clientId: string, tab: 'summary' | 'vault') => void;
@@ -52,6 +55,7 @@ export function ShellContentRouter({
   bridge,
   diagnosticsBridge,
   adminBridge,
+  operationsBridge,
   onSelectRoute,
   onOpenOmniSearch,
   onOpenClient360,
@@ -63,9 +67,20 @@ export function ShellContentRouter({
       <DailyBoardCoordinator
         currentUser={currentUser}
         isContingencyOffline={isContingencyOffline}
+        operationsBridge={operationsBridge}
         onLaunchClientPortal={onLaunchClientPortal}
         onOpenClient360={(c) => onOpenClient360(c.id, 'summary')}
         onNavigateToImporter={() => onSelectRoute('importer')}
+      />
+    );
+  }
+  if (activeRoute === 'campaigns') {
+    return (
+      <CampaignsBoardCoordinator
+        currentUser={currentUser}
+        isContingencyOffline={isContingencyOffline}
+        operationsBridge={operationsBridge}
+        onLaunchClientPortal={(c, code) => onLaunchClientPortal(c, code)}
       />
     );
   }

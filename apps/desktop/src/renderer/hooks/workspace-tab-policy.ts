@@ -33,7 +33,12 @@ export interface BoardClientItem {
   semaphoreStatus?: SemaphoreStatus;
   vaultHealthStatus?: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
   availableVaultCodes?: readonly VaultPortalCode[];
-  activePresence?: { userId: string; userFullName: string; portalCode: string } | null;
+  activePresence?: {
+    userId: string;
+    userFullName: string;
+    portalCode: string;
+    startedAt?: string;
+  } | null;
 }
 
 export interface BoardFiltersState {
