@@ -106,18 +106,28 @@ export function Step2ColorsDividers({
                     key={color.hex}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                   >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-4 w-4 rounded border border-slate-400"
-                        style={{ backgroundColor: color.hex }}
-                      />
-                      <span className="font-semibold text-slate-900">
-                        {formatColorFamilyLabel(color.family)}
-                      </span>
-                      <span className="tabular-fiscal text-[11px] text-slate-500">
-                        ({color.hex})
-                      </span>
-                      <span className="text-slate-600">· {formatRowCount(color.rowCount)}</span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="h-4 w-4 shrink-0 rounded border border-slate-400"
+                          style={{ backgroundColor: color.hex }}
+                        />
+                        <span className="font-semibold text-slate-900">
+                          {formatColorFamilyLabel(color.family)}
+                        </span>
+                        <span className="tabular-fiscal text-[11px] text-slate-500">
+                          ({color.hex})
+                        </span>
+                        <span className="text-slate-600">· {formatRowCount(color.rowCount)}</span>
+                      </div>
+                      {color.sampleNames && color.sampleNames.length > 0 && (
+                        <p
+                          className="truncate pl-6 text-[11px] text-slate-600"
+                          title={color.sampleNames.join(' · ')}
+                        >
+                          Ej.: {color.sampleNames.join(' · ')}
+                        </p>
+                      )}
                     </div>
                     <select
                       aria-label={`Acción para color ${formatColorFamilyLabel(color.family)} (${color.hex})`}
@@ -147,49 +157,70 @@ export function Step2ColorsDividers({
           <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
             <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
               <Split className="h-4 w-4 text-amber-700" strokeWidth={1.75} />
-              Regla de divisor textual y separadores
+              Bloques divisores y regla adicional
             </h3>
-            <label className="block text-xs font-medium text-slate-700">
-              Texto divisor de bloque histórico (ej. CLIENTES DE BAJA O SUSPENSIÓN)
-              <input
-                type="text"
-                data-testid="importer-divider-input"
-                value={cfg.dividerText}
-                onChange={(e) =>
-                  onChangeStep2Config(activeSheet.name, { dividerText: e.target.value })
-                }
-                className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-              />
-            </label>
-            <label className="block text-xs font-medium text-slate-700">
-              Estado asignado a filas posteriores al divisor
-              <select
-                value={cfg.dividerTargetStatus}
-                onChange={(e) =>
-                  onChangeStep2Config(activeSheet.name, {
-                    dividerTargetStatus: e.target.value as DividerTargetStatus,
-                  })
-                }
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-              >
-                {DIVIDER_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {formatClientStatusLabel(st)}
-                  </option>
-                ))}
-              </select>
-            </label>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-              <p>
+              <p className="font-semibold text-slate-900">
+                Bloques divisores detectados automáticamente
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-600">
                 Separadores ignorados: {activeSheet.redSeparatorRows.length} franjas rojas ·{' '}
                 {activeSheet.digitSeparatorRows.length} divisores numéricos de dígito.
               </p>
-              {activeSheet.dividerMarkers.map((m) => (
-                <p key={m.rowNumber} className="mt-1 text-[11px] text-amber-900">
-                  Fila {m.rowNumber}: &quot;{m.text}&quot; -&gt;{' '}
-                  {formatClientStatusLabel(m.targetStatus)}
-                </p>
-              ))}
+              <div className="mt-2 max-h-36 space-y-1 overflow-y-auto pr-1">
+                {activeSheet.dividerMarkers.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">
+                    Sin bloques textuales automáticos detectados en esta hoja.
+                  </p>
+                ) : (
+                  activeSheet.dividerMarkers.map((m) => (
+                    <p
+                      key={m.rowNumber}
+                      className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-950"
+                    >
+                      Fila {m.rowNumber}: &quot;{m.text}&quot; -&gt;{' '}
+                      {formatClientStatusLabel(m.targetStatus)}
+                    </p>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-slate-200 pt-2">
+              <p className="text-xs font-semibold text-slate-900">
+                Regla divisora adicional (Opcional)
+              </p>
+              <label className="block text-xs font-medium text-slate-700">
+                Si existe otra fila separadora en tu Excel, escribe el texto clave:
+                <input
+                  type="text"
+                  data-testid="importer-divider-input"
+                  value={cfg.dividerText}
+                  placeholder="Ej. INACTIVOS HISTORICOS o CLIENTES EN EVALUACION"
+                  onChange={(e) =>
+                    onChangeStep2Config(activeSheet.name, { dividerText: e.target.value })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-700">
+                Estado asignado a filas posteriores a la regla adicional
+                <select
+                  value={cfg.dividerTargetStatus}
+                  onChange={(e) =>
+                    onChangeStep2Config(activeSheet.name, {
+                      dividerTargetStatus: e.target.value as DividerTargetStatus,
+                    })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  {DIVIDER_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {formatClientStatusLabel(st)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
         </div>

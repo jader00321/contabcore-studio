@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookmarkPlus, Plus, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, BookmarkPlus, Eye, EyeOff, Plus, ShieldCheck } from 'lucide-react';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import type {
   ColumnMappingRule,
@@ -8,7 +8,12 @@ import type {
   ImpliedTargetField,
   SheetInspectionReport,
 } from './importer-ui-types';
-import { getMaskedColumnSample, STATIC_MAPPING_OPTIONS } from './importer-wizard-helpers';
+import {
+  detectWorkbookColumnCollisions,
+  getMaskedColumnSample,
+  isEmptyAutoColumn,
+  STATIC_MAPPING_OPTIONS,
+} from './importer-wizard-helpers';
 
 export interface Step3ColumnsTemplatesProps {
   sheets: readonly SheetInspectionReport[];
@@ -46,8 +51,19 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
   const [type, setType] = useState<CustomFieldType>('TEXT');
   const [tplName, setTplName] = useState('');
   const [isDefault, setIsDefault] = useState(false);
+  const [showEmptyCols, setShowEmptyCols] = useState(false);
   const sheet = p.sheets.find((s) => s.name === p.activeSheetName) ?? p.sheets[0];
   const cols = sheet ? (p.columnsBySheet[sheet.name] ?? sheet.columns) : [];
+  const emptyAutoCols = sheet ? cols.filter((c) => isEmptyAutoColumn(sheet, c)) : [];
+  const emptyColIndices = new Set(emptyAutoCols.map((c) => c.columnIndex));
+  const displayedCols = showEmptyCols
+    ? cols
+    : cols.filter((c) => !emptyColIndices.has(c.columnIndex));
+  const collisions = detectWorkbookColumnCollisions(p.sheets, p.columnsBySheet, p.customFields);
+  const sheetCollisions = sheet ? (collisions.bySheet[sheet.name] ?? []) : [];
+  const collidingColIndices = new Set(
+    sheetCollisions.flatMap((grp) => grp.columns.map((c) => c.columnIndex)),
+  );
   const pct = cols.length
     ? Math.round((cols.filter((c) => c.confidence >= 0.8).length / cols.length) * 100)
     : 0;
@@ -82,16 +98,20 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
     <div data-testid="importer-step-3" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 text-xs">
         <div className="flex flex-wrap gap-1.5">
-          {p.sheets.map((s) => (
-            <button
-              key={s.name}
-              type="button"
-              onClick={() => p.onSelectActiveSheet(s.name)}
-              className={tabCls(s.name)}
-            >
-              {s.name}
-            </button>
-          ))}
+          {p.sheets.map((s) => {
+            const hasColErr = (collisions.bySheet[s.name]?.length ?? 0) > 0;
+            return (
+              <button
+                key={s.name}
+                type="button"
+                onClick={() => p.onSelectActiveSheet(s.name)}
+                className={tabCls(s.name)}
+              >
+                {s.name}
+                {hasColErr ? ' (!)' : ''}
+              </button>
+            );
+          })}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular-fiscal rounded bg-emerald-50 px-2 py-1 font-semibold text-emerald-800">
@@ -176,48 +196,112 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
         </p>
       )}
 
+      {collisions.totalCollisions > 0 && (
+        <div
+          data-testid="importer-col-collision-alert"
+          className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-950"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+          <div className="space-y-0.5">
+            <p className="font-bold">
+              Conflicto de mapeo: dos o más columnas apuntan al mismo campo ContabCore
+            </p>
+            {sheetCollisions.length > 0 ? (
+              <ul className="list-disc pl-4 text-[11px]">
+                {sheetCollisions.map((grp) => (
+                  <li key={grp.target}>
+                    <strong>{grp.targetLabel}</strong> asignado repetidamente a:{' '}
+                    {grp.columns.map((c) => c.rawHeader).join(', ')}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[11px]">
+                Revisa las demás pestañas marcadas con (!) antes de continuar a la limpieza final.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
       {sheet && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-100 text-slate-700">
-              <tr>
-                <th className="px-3 py-2">Columna Excel</th>
-                <th className="px-3 py-2">Muestra Real</th>
-                <th className="px-3 py-2">Coincidencia</th>
-                <th className="px-3 py-2">Campo ContabCore</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cols.map((col) => (
-                <tr key={col.columnIndex} className="border-t border-slate-100">
-                  <td className="px-3 py-2 font-semibold text-slate-900">{col.rawHeader}</td>
-                  <td className={TD}>{getMaskedColumnSample(sheet, col)}</td>
-                  <td className={TD}>{Math.round(col.confidence * 100)}%</td>
-                  <td className="px-3 py-2">
-                    <select
-                      aria-label={`Destino ${col.rawHeader}`}
-                      data-testid={`importer-col-target-${col.columnIndex}`}
-                      value={col.target}
-                      onChange={(e) =>
-                        p.onUpdateColumnRule(
-                          sheet.name,
-                          col.columnIndex,
-                          e.target.value as ImpliedTargetField,
-                        )
-                      }
-                      className={`w-full ${INP}`}
-                    >
-                      {allOpts.map(([v, l]) => (
-                        <option key={v} value={v}>
-                          {l}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
+        <div className="space-y-2">
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-100 text-slate-700">
+                <tr>
+                  <th className="px-3 py-2">Columna Excel</th>
+                  <th className="px-3 py-2">Muestra Real</th>
+                  <th className="px-3 py-2">Coincidencia</th>
+                  <th className="px-3 py-2">Campo ContabCore</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {displayedCols.map((col) => {
+                  const isConflict = collidingColIndices.has(col.columnIndex);
+                  return (
+                    <tr
+                      key={col.columnIndex}
+                      data-col-conflict={isConflict ? 'true' : 'false'}
+                      className={`border-t border-slate-100 ${isConflict ? 'bg-red-50/70' : ''}`}
+                    >
+                      <td className="px-3 py-2 font-semibold text-slate-900">
+                        <span>{col.rawHeader}</span>
+                        {isConflict && (
+                          <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
+                            Conflicto
+                          </span>
+                        )}
+                      </td>
+                      <td className={TD}>{getMaskedColumnSample(sheet, col)}</td>
+                      <td className={TD}>{Math.round(col.confidence * 100)}%</td>
+                      <td className="px-3 py-2">
+                        <select
+                          aria-label={`Destino ${col.rawHeader}`}
+                          data-testid={`importer-col-target-${col.columnIndex}`}
+                          value={col.target}
+                          onChange={(e) =>
+                            p.onUpdateColumnRule(
+                              sheet.name,
+                              col.columnIndex,
+                              e.target.value as ImpliedTargetField,
+                            )
+                          }
+                          className={`w-full ${INP} ${isConflict ? 'border-red-400' : ''}`}
+                        >
+                          {allOpts.map(([v, l]) => (
+                            <option key={v} value={v}>
+                              {l}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {emptyAutoCols.length > 0 && (
+            <button
+              type="button"
+              data-testid="importer-empty-cols-toggle"
+              onClick={() => setShowEmptyCols((v) => !v)}
+              className={SEC}
+            >
+              {showEmptyCols ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" /> Ocultar {emptyAutoCols.length} columnas vacías
+                  sin datos
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5" /> Mostrar {emptyAutoCols.length} columnas vacías sin
+                  datos (COL_XX)
+                </>
+              )}
+            </button>
+          )}
         </div>
       )}
 
@@ -225,7 +309,18 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
         <button type="button" data-testid="importer-prev-btn" onClick={p.onPrev} className={SEC}>
           Paso 2
         </button>
-        <button type="button" data-testid="importer-next-btn" onClick={p.onNext} className={PRI}>
+        <button
+          type="button"
+          data-testid="importer-next-btn"
+          disabled={collisions.totalCollisions > 0}
+          title={
+            collisions.totalCollisions > 0
+              ? 'Resuelve los conflictos de columnas duplicadas para continuar.'
+              : undefined
+          }
+          onClick={p.onNext}
+          className={PRI}
+        >
           Ejecutar Limpieza y Revisión Final
         </button>
       </div>

@@ -7,7 +7,13 @@ import {
   type VaultPortalCode,
 } from '@contabcore/shared';
 import ExcelJS from 'exceljs';
-import { detectDividerMarker, getRowDominantFill, isDigitSeparatorRow } from './importer-colors';
+import {
+  detectDividerMarker,
+  getRowDominantFill,
+  isDigitSeparatorRow,
+  normalizeHeaderText,
+  readCellTextRaw,
+} from './importer-colors';
 import type {
   ForensicSanitizationResult,
   RescuedNoteItem,
@@ -137,9 +143,16 @@ export function runForensicSanitization(
     const useColors = cfg?.useColorRules ?? true;
     const cols = cfg?.columns ?? sheetMeta.columns;
     const maxCol = Math.max(ws.columnCount || 0, cols.length, 1);
+    const effectiveDataStartRow =
+      cfg?.headerRowIndex !== undefined
+        ? (cfg.subHeaderRowIndex ?? cfg.headerRowIndex) + 1
+        : sheetMeta.dataStartRow;
+    const extraDividerNeedle = cfg?.extraDividerRule?.text
+      ? normalizeHeaderText(cfg.extraDividerRule.text)
+      : '';
     let blockStatus: ClientLifecycleStatus | null = null;
 
-    for (let r = sheetMeta.dataStartRow; r <= ws.rowCount; r++) {
+    for (let r = effectiveDataStartRow; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       const fill = getRowDominantFill(row, maxCol);
       const marker = detectDividerMarker(row, maxCol);
@@ -147,7 +160,28 @@ export function runForensicSanitization(
         blockStatus = marker.targetStatus;
         continue;
       }
-      if ((useColors && fill.family === 'RED') || isDigitSeparatorRow(row, maxCol)) continue;
+      if (extraDividerNeedle && cfg?.extraDividerRule) {
+        const joinedRowText = Array.from({ length: maxCol }, (_, idx) =>
+          normalizeHeaderText(readCellTextRaw(row.getCell(idx + 1))),
+        )
+          .filter(Boolean)
+          .join(' ');
+        if (
+          joinedRowText &&
+          !/\b\d{11}\b/.test(joinedRowText) &&
+          joinedRowText.includes(extraDividerNeedle)
+        ) {
+          blockStatus = cfg.extraDividerRule.targetStatus;
+          continue;
+        }
+      }
+      const colorAction = useColors && fill.hex ? cfg?.colorActions?.[fill.hex] : undefined;
+      if (colorAction === 'IGNORAR_SEPARADOR') continue;
+      if (
+        (useColors && colorAction === undefined && fill.family === 'RED') ||
+        isDigitSeparatorRow(row, maxCol)
+      )
+        continue;
 
       const rowWarnings: SanitizerWarning[] = [];
       const rowNotes: RescuedNoteItem[] = [];
@@ -311,7 +345,8 @@ export function runForensicSanitization(
       let lifecycleStatus: ClientLifecycleStatus =
         profile === 'EN_TRAMITE' || !rucValid ? 'EN_TRAMITE' : 'ACTIVO';
       if (blockStatus) lifecycleStatus = blockStatus;
-      else if (useColors && fill.family === 'YELLOW')
+      else if (useColors && colorAction && colorAction !== 'NONE') lifecycleStatus = colorAction;
+      else if (useColors && colorAction === undefined && fill.family === 'YELLOW')
         lifecycleStatus = profile === 'EN_TRAMITE' ? 'EN_TRAMITE' : 'ACTIVO';
       if (obsParsed.lifecycleHint) lifecycleStatus = obsParsed.lifecycleHint;
       const posibleRetorno = lifecycleStatus === 'SUSPENDIDO_TEMPORAL' && obsParsed.posibleRetorno;

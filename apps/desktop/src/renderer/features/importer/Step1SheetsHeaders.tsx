@@ -1,6 +1,7 @@
 import { FileSpreadsheet, Layers, Upload } from 'lucide-react';
 import { formatRowCount } from '../../services/ui-labels';
 import type {
+  ColumnMappingRule,
   ImportTemplateRecord,
   SheetProfile,
   WorkbookInspectionResult,
@@ -17,6 +18,8 @@ export interface Step1SheetsHeadersProps {
   templates: readonly ImportTemplateRecord[];
   selectedTemplateId: string | null;
   sheetConfigs: Record<string, SheetStep1Config>;
+  columnsBySheet?: Record<string, ColumnMappingRule[]>;
+  isReinspecting?: boolean;
   activeSheetName: string;
   onSelectActiveSheet: (sheetName: string) => void;
   onSelectTemplate: (templateId: string | null) => void;
@@ -39,9 +42,9 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
   const hasActive = inspection.sheets.some(
     (s) => (sheetConfigs[s.name]?.profile ?? s.suggestedProfile) !== 'IGNORAR',
   );
-  const maxRow = active ? Math.min(10, Math.max(active.totalRows, 3)) : 3;
+  const maxRow = active ? Math.min(15, Math.max(active.totalRows, 3)) : 3;
   const rowOpts = Array.from({ length: maxRow }, (_, i) => i + 1);
-  const cols = active ? active.columns.slice(0, 6) : [];
+  const cols = active ? (p.columnsBySheet?.[active.name] ?? active.columns).slice(0, 8) : [];
   const up = (patch: Partial<SheetStep1Config>) =>
     active && p.onChangeSheetConfig(active.name, patch);
 
@@ -133,8 +136,18 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                   Cabecera:
                   <select
                     aria-label="Fila cabecera"
+                    data-testid="importer-header-row-select"
                     value={cfg.headerRowIndex}
-                    onChange={(e) => up({ headerRowIndex: Number(e.target.value) })}
+                    onChange={(e) => {
+                      const nextHeader = Number(e.target.value);
+                      up({
+                        headerRowIndex: nextHeader,
+                        subHeaderRowIndex:
+                          cfg.subHeaderRowIndex !== null && nextHeader + 1 <= active.totalRows
+                            ? nextHeader + 1
+                            : null,
+                      });
+                    }}
                     className={SEL}
                   >
                     {rowOpts.map((r) => (
@@ -147,18 +160,35 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                 <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
                   <input
                     type="checkbox"
+                    data-testid="importer-two-level-header-checkbox"
                     checked={cfg.subHeaderRowIndex !== null}
+                    disabled={cfg.headerRowIndex + 1 > active.totalRows}
                     onChange={(e) =>
-                      up({ subHeaderRowIndex: e.target.checked ? cfg.headerRowIndex + 1 : null })
+                      up({
+                        subHeaderRowIndex:
+                          e.target.checked && cfg.headerRowIndex + 1 <= active.totalRows
+                            ? cfg.headerRowIndex + 1
+                            : null,
+                      })
                     }
                   />
                   Fusión 2 niveles (fila {cfg.headerRowIndex + 1})
                 </label>
-                {cfg.subHeaderRowIndex !== null && (
-                  <span className="rounded bg-brand-soft-hover px-2 py-0.5 text-[11px] font-semibold text-brand-text">
-                    Filas {cfg.headerRowIndex}-{cfg.subHeaderRowIndex}
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {p.isReinspecting && (
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Recalculando columnas...
+                    </span>
+                  )}
+                  {cfg.subHeaderRowIndex !== null && (
+                    <span
+                      data-testid="importer-header-span-badge"
+                      className="rounded bg-brand-soft-hover px-2 py-0.5 text-[11px] font-semibold text-brand-text"
+                    >
+                      Filas {cfg.headerRowIndex}-{cfg.subHeaderRowIndex}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -174,13 +204,14 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {active.previewRows.slice(0, 10).map((row) => {
+                    {active.previewRows.slice(0, 15).map((row) => {
                       const isHdr =
                         row.rowNumber === cfg.headerRowIndex ||
-                        row.rowNumber === cfg.subHeaderRowIndex;
+                        (cfg.subHeaderRowIndex !== null && row.rowNumber === cfg.subHeaderRowIndex);
                       return (
                         <tr
                           key={row.rowNumber}
+                          data-header-active={isHdr ? 'true' : 'false'}
                           className={`border-t border-slate-100 ${isHdr ? 'bg-brand-soft font-semibold text-brand-text' : ''}`}
                         >
                           <td className="tabular-fiscal px-2 py-1 text-slate-600">

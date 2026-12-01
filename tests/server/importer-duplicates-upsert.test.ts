@@ -381,4 +381,61 @@ describe('F1-S4 Consola Duplicados, Upsert, .xls OLE2, Templates, PRE_IMPORT y R
     expect(failed.pre_import_backup_id).toBeTruthy();
     expect(verifyAuditChain(server.db).valid).toBe(true);
   });
+
+  it('propaga headerOverrides, colorActions y extraDividerRule en /inspect, /dry-run y /commit', async () => {
+    const { server, post, token } = await bootServer('importer-overrides-');
+    const wb = new ExcelJS.Workbook();
+    const sh = wb.addWorksheet('CARTERA');
+    sh.addRow(['TITULO DEL ESTUDIO']);
+    sh.addRow(['SUBTITULO 2026']);
+    sh.addRow(['BANNER', '', '']);
+    sh.addRow(['RUC', 'RAZON SOCIAL', 'REGIMEN']);
+    const r5 = sh.addRow([validRuc(401), 'EMPRESA COLOR EN TRAMITE SAC', 'RMT']);
+    r5.eachCell((c) => {
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDDEEFF' } };
+    });
+    sh.addRow(['CARTERA HISTORICA PAUSA', '', '']);
+    sh.addRow([validRuc(402), 'EMPRESA DIVISOR EXTRA EIRL', 'RER']);
+
+    const b64 = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer).toString('base64');
+    const reinsp = await post(
+      '/api/v1/importer/inspect',
+      {
+        fileName: 'desplazada.xlsx',
+        fileBase64: b64,
+        headerOverrides: { CARTERA: { headerRowIndex: 4, subHeaderRowIndex: null } },
+      },
+      token,
+    );
+    expect(reinsp.status).toBe(200);
+    const inspSheets = reinsp.data.sheets as Array<{ headerRowIndex: number; columns: unknown[] }>;
+    expect(inspSheets[0]?.headerRowIndex).toBe(4);
+
+    const payload = {
+      fileName: 'desplazada.xlsx',
+      fileBase64: b64,
+      sheetConfigs: [
+        {
+          sheetName: 'CARTERA',
+          headerRowIndex: 4,
+          subHeaderRowIndex: null,
+          colorActions: { '#DDEEFF': 'EN_TRAMITE' },
+          extraDividerRule: { text: 'CARTERA HISTORICA PAUSA', targetStatus: 'BAJA_OFICIO' },
+        },
+      ],
+    };
+    const dry = await post('/api/v1/importer/dry-run', payload, token);
+    expect(dry.status).toBe(200);
+    expect((dry.data.metrics as { newClientsCount: number }).newClientsCount).toBe(2);
+    const commit = await post('/api/v1/importer/commit', payload, token);
+    expect(commit.status).toBe(201);
+
+    const rows = server.db
+      .prepare('SELECT razon_social, lifecycle_status FROM clients ORDER BY razon_social')
+      .all() as Array<{ razon_social: string; lifecycle_status: string }>;
+    expect(rows).toEqual([
+      { razon_social: 'EMPRESA COLOR EN TRAMITE SAC', lifecycle_status: 'EN_TRAMITE' },
+      { razon_social: 'EMPRESA DIVISOR EXTRA EIRL', lifecycle_status: 'BAJA_OFICIO' },
+    ]);
+  });
 });

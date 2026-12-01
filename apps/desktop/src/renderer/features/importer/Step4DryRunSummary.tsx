@@ -20,6 +20,7 @@ export interface Step4DryRunSummaryProps {
   isOffline: boolean;
   isCommitting: boolean;
   onDecideDuplicate: (groupKey: string, decision: DuplicateResolutionDecision) => void;
+  onDecideDuplicatesBatch?: (decisions: Record<string, DuplicateResolutionDecision>) => void;
   onResolveRuc: (rowKey: string, resolution: RucPendingResolution) => void;
   onConfirmDniFix: (warningKey: string, confirmed: boolean) => void;
   onPrev: () => void;
@@ -59,11 +60,19 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
         : 'bg-emerald-50 text-emerald-800 border-emerald-200',
     ],
     [
-      `${p.unresolvedRucsCount} Sin RUC o RUC inválido`,
+      `${p.unresolvedRucsCount} RUC Pendientes (Bloqueante)`,
       p.unresolvedRucsCount > 0
         ? 'bg-amber-100 text-amber-950 border-amber-300'
         : 'bg-emerald-50 text-emerald-800 border-emerald-200',
     ],
+    ...(dniCount + formulaCount > 0
+      ? [
+          [
+            `${dniCount} DNI · ${formulaCount} Fórmulas (Alertas informativas)`,
+            'bg-slate-100 text-slate-800 border-slate-200',
+          ] as [string, string],
+        ]
+      : []),
   ];
 
   return (
@@ -99,7 +108,8 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           onClick={() => setTab('rucs')}
           className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'rucs' ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
         >
-          Observaciones de RUC, DNI y Fórmulas ({pendingTabCount})
+          Observaciones ({pendingTabCount}: {p.unresolvedRucsCount} RUC · {dniCount} DNI ·{' '}
+          {formulaCount} Fórmulas)
         </button>
       </div>
 
@@ -108,6 +118,7 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           groups={p.report.duplicateGroups}
           decisions={p.duplicateDecisions}
           onDecide={p.onDecideDuplicate}
+          onDecideMany={p.onDecideDuplicatesBatch}
         />
       ) : (
         <MissingRucAndDniTray

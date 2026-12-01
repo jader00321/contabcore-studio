@@ -41,6 +41,7 @@ export interface ColumnMappingRule {
   normalizedHeader: string;
   target: ImpliedTargetField;
   confidence: number;
+  sampleValue?: string | null;
   customFieldLabel?: string;
   customFieldType?: CustomFieldType;
 }
@@ -65,6 +66,7 @@ export interface SheetInspectionReport {
     family: FillColorFamily;
     rowCount: number;
     suggestedAction: ColorRuleAction;
+    sampleNames?: string[];
   }>;
   redSeparatorRows: number[];
   digitSeparatorRows: number[];
@@ -88,10 +90,22 @@ export type SelectAndInspectExcelResult =
   | { status: 'INSPECTED'; fileBase64?: string; inspection: WorkbookInspectionResult }
   | { status: 'LEGACY_XLS_DETECTED'; legacy: LegacyXlsNoticePayload }
   | { status: 'CANCELLED' };
+export interface HeaderOverrideSpec {
+  headerRowIndex: number;
+  subHeaderRowIndex: number | null;
+}
+export interface ExtraDividerRule {
+  text: string;
+  targetStatus: DividerTargetStatus;
+}
 export interface SheetOverrideConfig {
   sheetName: string;
   profile?: SheetProfile;
   useColorRules?: boolean;
+  headerRowIndex?: number;
+  subHeaderRowIndex?: number | null;
+  colorActions?: Record<string, ColorRuleAction>;
+  extraDividerRule?: ExtraDividerRule | null;
   columns?: ColumnMappingRule[];
 }
 export interface SanitizerWarning {

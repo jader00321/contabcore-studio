@@ -16,6 +16,7 @@ export interface DuplicateConsoleSideBySideProps {
   groups: readonly DuplicateGroupReport[];
   decisions: Record<string, DuplicateResolutionDecision>;
   onDecide: (groupKey: string, decision: DuplicateResolutionDecision) => void;
+  onDecideMany?: (decisions: Record<string, DuplicateResolutionDecision>) => void;
 }
 
 const FIELDS: ReadonlyArray<[keyof DuplicateSideBySideRecord, string]> = [
@@ -91,12 +92,23 @@ export function DuplicateConsoleSideBySide({
   groups,
   decisions,
   onDecide,
+  onDecideMany,
 }: DuplicateConsoleSideBySideProps) {
   const [selectedKey, setSelectedKey] = useState<string>(groups[0]?.groupKey ?? '');
+  const [confirmBatchOpen, setConfirmBatchOpen] = useState(false);
   const active = groups.find((g) => g.groupKey === selectedKey) ?? groups[0];
-  const pendingCount = groups.filter(
-    (g) => !(decisions[g.groupKey]?.action ?? g.resolvedAction),
-  ).length;
+  const pendingGroups = groups.filter((g) => !(decisions[g.groupKey]?.action ?? g.resolvedAction));
+  const pendingCount = pendingGroups.length;
+
+  const applyRecommendedToPending = () => {
+    if (!onDecideMany || pendingGroups.length === 0) return;
+    const batch: Record<string, DuplicateResolutionDecision> = {};
+    for (const g of pendingGroups) {
+      batch[g.groupKey] = { action: g.recommendedAction };
+    }
+    onDecideMany(batch);
+    setConfirmBatchOpen(false);
+  };
 
   if (groups.length === 0) {
     return (
@@ -159,9 +171,75 @@ export function DuplicateConsoleSideBySide({
                 )
               </span>
             </div>
-            <span className="rounded bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-text">
-              Recomendado: {ACTION_LABELS[active.recommendedAction]}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-text">
+                Recomendado: {ACTION_LABELS[active.recommendedAction]}
+              </span>
+              {onDecideMany && pendingCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="importer-dup-apply-all-btn"
+                  onClick={() => setConfirmBatchOpen((v) => !v)}
+                  className="rounded border border-brand-border bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-text hover:bg-brand-soft-hover"
+                >
+                  Aplicar recomendación a todos los pendientes ({pendingCount})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {confirmBatchOpen && pendingCount > 0 && (
+            <div
+              data-testid="importer-dup-apply-all-confirm-box"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+            >
+              <span>
+                Se aplicará la recomendación sugerida a los {pendingCount} RUC pendientes sin
+                alterar tus decisiones manuales previas.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="importer-dup-apply-all-confirm-btn"
+                  onClick={applyRecommendedToPending}
+                  className="rounded bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover"
+                >
+                  Confirmar ({pendingCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBatchOpen(false)}
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div
+            data-testid="importer-dup-sticky-actions"
+            className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-slate-200 bg-white pb-2 pt-1"
+          >
+            {BTNS.map(([act, label, testId]) => {
+              const sel = activeAction === act;
+              const cls = sel
+                ? 'bg-brand text-white border-brand'
+                : act === 'OMITIR_AMBAS'
+                  ? 'border-red-300 bg-white text-red-800 hover:bg-red-50'
+                  : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50';
+              return (
+                <button
+                  key={act}
+                  type="button"
+                  data-testid={testId}
+                  onClick={() => onDecide(active.groupKey, { action: act })}
+                  className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold ${cls}`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
@@ -175,7 +253,7 @@ export function DuplicateConsoleSideBySide({
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded border border-slate-200">
+          <div className="max-h-[320px] overflow-x-auto overflow-y-auto rounded border border-slate-200">
             <table className="w-full text-left text-[11px]">
               <tbody>
                 {FIELDS.map(([key, label]) => {
@@ -213,28 +291,6 @@ export function DuplicateConsoleSideBySide({
               </p>
             </div>
           )}
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            {BTNS.map(([act, label, testId]) => {
-              const sel = activeAction === act;
-              const cls = sel
-                ? 'bg-brand text-white border-brand'
-                : act === 'OMITIR_AMBAS'
-                  ? 'border-red-300 bg-white text-red-800 hover:bg-red-50'
-                  : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50';
-              return (
-                <button
-                  key={act}
-                  type="button"
-                  data-testid={testId}
-                  onClick={() => onDecide(active.groupKey, { action: act })}
-                  className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold ${cls}`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
         </div>
       )}
     </div>

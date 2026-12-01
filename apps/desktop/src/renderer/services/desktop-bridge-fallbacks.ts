@@ -17,10 +17,12 @@ import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license
 import type {
   CommitImportReceipt,
   DryRunReport,
+  HeaderOverrideSpec,
   ImportDryRunInput,
   ImportTemplateRecord,
   SaveImportTemplateInput,
   SelectAndInspectExcelResult,
+  WorkbookInspectionResult,
 } from '../features/importer/importer-ui-types';
 
 export interface ServerBootstrapInput {
@@ -178,6 +180,14 @@ export const buildFallbackExcelInspect = (input?: {
         },
       }
     : { status: 'CANCELLED' };
+
+export const buildFallbackReInspectExcel = (fileName: string): WorkbookInspectionResult => ({
+  fileName,
+  fileSha256: 'offline-fallback',
+  format: 'XLSX',
+  sheetCount: 0,
+  sheets: [],
+});
 
 export const buildFallbackImportDryRun = (): DryRunReport => ({
   canCommit: true,
@@ -368,6 +378,11 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
     fileBase64?: string;
     convertWithLibreOffice?: boolean;
   }) => Promise<SelectAndInspectExcelResult>;
+  reInspectExcel: (i: {
+    fileName: string;
+    fileBase64: string;
+    headerOverrides: Record<string, HeaderOverrideSpec>;
+  }) => Promise<WorkbookInspectionResult>;
   selectDirectory: (payload?: SelectDirectoryIpcRequest) => Promise<SelectDirectoryIpcResult>;
   createClient: (input: CreateClientRequest) => Promise<Record<string, unknown>>;
   runImportDryRun: (i: ImportDryRunInput) => Promise<DryRunReport>;

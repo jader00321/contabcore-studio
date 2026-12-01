@@ -69,7 +69,7 @@ const buildSampleInspection = (): WorkbookInspectionResult => ({
       totalRows: 420,
       previewRows: [
         mkRow(1, ['RUC', 'RAZON SOCIAL', 'CLAVE SOL']),
-        mkRow(2, [mkRuc(1), 'EMPRESA ALFA SAC', '******'], true),
+        mkRow(2, [mkRuc(1), 'EMPRESA ALFA SAC', '••••••'], true),
       ],
       columns: [
         mkCol(1, 'RUC', 'ruc', 0.99),
@@ -102,7 +102,7 @@ const buildSampleInspection = (): WorkbookInspectionResult => ({
       previewRows: [
         mkRow(2, ['AFP NET', 'AFP NET']),
         mkRow(3, ['USUARIO', 'CLAVE']),
-        mkRow(4, ['40123456', '******']),
+        mkRow(4, ['40123456', '••••••']),
       ],
       columns: [
         mkCol(1, 'AFP NET > USUARIO', 'vault:AFPNET:username', 0.96),
@@ -324,7 +324,7 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
 
     expect(await screen.findByTestId('importer-step-3')).toBeInTheDocument();
     expect(container.innerHTML).not.toContain(SECRET_PLAIN);
-    expect(container.innerHTML).toContain('******');
+    expect(container.innerHTML).toContain('••••••');
     click('importer-add-custom-field-btn');
     setVal('importer-custom-field-label', 'Sector Economico');
     setVal('importer-custom-field-type', 'SELECT');
@@ -415,5 +415,131 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
     expect(commitImportBatch).toHaveBeenLastCalledWith(
       expect.objectContaining({ dniFixConfirmations: { 'PRINCIPAL:88:dni_titular': true } }),
     );
+  });
+
+  it('UAT-03B: valida Drag & Drop (extension/tamano sin arrayBuffer), cabecera Filas 9-10, colapso COL_XX, colisiones Paso 3 y lote duplicados', async () => {
+    const base = buildSampleInspection();
+    const tenRows = Array.from({ length: 10 }, (_, idx) =>
+      mkRow(
+        idx + 1,
+        idx === 8
+          ? ['RUC', 'RAZON SOCIAL', 'CLAVE', '']
+          : idx === 9
+            ? ['', '', 'SENSICO', '']
+            : ['TITULO'],
+      ),
+    );
+    const pSheet = base.sheets[0]!;
+    const uatInsp: WorkbookInspectionResult = {
+      ...base,
+      sheets: [
+        {
+          ...pSheet,
+          subHeaderRowIndex: 2,
+          previewRows: tenRows,
+          columns: [
+            mkCol(1, 'RUC', 'ruc', 0.99),
+            mkCol(2, 'RAZON SOCIAL', 'razon_social', 0.96),
+            mkCol(3, 'CLAVE > SENSICO', 'vault:SENCICO:secret', 0.95),
+            { ...mkCol(4, 'COL_4', 'ignore', 0), sampleValue: null },
+          ],
+          colorPalette: [
+            {
+              hex: '#FFFF00',
+              family: 'YELLOW',
+              rowCount: 12,
+              suggestedAction: 'ACTIVO',
+              sampleNames: ['EMPRESA ALFA SAC'],
+            },
+          ],
+        },
+        base.sheets[1]!,
+      ],
+    };
+    const reInspectExcel = vi.fn(async () => ({ ...uatInsp, sheets: [] }));
+    const selectAndInspectExcel = vi.fn(async () => ({
+      status: 'INSPECTED' as const,
+      inspection: uatInsp,
+      fileBase64: 'QQ==',
+    }));
+    const runImportDryRun = vi.fn(async () => buildPilotDryRunFixture());
+
+    useAuthSessionStore.getState().setSessionUser(makeProfile('SUPERADMIN'));
+    render(
+      <App
+        bridge={createDesktopBridge({ selectAndInspectExcel, reInspectExcel, runImportDryRun })}
+        initialBootstrap={boot}
+      />,
+    );
+    click('sidebar-nav-importer');
+    const dropzone = await screen.findByTestId('importer-dropzone');
+    expect(screen.getAllByTestId('importer-select-file-btn')).toHaveLength(1);
+
+    const invalidArrBuf = vi.fn(async () => new ArrayBuffer(4));
+    fireEvent.drop(dropzone, {
+      dataTransfer: {
+        files: [{ name: 'manual.pdf', size: 1024, arrayBuffer: invalidArrBuf }],
+      },
+    });
+    expect(await screen.findByTestId('importer-commit-error')).toHaveTextContent(
+      'Formato no compatible',
+    );
+    expect(invalidArrBuf).not.toHaveBeenCalled();
+
+    const oversizedArrBuf = vi.fn(async () => new ArrayBuffer(4));
+    fireEvent.drop(dropzone, {
+      dataTransfer: {
+        files: [{ name: 'gigante.xlsx', size: 26 * 1024 * 1024, arrayBuffer: oversizedArrBuf }],
+      },
+    });
+    expect(await screen.findByTestId('importer-commit-error')).toHaveTextContent('25 MB');
+    expect(oversizedArrBuf).not.toHaveBeenCalled();
+
+    const validFile = {
+      name: 'CLAVES SOL 2026.xlsx',
+      size: 4096,
+      arrayBuffer: vi.fn(async () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer),
+    };
+    fireEvent.drop(dropzone, { dataTransfer: { files: [validFile] } });
+    expect(await screen.findByTestId('importer-step-1')).toBeInTheDocument();
+
+    setVal('importer-header-row-select', '9');
+    expect(screen.getByTestId('importer-header-span-badge')).toHaveTextContent('Filas 9-10');
+    await waitFor(() =>
+      expect(reInspectExcel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fileName: 'Cartera_Estudio_2026.xlsx',
+          headerOverrides: expect.objectContaining({
+            PRINCIPAL: { headerRowIndex: 9, subHeaderRowIndex: 10 },
+          }),
+        }),
+      ),
+    );
+    click('importer-next-btn');
+
+    expect(await screen.findByTestId('importer-step-2')).toBeInTheDocument();
+    expect(screen.getByText('Ej.: EMPRESA ALFA SAC')).toBeInTheDocument();
+    click('importer-next-btn');
+
+    expect(await screen.findByTestId('importer-step-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('importer-col-target-4')).toBeNull();
+    click('importer-empty-cols-toggle');
+    expect(screen.getByTestId('importer-col-target-4')).toBeInTheDocument();
+
+    setVal('importer-col-target-4', 'ruc');
+    expect(await screen.findByTestId('importer-col-collision-alert')).toBeInTheDocument();
+    expect(screen.getByTestId('importer-next-btn')).toBeDisabled();
+    setVal('importer-col-target-4', 'ignore');
+    expect(screen.getByTestId('importer-next-btn')).toBeEnabled();
+    click('importer-next-btn');
+
+    expect(await screen.findByTestId('importer-step-4')).toBeInTheDocument();
+    expect(screen.getByTestId('importer-tab-pending-ruc')).toHaveTextContent(
+      'Observaciones (20: 18 RUC · 1 DNI · 1 Fórmulas)',
+    );
+    click('importer-dup-apply-all-btn');
+    expect(await screen.findByTestId('importer-dup-apply-all-confirm-box')).toBeInTheDocument();
+    click('importer-dup-apply-all-confirm-btn');
+    expect(screen.queryByTestId('importer-dup-apply-all-btn')).toBeNull();
   });
 });

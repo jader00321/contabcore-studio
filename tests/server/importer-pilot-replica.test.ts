@@ -7,6 +7,7 @@ import { createPinnedHttpsAgent } from '../../apps/desktop/src/main/security/tls
 import { createEmbeddedServer, type EmbeddedServerHandle } from '../../apps/desktop/src/server';
 import { verifyAuditChain } from '../../apps/desktop/src/server/audit/audit-service';
 import { generateEd25519Identity } from '../../apps/desktop/src/server/crypto/tls-identity';
+import { inspectExcelWorkbook } from '../../apps/desktop/src/server/importer/excel-inspector';
 import { createTempWorkspace, type TempWorkspaceHandle } from '../helpers/temp-workspace';
 
 const validRuc = (seed: number) =>
@@ -447,5 +448,59 @@ describe('F1-S4 Replica forense ExcelJS piloto (~435 filas, 7 defectos, < 5s)', 
         .get(String(commitRes.data.preImportBackupId)),
     ).toEqual({ trigger_mode: 'PRE_IMPORT', status: 'EXITOSO' });
     expect(verifyAuditChain(db).valid).toBe(true);
+  });
+
+  it('resuelve colision SENSICO vs SUNAT_SOL, headerOverrides en filas 9-10, muestra > fila 10 con •••••• y sampleNames por color', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('PRINCIPAL');
+    for (let r = 1; r <= 8; r++) ws.addRow([`CARATULA FILA ${r}`]);
+    ws.addRow(['RUC', 'RAZON SOCIAL', 'CLAVE', 'CLAVE', 'CLAVE', 'CLAVE LIBRE']);
+    ws.addRow(['', '', 'SOL', 'SENSICO', 'OTRO PORTAL', 'OBSERVACION EXTRA']);
+    ws.mergeCells('C9:E9');
+
+    for (let r = 11; r <= 26; r++) {
+      const row = ws.addRow([
+        validRuc(700 + r),
+        `CONSTRUCTORA ${r} SAC`,
+        r === 11 ? 'SecSol_11' : '',
+        r === 25 ? 'SecSencico_25' : '',
+        r === 12 ? 'OtroSecreto_12' : '',
+        'Dato no secreto',
+      ]);
+      if (r === 11 || r === 12) {
+        row.eachCell((cell) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+        });
+      }
+    }
+    const buf = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+
+    const insp = await inspectExcelWorkbook(buf, 'CLAVES_SOL_2026.xlsx', {
+      headerOverrides: { PRINCIPAL: { headerRowIndex: 9, subHeaderRowIndex: 10 } },
+    });
+    const sheet = insp.sheets[0]!;
+    expect(sheet.headerRowIndex).toBe(9);
+    expect(sheet.subHeaderRowIndex).toBe(10);
+    expect(sheet.dataStartRow).toBe(11);
+    expect(sheet.previewRows.length).toBe(15);
+    expect(sheet.previewRows[8]?.values.slice(2, 5)).toEqual(['CLAVE', 'CLAVE', 'CLAVE']);
+
+    const solCol = sheet.columns.find((c) => c.columnIndex === 3)!;
+    const sencicoCol = sheet.columns.find((c) => c.columnIndex === 4)!;
+    const otherCol = sheet.columns.find((c) => c.columnIndex === 5)!;
+    expect(solCol.target).toBe('vault:SUNAT_SOL:secret');
+    expect(sencicoCol.target).toBe('vault:SENCICO:secret');
+    expect(otherCol.target).toBe('custom:clave_otro_portal');
+    expect(solCol.sampleValue).toBe('••••••');
+    expect(sencicoCol.sampleValue).toBe('••••••');
+    expect(otherCol.sampleValue).toBe('••••••');
+    expect(JSON.stringify(sheet)).not.toContain('SecSol_11');
+    expect(JSON.stringify(sheet)).not.toContain('SecSencico_25');
+    expect(JSON.stringify(sheet)).not.toContain('OtroSecreto_12');
+    expect(sheet.previewRows[10]?.values[2]).toBe('••••••');
+    expect(sheet.colorPalette[0]?.sampleNames).toEqual([
+      'CONSTRUCTORA 11 SAC',
+      'CONSTRUCTORA 12 SAC',
+    ]);
   });
 });

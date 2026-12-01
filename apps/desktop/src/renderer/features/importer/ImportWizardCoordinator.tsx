@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,13 +16,17 @@ import type { DesktopBridge } from '../../services/desktop-bridge';
 import type { ImportTemplateRecord, LegacyXlsNoticePayload } from './importer-ui-types';
 import {
   appendCustomFieldDraft,
+  applyStep1ConfigChange,
   applyTemplateToWork,
   arrayBufferToBase64,
   buildImportRunPayload,
   buildSaveTemplateInput,
+  buildWorkbookHeaderOverrides,
   computeStep4Blockers,
   makeWizardWorkState,
+  mergeFreshReinspection,
   updateSheetColumnTarget,
+  validateExcelDropFile,
 } from './importer-wizard-helpers';
 import { Step1SheetsHeaders } from './Step1SheetsHeaders';
 import { Step2ColorsDividers } from './Step2ColorsDividers';
@@ -73,6 +77,9 @@ export function ImportWizardCoordinator({
     notice: null as string | null,
     error: null as string | null,
   });
+  const [isDragActive, setIsDragActive] = useState(false);
+  const [isReinspecting, setIsReinspecting] = useState(false);
+  const reinspectSeqRef = useRef(0);
   const [w, setW] = useState(() => makeWizardWorkState());
 
   useEffect(() => {
@@ -134,14 +141,56 @@ export function ImportWizardCoordinator({
     }
   };
 
+  const processLocalExcelFile = async (f: File) => {
+    const validationErr = validateExcelDropFile(f);
+    if (validationErr) {
+      setUi((u) => ({ ...u, err: validationErr }));
+      return;
+    }
+    const fileBase64 = arrayBufferToBase64(await f.arrayBuffer());
+    await selectFile({ fileName: f.name, fileBase64 });
+  };
+
   const onFileInput = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
-    if (f)
-      await selectFile({
-        fileName: f.name,
-        fileBase64: arrayBufferToBase64(await f.arrayBuffer()),
-      });
+    if (f) await processLocalExcelFile(f);
+  };
+
+  const onDropExcelFile = async (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragActive(false);
+    const f = e.dataTransfer?.files?.[0];
+    if (f) await processLocalExcelFile(f);
+  };
+
+  const handleChangeStep1Config = (sheetName: string, patch: Partial<(typeof w.s1)[string]>) => {
+    const prevCfg = w.s1[sheetName];
+    if (!prevCfg) return;
+    const nextCfg = { ...prevCfg, ...patch };
+    const headerChanged =
+      patch.headerRowIndex !== undefined || patch.subHeaderRowIndex !== undefined;
+    setW((prev) => applyStep1ConfigChange(prev, sheetName, patch));
+    if (headerChanged && w.inspection && w.fileBase64) {
+      const seq = ++reinspectSeqRef.current;
+      setIsReinspecting(true);
+      void bridge
+        .reInspectExcel({
+          fileName: w.inspection.fileName,
+          fileBase64: w.fileBase64,
+          headerOverrides: buildWorkbookHeaderOverrides(w.inspection, w.s1, sheetName, nextCfg),
+        })
+        .then((fresh) => {
+          if (seq === reinspectSeqRef.current && fresh.sheets.length > 0) {
+            setW((prev) => mergeFreshReinspection(prev, fresh));
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (seq === reinspectSeqRef.current) setIsReinspecting(false);
+        });
+    }
   };
 
   const applyTemplate = (id: string | null) => {
@@ -253,12 +302,38 @@ export function ImportWizardCoordinator({
       )}
 
       {ui.phase === 'empty' && (
-        <section className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center">
+        <section
+          data-testid="importer-dropzone"
+          data-drag-active={isDragActive ? 'true' : 'false'}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!isDragActive) setIsDragActive(true);
+          }}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragActive(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragActive(false);
+          }}
+          onDrop={(e) => void onDropExcelFile(e)}
+          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
+            isDragActive ? 'border-brand bg-brand-soft' : 'border-slate-300 bg-white'
+          }`}
+        >
           <FileSpreadsheet className="mb-2 h-9 w-9 text-emerald-700" strokeWidth={1.75} />
           <h2 className="text-sm font-bold text-slate-900">Importador Universal Excel (.xlsx)</h2>
           <p className="mt-1 max-w-lg text-xs text-slate-600">
+            Arrastra y suelta aquí tu libro Excel (.xlsx, .xlsm o .xls) o selecciónalo con el botón.
             Rescata comentarios, valida el RUC ante SUNAT y resuelve duplicados con respaldo
-            preventivo automático.
+            preventivo.
+          </p>
+          <p className="mt-1 text-[11px] font-medium text-slate-500">
+            Tamaño máximo permitido: 25 MB
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-3">
             <button
@@ -267,18 +342,17 @@ export function ImportWizardCoordinator({
               onClick={() => void selectFile()}
               className={PRI}
             >
-              <Upload className="h-4 w-4" /> Seleccionar Archivo Excel
+              <Upload className="h-4 w-4" /> Seleccionar Archivo Excel...
             </button>
-            <label className="cursor-pointer rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
-              Examinar archivo local
-              <input
-                type="file"
-                accept=".xlsx,.xlsm,.xls"
-                data-testid="importer-file-input"
-                onChange={(e) => void onFileInput(e)}
-                className="sr-only"
-              />
-            </label>
+            <input
+              type="file"
+              accept=".xlsx,.xlsm,.xls"
+              data-testid="importer-file-input"
+              tabIndex={-1}
+              aria-label="Cargar archivo Excel"
+              onChange={(e) => void onFileInput(e)}
+              className="sr-only"
+            />
           </div>
         </section>
       )}
@@ -312,12 +386,12 @@ export function ImportWizardCoordinator({
           templates={templates}
           selectedTemplateId={tplId}
           sheetConfigs={w.s1}
+          columnsBySheet={w.cols}
+          isReinspecting={isReinspecting}
           activeSheetName={w.activeSheet}
           onSelectActiveSheet={setActiveSheet}
           onSelectTemplate={applyTemplate}
-          onChangeSheetConfig={(s, patch) =>
-            setW((p) => ({ ...p, s1: { ...p.s1, [s]: { ...p.s1[s]!, ...patch } } }))
-          }
+          onChangeSheetConfig={handleChangeStep1Config}
           onChangeFile={() => void selectFile()}
           onNext={() => {
             if (!activeSheets.some((s) => s.name === w.activeSheet))
@@ -371,6 +445,9 @@ export function ImportWizardCoordinator({
           isCommitting={ui.committing}
           onDecideDuplicate={(k, dec) =>
             setW((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, [k]: dec } }))
+          }
+          onDecideDuplicatesBatch={(batch) =>
+            setW((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, ...batch } }))
           }
           onResolveRuc={(k, res) =>
             setW((p) => ({ ...p, rucResolutions: { ...p.rucResolutions, [k]: res } }))

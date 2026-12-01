@@ -11,6 +11,7 @@ import type {
 import type {
   ImportTemplateRecord,
   SelectAndInspectExcelResult,
+  WorkbookInspectionResult,
 } from '../features/importer/importer-ui-types';
 import { createBridgeTransport, hasElectronRuntime } from './bridge-transport';
 import * as fb from './desktop-bridge-fallbacks';
@@ -184,6 +185,10 @@ export function createDesktopBridge(
       ipc()?.selectAndInspectExcel
         ? ((await ipc()!.selectAndInspectExcel!(i)) as SelectAndInspectExcelResult)
         : fb.buildFallbackExcelInspect(i),
+    reInspectExcel: async (i) =>
+      live()
+        ? tr.request<WorkbookInspectionResult>('POST', '/api/v1/importer/inspect', i)
+        : fb.buildFallbackReInspectExcel(i.fileName),
     selectDirectory: async (opts) =>
       ipc()?.selectDirectory
         ? ipc()!.selectDirectory!(opts)

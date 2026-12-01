@@ -35,6 +35,7 @@ export interface ColumnMappingRule {
   normalizedHeader: string;
   target: ImpliedTargetField;
   confidence: number;
+  sampleValue?: string | null;
   customFieldLabel?: string;
   customFieldType?: 'TEXT' | 'NUMBER' | 'DATE' | 'BOOLEAN' | 'SELECT';
 }
@@ -44,6 +45,7 @@ export interface ColorRuleSummary {
   family: FillColorFamily;
   rowCount: number;
   suggestedAction: 'ACTIVO' | 'EN_TRAMITE' | 'SUSPENDIDO_TEMPORAL' | 'IGNORAR_SEPARADOR' | 'NONE';
+  sampleNames?: string[];
 }
 
 export interface DividerMarkerSummary {
@@ -85,10 +87,24 @@ export interface WorkbookInspectionResult {
   sheets: SheetInspectionReport[];
 }
 
+export interface HeaderOverrideSpec {
+  headerRowIndex: number;
+  subHeaderRowIndex: number | null;
+}
+
+export interface ExtraDividerRule {
+  text: string;
+  targetStatus: DividerMarkerSummary['targetStatus'];
+}
+
 export interface SheetOverrideConfig {
   sheetName: string;
   profile?: SheetProfile;
   useColorRules?: boolean;
+  headerRowIndex?: number;
+  subHeaderRowIndex?: number | null;
+  colorActions?: Record<string, ColorRuleSummary['suggestedAction']>;
+  extraDividerRule?: ExtraDividerRule | null;
   columns?: ColumnMappingRule[];
 }
 

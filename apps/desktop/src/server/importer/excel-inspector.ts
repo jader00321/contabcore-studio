@@ -11,9 +11,11 @@ import {
 } from './importer-colors';
 import type {
   ColorRuleSummary,
+  ColumnMappingRule,
   DividerMarkerSummary,
   ExcelBinaryFormat,
   FillColorFamily,
+  HeaderOverrideSpec,
   SheetInspectionReport,
   SheetProfile,
   WorkbookInspectionResult,
@@ -159,58 +161,103 @@ function rowTextForHeader(row: ExcelJS.Row, col: number): string {
   return normalizeHeaderText(readCellTextRaw(cell));
 }
 
-function detectHeaderStructure(ws: ExcelJS.Worksheet, maxCol: number) {
-  const maxScan = Math.min(10, ws.rowCount);
-  let bestRow = 1;
-  let bestScore = -1;
-  for (let r = 1; r <= maxScan; r++) {
-    const row = ws.getRow(r);
-    let score = 0;
-    let nonEmpty = 0;
-    for (let c = 1; c <= maxCol; c++) {
-      const txt = rowTextForHeader(row, c);
-      if (!txt) continue;
-      nonEmpty++;
-      if (HEADER_KW.some((k) => txt.includes(k))) score += 2;
-      if (SUBHEADER_KW.some((k) => txt === k || txt.includes(k))) score += 1;
-    }
-    if (nonEmpty <= 1 && score < 3) continue;
-    if (score > bestScore) {
-      bestScore = score;
-      bestRow = r;
-    }
+function readCellTextPropagatingRowMerge(row: ExcelJS.Row, col: number, rowNum: number): string {
+  const cell = row.getCell(col);
+  if (cell.isMerged && cell.master && Number(cell.master.row) === rowNum) {
+    return sanitizeInvisibleSpaces(readCellTextRaw(cell.master));
   }
+  return sanitizeInvisibleSpaces(readCellTextRaw(cell));
+}
 
-  const nextRow = bestRow + 1;
-  let subRow: number | null = null;
-  if (nextRow <= ws.rowCount) {
-    const topR = ws.getRow(bestRow);
-    const nxtR = ws.getRow(nextRow);
-    let subHits = 0;
-    let hMerges = 0;
-    for (let c = 1; c <= maxCol; c++) {
-      const cTop = topR.getCell(c);
-      if (cTop.isMerged && Number(cTop.master.row) === bestRow && Number(cTop.master.col) !== c)
-        hMerges++;
-      const subTxt = rowTextForHeader(nxtR, c);
-      if (subTxt && SUBHEADER_KW.some((k) => subTxt.includes(k))) subHits++;
-    }
-    if (subHits >= 2 || (hMerges >= 1 && subHits >= 1)) subRow = nextRow;
+function isSecretColumnLike(col: ColumnMappingRule): boolean {
+  if (col.target.endsWith(':secret')) return true;
+  if (col.target !== 'ignore' && !col.target.startsWith('custom:')) return false;
+  return /(CLAVE|PASS|CONTRASE[NÑ]A|SECRETO)/i.test(col.normalizedHeader);
+}
+
+/** Recorre el rango completo de datos omitiendo cabeceras y separadores para extraer una muestra real no vacia. */
+function extractFirstNonEmptySample(
+  ws: ExcelJS.Worksheet,
+  colIdx: number,
+  dataStartRow: number,
+  skipRowsSet: Set<number>,
+): string | null {
+  for (let r = dataStartRow; r <= ws.rowCount; r++) {
+    if (skipRowsSet.has(r)) continue;
+    const val = sanitizeInvisibleSpaces(readCellTextRaw(ws.getRow(r).getCell(colIdx)));
+    if (val) return val;
   }
-  if (subRow === null && bestRow > 1) {
-    const prevR = ws.getRow(bestRow - 1);
-    const curR = ws.getRow(bestRow);
-    let groupHits = 0;
-    let curSubHits = 0;
-    for (let c = 1; c <= maxCol; c++) {
-      const gt = rowTextForHeader(prevR, c);
-      const st = rowTextForHeader(curR, c);
-      if (gt && GROUP_KW.some((k) => gt.includes(k))) groupHits++;
-      if (st && SUBHEADER_KW.some((k) => st.includes(k))) curSubHits++;
+  return null;
+}
+
+function detectHeaderStructure(
+  ws: ExcelJS.Worksheet,
+  maxCol: number,
+  override?: HeaderOverrideSpec,
+) {
+  let bestRow = 1;
+  let subRow: number | null = null;
+
+  if (override) {
+    const safeMaxRow = Math.max(ws.rowCount, 1);
+    bestRow = Math.min(Math.max(1, Math.floor(override.headerRowIndex)), safeMaxRow);
+    subRow =
+      override.subHeaderRowIndex !== null &&
+      override.subHeaderRowIndex > bestRow &&
+      override.subHeaderRowIndex <= safeMaxRow
+        ? Math.floor(override.subHeaderRowIndex)
+        : null;
+  } else {
+    const maxScan = Math.min(10, ws.rowCount);
+    let bestScore = -1;
+    for (let r = 1; r <= maxScan; r++) {
+      const row = ws.getRow(r);
+      let score = 0;
+      let nonEmpty = 0;
+      for (let c = 1; c <= maxCol; c++) {
+        const txt = rowTextForHeader(row, c);
+        if (!txt) continue;
+        nonEmpty++;
+        if (HEADER_KW.some((k) => txt.includes(k))) score += 2;
+        if (SUBHEADER_KW.some((k) => txt === k || txt.includes(k))) score += 1;
+      }
+      if (nonEmpty <= 1 && score < 3) continue;
+      if (score > bestScore) {
+        bestScore = score;
+        bestRow = r;
+      }
     }
-    if (groupHits >= 1 && curSubHits >= 2) {
-      subRow = bestRow;
-      bestRow -= 1;
+
+    const nextRow = bestRow + 1;
+    if (nextRow <= ws.rowCount) {
+      const topR = ws.getRow(bestRow);
+      const nxtR = ws.getRow(nextRow);
+      let subHits = 0;
+      let hMerges = 0;
+      for (let c = 1; c <= maxCol; c++) {
+        const cTop = topR.getCell(c);
+        if (cTop.isMerged && Number(cTop.master.row) === bestRow && Number(cTop.master.col) !== c)
+          hMerges++;
+        const subTxt = rowTextForHeader(nxtR, c);
+        if (subTxt && SUBHEADER_KW.some((k) => subTxt.includes(k))) subHits++;
+      }
+      if (subHits >= 2 || (hMerges >= 1 && subHits >= 1)) subRow = nextRow;
+    }
+    if (subRow === null && bestRow > 1) {
+      const prevR = ws.getRow(bestRow - 1);
+      const curR = ws.getRow(bestRow);
+      let groupHits = 0;
+      let curSubHits = 0;
+      for (let c = 1; c <= maxCol; c++) {
+        const gt = rowTextForHeader(prevR, c);
+        const st = rowTextForHeader(curR, c);
+        if (gt && GROUP_KW.some((k) => gt.includes(k))) groupHits++;
+        if (st && SUBHEADER_KW.some((k) => st.includes(k))) curSubHits++;
+      }
+      if (groupHits >= 1 && curSubHits >= 2) {
+        subRow = bestRow;
+        bestRow -= 1;
+      }
     }
   }
 
@@ -218,13 +265,8 @@ function detectHeaderStructure(ws: ExcelJS.Worksheet, maxCol: number) {
   const subRowObj = subRow ? ws.getRow(subRow) : null;
   const headers: Array<{ columnIndex: number; rawHeader: string; normalizedHeader: string }> = [];
   for (let c = 1; c <= maxCol; c++) {
-    const cellTop = topRowObj.getCell(c);
-    const topRaw = sanitizeInvisibleSpaces(
-      cellTop.isMerged && Number(cellTop.master.row) === bestRow
-        ? readCellTextRaw(cellTop.master)
-        : readCellTextRaw(cellTop),
-    );
-    const subRaw = subRowObj ? sanitizeInvisibleSpaces(readCellTextRaw(subRowObj.getCell(c))) : '';
+    const topRaw = readCellTextPropagatingRowMerge(topRowObj, c, bestRow);
+    const subRaw = subRowObj && subRow ? readCellTextPropagatingRowMerge(subRowObj, c, subRow) : '';
     const rawHeader =
       topRaw && subRaw && normalizeHeaderText(topRaw) !== normalizeHeaderText(subRaw)
         ? `${topRaw} > ${subRaw}`
@@ -244,6 +286,7 @@ export function inspectLoadedWorkbook(
   workbook: ExcelJS.Workbook,
   fileName: string,
   fileSha256: string,
+  options?: { headerOverrides?: Record<string, HeaderOverrideSpec> },
 ): WorkbookInspectionResult {
   const sheets: SheetInspectionReport[] = workbook.worksheets.map((ws, idx) => {
     const maxCol = Math.max(ws.columnCount || 0, ws.actualColumnCount || 0, 1);
@@ -251,25 +294,32 @@ export function inspectLoadedWorkbook(
     const { headerRowIndex, subHeaderRowIndex, dataStartRow, headers } = detectHeaderStructure(
       ws,
       maxCol,
+      options?.headerOverrides?.[ws.name],
     );
-    const columns = headers.map((h) => suggestColumnTarget(ws, h, dataStartRow));
+    const suggestedColumns = headers.map((h) => suggestColumnTarget(ws, h, dataStartRow));
     const secretCols = new Set(
-      columns.filter((col) => col.target.endsWith(':secret')).map((col) => col.columnIndex),
+      suggestedColumns.filter((col) => isSecretColumnLike(col)).map((col) => col.columnIndex),
     );
-    const paletteMap = new Map<string, { hex: string; family: FillColorFamily; count: number }>();
+    const razonCol =
+      suggestedColumns.find((col) => col.target === 'razon_social')?.columnIndex ?? null;
+    const paletteMap = new Map<
+      string,
+      { hex: string; family: FillColorFamily; count: number; sampleNames: string[] }
+    >();
     const redSeparatorRows: number[] = [];
     const digitSeparatorRows: number[] = [];
     const dividerMarkers: DividerMarkerSummary[] = [];
+    const skipRowsSet = new Set<number>();
     const previewRows: SheetInspectionReport['previewRows'] = [];
 
     for (let r = 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       const fill = getRowDominantFill(row, maxCol);
-      if (previewRows.length < 10) {
+      if (previewRows.length < 15) {
         const vals: string[] = [];
         for (let c = 1; c <= maxCol; c++) {
-          const val = sanitizeInvisibleSpaces(readCellTextRaw(row.getCell(c)));
-          vals.push(val && r >= dataStartRow && secretCols.has(c) ? '******' : val);
+          const val = readCellTextPropagatingRowMerge(row, c, r);
+          vals.push(val && r >= dataStartRow && secretCols.has(c) ? '••••••' : val);
         }
         previewRows.push({
           rowNumber: r,
@@ -278,25 +328,54 @@ export function inspectLoadedWorkbook(
           fillFamily: fill.family,
         });
       }
-      if (r < dataStartRow) continue;
-      if (fill.family === 'RED') redSeparatorRows.push(r);
-      if (isDigitSeparatorRow(row, maxCol)) digitSeparatorRows.push(r);
+      if (r < dataStartRow) {
+        skipRowsSet.add(r);
+        continue;
+      }
+      const isRed = fill.family === 'RED';
+      const isDigitSep = isDigitSeparatorRow(row, maxCol);
       const marker = detectDividerMarker(row, maxCol);
-      if (marker) dividerMarkers.push(marker);
+      if (isRed) {
+        redSeparatorRows.push(r);
+        skipRowsSet.add(r);
+      }
+      if (isDigitSep) {
+        digitSeparatorRows.push(r);
+        skipRowsSet.add(r);
+      }
+      if (marker) {
+        dividerMarkers.push(marker);
+        skipRowsSet.add(r);
+      }
       if (fill.hex) {
-        const cur = paletteMap.get(fill.hex);
-        paletteMap.set(fill.hex, {
+        const cur = paletteMap.get(fill.hex) ?? {
           hex: fill.hex,
           family: fill.family,
-          count: (cur?.count ?? 0) + 1,
-        });
+          count: 0,
+          sampleNames: [],
+        };
+        cur.count += 1;
+        if (!isRed && !isDigitSep && !marker && razonCol !== null && cur.sampleNames.length < 2) {
+          const sampleName = sanitizeInvisibleSpaces(readCellTextRaw(row.getCell(razonCol)));
+          if (sampleName && !cur.sampleNames.includes(sampleName)) {
+            cur.sampleNames.push(sampleName);
+          }
+        }
+        paletteMap.set(fill.hex, cur);
       }
     }
+
+    const columns: ColumnMappingRule[] = suggestedColumns.map((col) => {
+      const rawSample = extractFirstNonEmptySample(ws, col.columnIndex, dataStartRow, skipRowsSet);
+      const sampleValue = rawSample ? (isSecretColumnLike(col) ? '••••••' : rawSample) : null;
+      return { ...col, sampleValue };
+    });
 
     const colorPalette: ColorRuleSummary[] = Array.from(paletteMap.values()).map((c) => ({
       hex: c.hex,
       family: c.family,
       rowCount: c.count,
+      sampleNames: c.sampleNames,
       suggestedAction:
         c.family === 'RED'
           ? 'IGNORAR_SEPARADOR'
@@ -332,8 +411,9 @@ export function inspectLoadedWorkbook(
 export async function inspectExcelWorkbook(
   buffer: Buffer,
   fileName: string,
+  options?: { headerOverrides?: Record<string, HeaderOverrideSpec> },
 ): Promise<WorkbookInspectionResult> {
   const fileSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
   const workbook = await loadWorkbookSafe(buffer);
-  return inspectLoadedWorkbook(workbook, fileName, fileSha256);
+  return inspectLoadedWorkbook(workbook, fileName, fileSha256, options);
 }

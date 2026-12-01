@@ -53,7 +53,7 @@ export function suggestColumnTarget(
   if (/(RNP|OSCE)/.test(h) && (isPass || isUser)) {
     return mk(isPass ? 'vault:RNP_OSCE:secret' : 'vault:RNP_OSCE:username', 0.95);
   }
-  if (/SENCICO/.test(h) && (isPass || isUser)) {
+  if (/SEN[SC]ICO/.test(h) && (isPass || isUser)) {
     return mk(isPass ? 'vault:SENCICO:secret' : 'vault:SENCICO:username', 0.95);
   }
   if (/(CORREO|EMAIL|MAIL)/.test(h)) {
@@ -67,8 +67,9 @@ export function suggestColumnTarget(
   if (/(SOL|SUNAT)/.test(h) && (isPass || isUser)) {
     return mk(isPass ? 'vault:SUNAT_SOL:secret' : 'vault:SUNAT_SOL:username', 0.96);
   }
-  if (/CLAVE/.test(h)) return mk('vault:SUNAT_SOL:secret', 0.85);
-  if (/USUARIO/.test(h)) return mk('vault:SUNAT_SOL:username', 0.85);
+  const isCompoundHeader = h.includes('>');
+  if (!isCompoundHeader && /CLAVE/.test(h)) return mk('vault:SUNAT_SOL:secret', 0.85);
+  if (!isCompoundHeader && /USUARIO/.test(h)) return mk('vault:SUNAT_SOL:username', 0.85);
 
   const samples: string[] = [];
   for (let r = startRow; r <= ws.rowCount && samples.length < 30; r++) {

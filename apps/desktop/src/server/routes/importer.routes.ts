@@ -18,7 +18,7 @@ import {
   type SheetProfile,
 } from '../importer/excel-inspector';
 import { runForensicSanitization } from '../importer/forensic-sanitizer';
-import type { SheetOverrideConfig } from '../importer/importer-types';
+import type { HeaderOverrideSpec, SheetOverrideConfig } from '../importer/importer-types';
 import {
   commitExcelImport,
   deleteImportTemplate,
@@ -37,12 +37,24 @@ const SheetProfileEnum = z.enum([
   'ESTUDIO_EXTERNO',
   'IGNORAR',
 ]);
+const ColorActionEnum = z.enum([
+  'ACTIVO',
+  'EN_TRAMITE',
+  'SUSPENDIDO_TEMPORAL',
+  'IGNORAR_SEPARADOR',
+  'NONE',
+]);
+const HeaderOverrideSchema = z.object({
+  headerRowIndex: z.number().int().min(1),
+  subHeaderRowIndex: z.number().int().min(1).nullable(),
+});
 const ColumnRuleSchema = z.object({
   columnIndex: z.number().int().min(1),
   rawHeader: z.string(),
   normalizedHeader: z.string(),
   target: z.string().min(1) as z.ZodType<ColumnMappingRule['target']>,
   confidence: z.number().min(0).max(1),
+  sampleValue: z.string().nullable().optional(),
   customFieldLabel: z.string().optional(),
   customFieldType: z.enum(['TEXT', 'NUMBER', 'DATE', 'BOOLEAN', 'SELECT']).optional(),
 });
@@ -50,6 +62,16 @@ const SheetConfigSchema = z.object({
   sheetName: z.string().min(1),
   profile: SheetProfileEnum.optional(),
   useColorRules: z.boolean().optional(),
+  headerRowIndex: z.number().int().min(1).optional(),
+  subHeaderRowIndex: z.number().int().min(1).nullable().optional(),
+  colorActions: z.record(z.string(), ColorActionEnum).optional(),
+  extraDividerRule: z
+    .object({
+      text: z.string().trim().min(1).max(160),
+      targetStatus: z.enum(['SUSPENDIDO_TEMPORAL', 'BAJA_DEFINITIVA', 'BAJA_OFICIO']),
+    })
+    .nullable()
+    .optional(),
   columns: z.array(ColumnRuleSchema).optional(),
 });
 const DupDecisionSchema = z.object({
@@ -72,6 +94,7 @@ const RucResolutionSchema = z.union([
 const InspectBodySchema = z.object({
   fileName: z.string().trim().min(1).max(240),
   fileBase64: z.string().min(4),
+  headerOverrides: z.record(z.string(), HeaderOverrideSchema).optional(),
 });
 
 const DryRunOrCommitSchema = InspectBodySchema.extend({
@@ -122,6 +145,21 @@ function mergeSheetConfigsWithTemplate(
   return Array.from(bySheet.values());
 }
 
+function buildHeaderOverrides(
+  configs: SheetOverrideConfig[],
+): Record<string, HeaderOverrideSpec> | undefined {
+  const out: Record<string, HeaderOverrideSpec> = {};
+  for (const cfg of configs) {
+    if (cfg.headerRowIndex !== undefined) {
+      out[cfg.sheetName] = {
+        headerRowIndex: cfg.headerRowIndex,
+        subHeaderRowIndex: cfg.subHeaderRowIndex ?? null,
+      };
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function handleImporterError(err: unknown, reply: import('fastify').FastifyReply) {
   if (err instanceof ExcelInspectorError) {
     const code = err.code === 'LEGACY_XLS_DETECTED' ? 422 : 400;
@@ -156,7 +194,9 @@ export async function registerImporterRoutes(
     const body = await parseOr400(InspectBodySchema, req.body, reply);
     if (!body) return;
     try {
-      return await inspectExcelWorkbook(decodeWorkbookBuffer(body.fileBase64), body.fileName);
+      return await inspectExcelWorkbook(decodeWorkbookBuffer(body.fileBase64), body.fileName, {
+        headerOverrides: body.headerOverrides,
+      });
     } catch (err) {
       return handleImporterError(err, reply);
     }
@@ -174,7 +214,9 @@ export async function registerImporterRoutes(
       const buf = decodeWorkbookBuffer(body.fileBase64);
       const sha = crypto.createHash('sha256').update(buf).digest('hex');
       const wb = await loadWorkbookSafe(buf);
-      const inspection = inspectLoadedWorkbook(wb, body.fileName, sha);
+      const inspection = inspectLoadedWorkbook(wb, body.fileName, sha, {
+        headerOverrides: buildHeaderOverrides(mergedConfigs),
+      });
       const sanitized = runForensicSanitization(wb, inspection, {
         sheetConfigs: mergedConfigs,
         dniFixConfirmations: body.dniFixConfirmations,
@@ -202,7 +244,9 @@ export async function registerImporterRoutes(
       const buf = decodeWorkbookBuffer(body.fileBase64);
       const sha = crypto.createHash('sha256').update(buf).digest('hex');
       const wb = await loadWorkbookSafe(buf);
-      const inspection = inspectLoadedWorkbook(wb, body.fileName, sha);
+      const inspection = inspectLoadedWorkbook(wb, body.fileName, sha, {
+        headerOverrides: buildHeaderOverrides(mergedConfigs),
+      });
       const sanitized = runForensicSanitization(wb, inspection, {
         sheetConfigs: mergedConfigs,
         dniFixConfirmations: body.dniFixConfirmations,
