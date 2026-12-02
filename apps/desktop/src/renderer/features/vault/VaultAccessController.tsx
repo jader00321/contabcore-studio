@@ -15,10 +15,14 @@ export interface VaultAccessControllerProps {
   isSupervisedClient?: boolean;
   activePass: ActiveTempPassRecord | null;
   isContingencyOffline: boolean;
+  canManageEntries?: boolean;
   onLaunchBlind: (entry: VaultEntryMetadata) => void;
   onPassSubmitted?: (pass: ActiveTempPassRecord) => void;
   onPassExpired?: (passId: string) => void;
   onAuthError?: (message: string) => void;
+  onEditEntry?: (entry: VaultEntryMetadata) => void;
+  onRehabilitateEntry?: (entry: VaultEntryMetadata) => void;
+  onDeleteEntry?: (entry: VaultEntryMetadata) => void;
 }
 
 /**
@@ -33,10 +37,14 @@ export function VaultAccessController({
   isSupervisedClient,
   activePass,
   isContingencyOffline,
+  canManageEntries = false,
   onLaunchBlind,
   onPassSubmitted,
   onPassExpired,
   onAuthError,
+  onEditEntry,
+  onRehabilitateEntry,
+  onDeleteEntry,
 }: VaultAccessControllerProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [requestOpen, setRequestOpen] = useState(false);
@@ -88,8 +96,13 @@ export function VaultAccessController({
         entry={entry}
         activePass={hasValidApprovedPass ? activePass : null}
         nowMs={nowMs}
+        canManage={canManageEntries}
+        isContingencyOffline={isContingencyOffline}
         onPassExpired={onPassExpired}
         onAuthError={onAuthError}
+        onEdit={onEditEntry}
+        onRehabilitate={onRehabilitateEntry}
+        onDelete={onDeleteEntry}
       />
     );
   }

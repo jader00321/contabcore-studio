@@ -421,4 +421,159 @@ describe('F1-S3 API REST RBAC Zero-Trust, ciclo de vida RUC y benchmark 2,000 em
       closeDatabaseCleanly(ro);
     }
   });
+
+  it('protege portal_code/client_id en PUT Boveda, exige Admin al rehabilitar RECHAZADA y bloquea DELETE 409 con pases o audita 200 (UAT-06B)', async () => {
+    const { server, req, tokens, userIds } = await bootServerAndAllRoles('cc-uat06b-vault-');
+
+    const alfa = await req(
+      'POST',
+      '/api/v1/clients',
+      {
+        ruc: '20100070970',
+        razonSocial: 'ALFA BOVEDA SAC',
+        lifecycleStatus: 'ACTIVO',
+        regimen: 'RMT',
+      },
+      tokens.OPERATIONAL_ADMIN,
+    );
+    const beta = await req('POST', '/api/v1/clients', {
+      ruc: '20131312955',
+      razonSocial: 'BETA BOVEDA SAC',
+      lifecycleStatus: 'ACTIVO',
+      regimen: 'RG',
+    });
+    const alfaId = String(alfa.data.id);
+    const betaId = String(beta.data.id);
+
+    await req('POST', '/api/v1/clients/assign', {
+      clientIds: [alfaId],
+      userId: userIds.ACCOUNTANT_WORKER,
+    });
+    await req('POST', '/api/v1/clients/assign', {
+      clientIds: [alfaId],
+      userId: userIds.TRUSTED_REMOTE_ADMIN,
+      assignmentRole: 'TRUSTED_ADMIN_SCOPE',
+    });
+
+    const e1 = await req(
+      'POST',
+      `/api/v1/vault/client/${alfaId}/entries`,
+      {
+        portalCode: 'SUNAT_SOL',
+        label: 'SOL Principal',
+        usernamePlain: 'MODSOL1',
+        plaintextSecret: 'InitSol#1',
+      },
+      tokens.OPERATIONAL_ADMIN,
+    );
+    expect(e1.status).toBe(201);
+    const e1Id = String(e1.data.id);
+
+    const e2 = await req(
+      'POST',
+      `/api/v1/vault/client/${alfaId}/entries`,
+      {
+        portalCode: 'ONP',
+        label: 'ONP Demo',
+        usernamePlain: 'ONPUSER',
+        plaintextSecret: 'OnpKey#1',
+      },
+      tokens.OPERATIONAL_ADMIN,
+    );
+    expect(e2.status).toBe(201);
+    const e2Id = String(e2.data.id);
+
+    expect(
+      (
+        await req(
+          'PATCH',
+          `/api/v1/vault/entries/${e1Id}/health`,
+          { healthStatus: 'RECHAZADA', reason: 'Clave expirada' },
+          tokens.OPERATIONAL_ADMIN,
+        )
+      ).status,
+    ).toBe(200);
+
+    for (const roleToken of [tokens.ACCOUNTANT_WORKER, tokens.TRUSTED_REMOTE_ADMIN]) {
+      const denied = await req(
+        'PATCH',
+        `/api/v1/vault/entries/${e1Id}/health`,
+        { healthStatus: 'SIN_VERIFICAR' },
+        roleToken,
+      );
+      expect([denied.status, denied.data.error]).toEqual([403, 'FORBIDDEN_ROLE']);
+    }
+
+    const crossClient = await req(
+      'PUT',
+      `/api/v1/vault/client/${betaId}/entries/${e1Id}`,
+      { portalCode: 'SUNAT_SOL', label: 'Hack', plaintextSecret: 'Evil#99' },
+      tokens.SUPERADMIN,
+    );
+    expect([crossClient.status, crossClient.data.error]).toEqual([404, 'VAULT_ENTRY_NOT_FOUND']);
+
+    const putOk = await req(
+      'PUT',
+      `/api/v1/vault/client/${alfaId}/entries/${e1Id}`,
+      {
+        portalCode: 'AFPNET',
+        label: 'SOL Renovada',
+        usernamePlain: 'MODSOL2',
+        plaintextSecret: 'UpdatedSol#2',
+      },
+      tokens.OPERATIONAL_ADMIN,
+    );
+    expect(putOk.status).toBe(200);
+    expect(putOk.data.portalCode).toBe('SUNAT_SOL');
+    expect(putOk.data.healthStatus).toBe('SIN_VERIFICAR');
+
+    const revealed = await req('POST', `/api/v1/vault/client/${alfaId}/reveal`, {
+      vaultEntryId: e1Id,
+    });
+    expect([revealed.status, revealed.data.secretPlain]).toEqual([200, 'UpdatedSol#2']);
+
+    const passReq = await req(
+      'POST',
+      '/api/v1/passes/request',
+      { clientId: alfaId, vaultEntryId: e1Id, durationPreset: '15_MIN', reason: 'Revisar PDT 621' },
+      tokens.ACCOUNTANT_WORKER,
+    );
+    expect(passReq.status).toBe(201);
+
+    const delBlocked = await req(
+      'DELETE',
+      `/api/v1/vault/client/${alfaId}/entries/${e1Id}`,
+      undefined,
+      tokens.SUPERADMIN,
+    );
+    expect([delBlocked.status, delBlocked.data.error]).toEqual([
+      409,
+      'VAULT_ENTRY_IN_USE_BY_PASSES',
+    ]);
+
+    expect(
+      (
+        await req(
+          'DELETE',
+          `/api/v1/vault/client/${alfaId}/entries/${e2Id}`,
+          undefined,
+          tokens.ACCOUNTANT_WORKER,
+        )
+      ).status,
+    ).toBe(403);
+
+    const delOk = await req(
+      'DELETE',
+      `/api/v1/vault/client/${alfaId}/entries/${e2Id}`,
+      undefined,
+      tokens.OPERATIONAL_ADMIN,
+    );
+    expect([delOk.status, delOk.data.ok]).toEqual([200, true]);
+    const deletedEvt = server.db
+      .prepare(
+        "SELECT COUNT(*) AS total FROM audit_logs WHERE event_type = 'VAULT_ENTRY_DELETED' AND entity_id = ?",
+      )
+      .get(e2Id) as { total: number };
+    expect(deletedEvt.total).toBe(1);
+  });
 });

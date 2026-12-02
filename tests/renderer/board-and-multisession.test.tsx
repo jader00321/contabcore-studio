@@ -12,6 +12,7 @@ import {
   useWorkspaceStore,
   type BoardClientItem,
 } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
+import { BridgeTransportError } from '../../apps/desktop/src/renderer/services/bridge-transport';
 import { createDesktopBridge } from '../../apps/desktop/src/renderer/services/desktop-bridge';
 
 const mkRuc = (p10: string): string => `${p10}${computeRucCheckDigit(p10)}`;
@@ -245,13 +246,15 @@ describe('F1-S7A Pantalla 1 (Tablero 0-9) y Pantalla 2 (Multi-Sesion WebContents
     );
     fireEvent.doubleClick(screen.getByTestId(`client-row-${activeRuc}`));
     const rail = await screen.findByTestId('portal-tools-rail');
-    expect(screen.getByTestId('portal-context-banner')).toHaveTextContent(
-      `persist:ruc_${activeRuc}`,
-    );
+    const bannerText = screen.getByTestId('portal-context-banner').textContent ?? '';
+    expect(bannerText).toContain(`Sesión aislada segura · RUC ${activeRuc}`);
+    expect(bannerText).not.toContain('persist:ruc_');
 
     for (const portal of OFFICIAL_PORTALS_CATALOG) {
       expect(within(rail).getByTestId(`portal-item-${portal.portalCode}`)).toBeInTheDocument();
     }
+    expect(within(rail).queryByTestId('portal-dual-16-toggle')).toBeNull();
+    await user.click(within(rail).getByTestId('portal-item-EXT_RNP_OSCE_SENCICO'));
     expect(within(rail).getByTestId('portal-dual-16-toggle')).toBeInTheDocument();
     await user.click(within(rail).getByTestId('portal-dual-16-sencico'));
     expect(launchBlindPortal).toHaveBeenCalledWith(
@@ -262,6 +265,10 @@ describe('F1-S7A Pantalla 1 (Tablero 0-9) y Pantalla 2 (Multi-Sesion WebContents
       expect.objectContaining({ portalCode: 'EXT_RNP_OSCE_SENCICO', dualChoice: 'RNP_OSCE' }),
     );
 
+    await user.click(within(rail).getByTestId('portal-item-EXT_AFPNET'));
+    expect(within(rail).queryByTestId('portal-dual-16-toggle')).toBeNull();
+    expect(within(screen.getByTestId('portal-tabs-strip')).getAllByRole('tab')).toHaveLength(1);
+
     expect(screen.getByTestId('portal-btn-request-pass')).toBeInTheDocument();
     expect(screen.queryByTestId('portal-btn-memory-vault')).toBeNull();
     expect(container.innerHTML).not.toContain('ClaveSol');
@@ -270,8 +277,74 @@ describe('F1-S7A Pantalla 1 (Tablero 0-9) y Pantalla 2 (Multi-Sesion WebContents
       useAuthSessionStore.getState().setSessionUser(makeUser('SUPERADMIN', true));
       useAuthSessionStore.getState().setActiveRoute('workspace');
     });
-    expect(await screen.findByTestId('portal-btn-memory-vault')).toBeInTheDocument();
+    const memBtn = await screen.findByTestId('portal-btn-memory-vault');
+    expect(memBtn.className).toContain('bg-brand-soft');
+    expect(memBtn.className).not.toContain('bg-slate-900');
     expect(screen.queryByTestId('portal-btn-request-pass')).toBeNull();
+  });
+
+  it('opera PortalNavigationBar, boton Actualizar clave 360 y oculta vista al cambiar ruta o cerrar ultimo tab', async () => {
+    const { activeRuc } = seedSampleClients();
+    useAuthSessionStore.getState().setSessionUser(makeUser('SUPERADMIN', true));
+    const setPortalWorkspaceVisible = vi.fn(async () => undefined);
+    const navigatePortalAction = vi.fn(async (p) => ({
+      viewId: p.viewId,
+      canGoBack: true,
+      canGoForward: false,
+      isLoading: false,
+      currentHost: 'e-menu.sunat.gob.pe',
+      pageTitle: 'SUNAT SOL',
+    }));
+    const launchBlindPortal = vi.fn(async (p) => {
+      if (p.portalCode === 'EXT_AFPNET') {
+        throw new BridgeTransportError('Clave rechazada', 423, 'VAULT_CREDENTIAL_REJECTED');
+      }
+      return {
+        viewId: p.viewId ?? `view-${p.clientId}`,
+        partitionId: `persist:ruc_${p.ruc}`,
+        status: 'AUTHENTICATED' as const,
+        softLimitWarning: false,
+        hibernatedViewIds: [],
+      };
+    });
+    const user = userEvent.setup();
+    render(
+      <App
+        bridge={createDesktopBridge({
+          launchBlindPortal,
+          setPortalWorkspaceVisible,
+          navigatePortalAction,
+        })}
+        initialBootstrap={makeBootstrap()}
+      />,
+    );
+
+    fireEvent.doubleClick(screen.getByTestId(`client-row-${activeRuc}`));
+    await screen.findByTestId('portal-navigation-bar');
+    expect(setPortalWorkspaceVisible).toHaveBeenCalledWith({ visible: true });
+
+    await user.click(screen.getByTestId('portal-nav-reload'));
+    expect(navigatePortalAction).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'RELOAD' }),
+    );
+    await user.click(screen.getByTestId('portal-nav-open-external'));
+    expect(navigatePortalAction).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'OPEN_EXTERNAL' }),
+    );
+
+    await user.click(screen.getByTestId('portal-item-EXT_AFPNET'));
+    const fixBtn = await screen.findByTestId('portal-banner-update-vault');
+    await user.click(fixBtn);
+    expect(await screen.findByTestId('client-360-drawer')).toBeInTheDocument();
+    expect(screen.getByTestId('client-360-panel-vault')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('client-360-drawer')).toBeNull());
+
+    act(() => useAuthSessionStore.getState().setActiveRoute('board'));
+    await waitFor(() =>
+      expect(setPortalWorkspaceVisible).toHaveBeenLastCalledWith({ visible: false }),
+    );
   });
 
   it('aplica memoria 1-6 / Moon 7-8 / aviso >8, ResizeObserver bounds enteros y lienzo neutro en overlay', async () => {

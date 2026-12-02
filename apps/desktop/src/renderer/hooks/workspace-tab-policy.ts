@@ -55,6 +55,13 @@ export interface BoardFiltersState {
   periodYm: string;
 }
 
+export interface PortalNavigationSnapshot {
+  canGoBack: boolean;
+  canGoForward: boolean;
+  currentHost: string | null;
+  pageTitle: string | null;
+}
+
 export interface PortalSessionTab {
   id: string;
   clientId: string;
@@ -68,11 +75,15 @@ export interface PortalSessionTab {
   lastActiveAt: number;
   captchaRequired: boolean;
   keyRejected: boolean;
+  missingCredential?: boolean;
   inlinePdfUrl: string | null;
   lastDownload: { relativePath: string; fileName: string; downloadedAt: string } | null;
   tempPassExpiresAt?: string | null;
   isLoading?: boolean;
   errorMessage?: string | null;
+  navigation?: PortalNavigationSnapshot;
+  webmailProvider?: 'MICROSOFT' | 'GMAIL' | 'YAHOO' | 'CORPORATE' | 'GENERIC' | null;
+  webmailSuggestedUrls?: ReadonlyArray<{ label: string; url: string }>;
 }
 
 export interface OpenPortalTabInput {
@@ -84,6 +95,7 @@ export interface OpenPortalTabInput {
   portalCode: OfficialPortalCode;
   dualChoice16?: 'RNP_OSCE' | 'SENCICO';
   keyRejected?: boolean;
+  missingCredential?: boolean;
   nowMs?: number;
 }
 
@@ -138,19 +150,47 @@ export function applyTabMemoryPolicy(
 
 export function openPortalTabInList(tabs: readonly PortalSessionTab[], input: OpenPortalTabInput) {
   const nowMs = input.nowMs ?? Date.now();
+  const normalizedRuc =
+    typeof input.ruc === 'string' && input.ruc.trim().length > 0 ? input.ruc.trim() : null;
   const existing = tabs.find(
     (t) =>
       (input.id && t.id === input.id) ||
-      (t.clientId === input.clientId && t.portalCode === input.portalCode),
+      t.clientId === input.clientId ||
+      (Boolean(normalizedRuc) && t.ruc === normalizedRuc),
   );
   const id = existing?.id ?? input.id ?? `view-${input.clientId}-${input.portalCode}`;
+  const portalChanged = Boolean(existing && existing.portalCode !== input.portalCode);
   const activeTab: PortalSessionTab = existing
     ? {
         ...existing,
+        ruc: input.ruc ?? existing.ruc,
+        razonSocial: input.razonSocial || existing.razonSocial,
+        ultimoDigito: input.ultimoDigito ?? existing.ultimoDigito,
+        portalCode: input.portalCode,
+        ...(input.dualChoice16
+          ? { dualChoice16: input.dualChoice16 }
+          : portalChanged
+            ? { dualChoice16: undefined }
+            : {}),
         isHibernated: false,
         lastActiveAt: nowMs,
-        ...(input.dualChoice16 ? { dualChoice16: input.dualChoice16 } : {}),
-        ...(input.keyRejected !== undefined ? { keyRejected: input.keyRejected } : {}),
+        captchaRequired: portalChanged ? false : existing.captchaRequired,
+        keyRejected:
+          input.keyRejected !== undefined
+            ? input.keyRejected
+            : portalChanged
+              ? false
+              : existing.keyRejected,
+        missingCredential:
+          input.missingCredential !== undefined
+            ? input.missingCredential
+            : portalChanged
+              ? false
+              : existing.missingCredential,
+        errorMessage: portalChanged ? null : existing.errorMessage,
+        ...(portalChanged
+          ? { navigation: undefined, webmailProvider: null, webmailSuggestedUrls: undefined }
+          : {}),
       }
     : {
         id,
@@ -165,6 +205,7 @@ export function openPortalTabInList(tabs: readonly PortalSessionTab[], input: Op
         lastActiveAt: nowMs,
         captchaRequired: false,
         keyRejected: Boolean(input.keyRejected),
+        missingCredential: Boolean(input.missingCredential),
         inlinePdfUrl: null,
         lastDownload: null,
       };

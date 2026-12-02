@@ -1,4 +1,4 @@
-import type { ClientLifecycleStatus, TempPassDuration } from '@contabcore/shared';
+import type { ClientLifecycleStatus, TempPassDuration, VaultPortalCode } from '@contabcore/shared';
 import type {
   AuthUserProfile,
   CreateClientRequest,
@@ -355,6 +355,30 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
     vaultEntryId: string;
     copyToClipboard?: boolean;
   }) => Promise<RevealVaultSecretResult>;
+  saveVaultEntry: (p: {
+    clientId: string;
+    portalCode: VaultPortalCode;
+    label: string;
+    usernamePlain: string | null;
+    plaintextSecret: string;
+  }) => Promise<VaultEntryDto>;
+  updateVaultEntry: (p: {
+    clientId: string;
+    entryId: string;
+    portalCode: VaultPortalCode;
+    label: string;
+    usernamePlain: string | null;
+    plaintextSecret?: string;
+  }) => Promise<VaultEntryDto>;
+  rehabilitateVaultEntry: (p: { vaultEntryId: string; reason?: string }) => Promise<{
+    vaultEntryId: string;
+    clientId: string;
+    healthStatus: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
+  }>;
+  deleteVaultEntry: (p: {
+    clientId: string;
+    entryId: string;
+  }) => Promise<{ ok: boolean; deletedId: string; clientId: string }>;
   requestTempPass: (p: {
     clientId: string;
     vaultEntryId: string;
@@ -416,6 +440,17 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   apiRequest: <T = unknown>(
     p: Parameters<NonNullable<ContabCoreBridgeApi['apiRequest']>>[0],
   ) => Promise<ApiProxyResponse<T>>;
+}
+
+export interface VaultEntryDto {
+  id: string;
+  clientId: string;
+  portalCode: VaultPortalCode;
+  label: string;
+  usernameMasked: string | null;
+  usernamePlain?: string | null;
+  healthStatus: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
+  lastLoginAt: string | null;
 }
 
 export interface ClientDetailPayloadDto {

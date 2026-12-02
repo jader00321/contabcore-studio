@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Copy, Eye, EyeOff, KeyRound } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Pencil,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
+import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { DesktopBridge } from '../../services/desktop-bridge';
-import { formatVaultPortalLabel } from '../../services/ui-labels';
+import { formatUiErrorMessage } from '../../services/error-messages';
+import { resolveVaultHeaderDisplay } from './BlindActionRow';
 import { TempPassCountdownBadge } from './TempPassCountdownBadge';
 import { VaultHealthBadge } from './VaultHealthBadge';
 
@@ -13,8 +25,13 @@ export interface MemorySecretRevealRowProps {
   entry: VaultEntryMetadata;
   activePass: ActiveTempPassRecord | null;
   nowMs: number;
+  canManage?: boolean;
+  isContingencyOffline?: boolean;
   onPassExpired?: (passId: string) => void;
   onAuthError?: (message: string) => void;
+  onEdit?: (entry: VaultEntryMetadata) => void;
+  onRehabilitate?: (entry: VaultEntryMetadata) => void;
+  onDelete?: (entry: VaultEntryMetadata) => void;
 }
 
 /** Fila controlada en memoria con auto-enmascarado 30 s, wipe 30 s y limpieza al desmontar. */
@@ -23,13 +40,21 @@ export function MemorySecretRevealRow({
   entry,
   activePass,
   nowMs,
+  canManage = false,
+  isContingencyOffline = false,
   onPassExpired,
   onAuthError,
+  onEdit,
+  onRehabilitate,
+  onDelete,
 }: MemorySecretRevealRowProps) {
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
   const [loadingReveal, setLoadingReveal] = useState(false);
   const [copyCountdownSec, setCopyCountdownSec] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
+  const header = resolveVaultHeaderDisplay(entry.portalCode, entry.label);
+  const mutGuard = getMutationGuardProps(isContingencyOffline);
   const revealRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wipeRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const copiedActiveRef = useRef(false);
@@ -76,8 +101,7 @@ export function MemorySecretRevealRow({
       stopTimers('reveal');
       revealRef.current = setTimeout(() => setRevealedSecret(null), WIPE_SEC * 1000);
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Autorización de bóveda revocada o expirada.';
+      const msg = formatUiErrorMessage(err, 'Autorización de bóveda revocada o expirada.');
       setRevealedSecret(null);
       setRowError(msg);
       onAuthError?.(msg);
@@ -114,7 +138,7 @@ export function MemorySecretRevealRow({
         });
       }, 1000);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No se pudo copiar la credencial.';
+      const msg = formatUiErrorMessage(err, 'No se pudo copiar la credencial.');
       setRowError(msg);
       onAuthError?.(msg);
     }
@@ -128,10 +152,12 @@ export function MemorySecretRevealRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
           <KeyRound className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
-          <span>{entry.label}</span>
-          <span className="tabular-fiscal rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-            {formatVaultPortalLabel(entry.portalCode)}
-          </span>
+          <span>{header.title}</span>
+          {header.customSubtitle && (
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+              {header.customSubtitle}
+            </span>
+          )}
         </span>
         <div className="flex items-center gap-2">
           {activePass?.status === 'APROBADO' && activePass.expiresAt && (
@@ -193,6 +219,72 @@ export function MemorySecretRevealRow({
           )}
           <span>{copyCountdownSec !== null ? 'Copiado' : 'Copiar (30 s)'}</span>
         </button>
+
+        {canManage && onEdit && (
+          <button
+            type="button"
+            disabled={mutGuard.disabled}
+            title={mutGuard.title}
+            data-testid={`vault-edit-entry-${entry.portalCode}`}
+            onClick={() => onEdit(entry)}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Pencil className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
+            <span>Editar Clave</span>
+          </button>
+        )}
+
+        {canManage && entry.healthStatus === 'RECHAZADA' && onRehabilitate && (
+          <button
+            type="button"
+            disabled={mutGuard.disabled}
+            title={mutGuard.title}
+            data-testid={`vault-rehabilitate-entry-${entry.portalCode}`}
+            onClick={() => onRehabilitate(entry)}
+            className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Rehabilitar</span>
+          </button>
+        )}
+
+        {canManage && onDelete && !confirmDelete && (
+          <button
+            type="button"
+            disabled={mutGuard.disabled}
+            title={mutGuard.title}
+            data-testid={`vault-delete-entry-${entry.portalCode}`}
+            onClick={() => setConfirmDelete(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Eliminar</span>
+          </button>
+        )}
+
+        {canManage && onDelete && confirmDelete && (
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={mutGuard.disabled}
+              data-testid={`vault-confirm-delete-${entry.portalCode}`}
+              onClick={() => {
+                setConfirmDelete(false);
+                onDelete(entry);
+              }}
+              className="rounded-md bg-red-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+            >
+              Confirmar eliminación
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(false)}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
+            >
+              Cancelar
+            </button>
+          </div>
+        )}
       </div>
 
       {copyCountdownSec !== null && (

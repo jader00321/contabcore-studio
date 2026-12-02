@@ -37,7 +37,7 @@ const RAW_SPECS: Readonly<Record<AuditEventCategory, CategoryDef>> = {
     label: 'Bóveda, Portales y Pases Temporales',
     superadminOnly: true,
     events:
-      'VAULT_ENTRY_SAVED VAULT_SECRET_REVEALED VAULT_REVEAL_DENIED VAULT_HEALTH_UPDATED BLIND_LOGIN_REQUESTED BLIND_REINJECT BLIND_LOGIN_DENIED PASS_REQUESTED PASS_APPROVED PASS_REJECTED PASS_REVOKED PASS_EXPIRED',
+      'VAULT_ENTRY_SAVED VAULT_ENTRY_DELETED VAULT_SECRET_REVEALED VAULT_REVEAL_DENIED VAULT_HEALTH_UPDATED BLIND_LOGIN_REQUESTED BLIND_REINJECT BLIND_LOGIN_DENIED PASS_REQUESTED PASS_APPROVED PASS_REJECTED PASS_REVOKED PASS_EXPIRED',
   },
   IMPORTER: {
     label: 'Importador Excel y Portabilidad',
@@ -123,6 +123,7 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
   DIRECT_ORDER_ACKNOWLEDGED: 'Lectura de orden directa confirmada',
   DIRECT_ORDER_COMPLETED: 'Orden directa completada con evidencia',
   VAULT_ENTRY_SAVED: 'Credencial de portal guardada en bóveda',
+  VAULT_ENTRY_DELETED: 'Credencial eliminada de la bóveda',
   VAULT_SECRET_REVEALED: 'Clave de portal revelada con permiso',
   VAULT_REVEAL_DENIED: 'Acceso a clave de bóveda denegado',
   VAULT_HEALTH_UPDATED: 'Salud de credencial de portal actualizada',

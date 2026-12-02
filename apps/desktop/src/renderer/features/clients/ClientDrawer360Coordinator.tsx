@@ -54,12 +54,17 @@ export function ClientDrawer360Coordinator({
   const [expanded, setExpanded] = useState(false);
   const [pendingLifecycle, setPendingLifecycle] = useState<ClientLifecycleStatus | null>(null);
 
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [clientId, initialTab]);
+
   const clients = useWorkspaceStore((s) => s.clients);
   const client360Loading = useWorkspaceStore((s) => s.client360Loading);
   const client360Error = useWorkspaceStore((s) => s.client360Error);
   const client360Details = useWorkspaceStore((s) => s.client360Details);
   const tempPassesByVaultEntryId = useWorkspaceStore((s) => s.tempPassesByVaultEntryId);
   const updateClientRecord = useWorkspaceStore((s) => s.updateClientRecord);
+  const syncClientVaultSnapshot = useWorkspaceStore((s) => s.syncClientVaultSnapshot);
   const addClientNote = useWorkspaceStore((s) => s.addClientNote);
   const upsertTempPass = useWorkspaceStore((s) => s.upsertTempPass);
   const applyTempPassEvent = useWorkspaceStore((s) => s.applyTempPassEvent);
@@ -215,6 +220,7 @@ export function ClientDrawer360Coordinator({
               {activeTab === 'vault' && (
                 <TabVaultEntries
                   bridge={bridge}
+                  clientId={client.id}
                   entries={detail.vaultEntries}
                   currentUser={currentUser}
                   isAssignedClient={Boolean(client.isAssignedToCurrentUser)}
@@ -226,6 +232,9 @@ export function ClientDrawer360Coordinator({
                   }
                   onPassSubmitted={upsertTempPass}
                   onPassExpired={(passId) => applyTempPassEvent({ passId, status: 'EXPIRADO' })}
+                  onEntriesChanged={(nextEntries) =>
+                    syncClientVaultSnapshot(client.id, nextEntries)
+                  }
                 />
               )}
 

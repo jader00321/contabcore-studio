@@ -190,6 +190,54 @@ export function createDesktopBridge(
             copyToClipboard: p.copyToClipboard,
           })
         : fb.buildFallbackReveal(p),
+    saveVaultEntry: async (p) =>
+      live()
+        ? tr.request('POST', `/api/v1/vault/client/${enc(p.clientId)}/entries`, {
+            portalCode: p.portalCode,
+            label: p.label,
+            usernamePlain: p.usernamePlain,
+            plaintextSecret: p.plaintextSecret,
+          })
+        : {
+            id: `vault-${Date.now()}`,
+            clientId: p.clientId,
+            portalCode: p.portalCode,
+            label: p.label,
+            usernameMasked: p.usernamePlain,
+            usernamePlain: p.usernamePlain,
+            healthStatus: 'SIN_VERIFICAR',
+            lastLoginAt: null,
+          },
+    updateVaultEntry: async (p) =>
+      live()
+        ? tr.request('PUT', `/api/v1/vault/client/${enc(p.clientId)}/entries/${enc(p.entryId)}`, {
+            portalCode: p.portalCode,
+            label: p.label,
+            usernamePlain: p.usernamePlain,
+            ...(p.plaintextSecret ? { plaintextSecret: p.plaintextSecret } : {}),
+          })
+        : {
+            id: p.entryId,
+            clientId: p.clientId,
+            portalCode: p.portalCode,
+            label: p.label,
+            usernameMasked: p.usernamePlain,
+            usernamePlain: p.usernamePlain,
+            healthStatus: 'SIN_VERIFICAR',
+            lastLoginAt: null,
+          },
+    rehabilitateVaultEntry: async (p) =>
+      live()
+        ? tr.request('PATCH', `/api/v1/vault/entries/${enc(p.vaultEntryId)}/health`, {
+            healthStatus: 'SIN_VERIFICAR',
+            updateLastLogin: false,
+            reason: p.reason ?? 'Credencial rehabilitada desde Ficha 360°.',
+          })
+        : { vaultEntryId: p.vaultEntryId, clientId: '', healthStatus: 'SIN_VERIFICAR' },
+    deleteVaultEntry: async (p) =>
+      live()
+        ? tr.request('DELETE', `/api/v1/vault/client/${enc(p.clientId)}/entries/${enc(p.entryId)}`)
+        : { ok: true, deletedId: p.entryId, clientId: p.clientId },
     requestTempPass: async (p) =>
       live()
         ? tr.request('POST', '/api/v1/passes/request', p)

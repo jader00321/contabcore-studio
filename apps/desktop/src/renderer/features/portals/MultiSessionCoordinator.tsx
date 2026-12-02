@@ -4,9 +4,11 @@ import type { OfficialPortalCode } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import { useWorkspaceStore } from '../../hooks/useWorkspaceStore';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { extractErrorCode, formatUiErrorMessage } from '../../services/error-messages';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { CompanyTabsBar } from './CompanyTabsBar';
 import { PortalContextBanner } from './PortalContextBanner';
+import { PortalNavigationBar } from './PortalNavigationBar';
 import { PortalToolsRail } from './PortalToolsRail';
 import { PortalViewportAnchor } from './PortalViewportAnchor';
 
@@ -88,17 +90,24 @@ export function MultiSessionCoordinator({
 
   const handleReinject = useCallback(async () => {
     if (!activeTab) return;
-    updatePortalTab(activeTab.id, { isLoading: true });
+    updatePortalTab(activeTab.id, { isLoading: true, errorMessage: null });
     try {
       const res = await bridge.reinjectPortalCredentials(activeTab.id);
       updatePortalTab(activeTab.id, {
         isLoading: false,
         captchaRequired: res?.status === 'CAPTCHA_REQUIRED',
         keyRejected: res?.status === 'CREDENTIALS_REJECTED',
+        missingCredential: false,
       });
       setFeedbackMsg('Re-inyección ejecutada sin exponer credenciales.');
-    } catch {
-      updatePortalTab(activeTab.id, { isLoading: false, errorMessage: 'Error en re-inyección.' });
+    } catch (err) {
+      const code = extractErrorCode(err);
+      updatePortalTab(activeTab.id, {
+        isLoading: false,
+        keyRejected: code === 'VAULT_CREDENTIAL_REJECTED',
+        missingCredential: code === 'VAULT_ENTRY_NOT_FOUND',
+        errorMessage: formatUiErrorMessage(err, 'No se pudo completar la re-inyección.'),
+      });
     }
   }, [activeTab, bridge, updatePortalTab]);
 
@@ -165,22 +174,64 @@ export function MultiSessionCoordinator({
     });
     updatePortalTab(opened.id, { isLoading: true, errorMessage: null });
     try {
-      const res = await bridge.launchBlindPortal({
+      const res = (await bridge.launchBlindPortal({
+        viewId: opened.id,
         clientId: activeTab.clientId,
         portalCode,
         ...(dualChoice ? { dualChoice } : {}),
         ruc: activeTab.ruc,
-      });
+      })) as Awaited<ReturnType<DesktopBridge['launchBlindPortal']>> & {
+        webmailResolution?: {
+          provider?: 'MICROSOFT' | 'GMAIL' | 'YAHOO' | 'CORPORATE' | 'GENERIC';
+          suggestedUrls?: ReadonlyArray<{ label: string; url: string }>;
+        };
+      };
       updatePortalTab(opened.id, {
         isLoading: false,
         captchaRequired: res?.status === 'CAPTCHA_REQUIRED',
         keyRejected: res?.status === 'CREDENTIALS_REJECTED',
+        missingCredential: false,
         inlinePdfUrl: res?.inlinePdfUrl ?? null,
+        webmailProvider: res?.webmailResolution?.provider ?? null,
+        webmailSuggestedUrls: res?.webmailResolution?.suggestedUrls,
       });
     } catch (err) {
+      const code = extractErrorCode(err);
       updatePortalTab(opened.id, {
         isLoading: false,
-        errorMessage: err instanceof Error ? err.message : 'No se pudo abrir el portal.',
+        keyRejected: code === 'VAULT_CREDENTIAL_REJECTED',
+        missingCredential: code === 'VAULT_ENTRY_NOT_FOUND',
+        errorMessage: formatUiErrorMessage(err, 'No se pudo abrir el portal.'),
+      });
+    }
+  };
+
+  const handleNavAction = async (
+    action: 'BACK' | 'FORWARD' | 'RELOAD' | 'OPEN_EXTERNAL' | 'NAVIGATE_HTTPS',
+    targetUrl?: string,
+  ) => {
+    if (!activeTab || !bridge.navigatePortalAction) return;
+    try {
+      const nextNav = await bridge.navigatePortalAction({
+        viewId: activeTab.id,
+        action,
+        ...(targetUrl ? { targetUrl } : {}),
+      });
+      updatePortalTab(activeTab.id, {
+        isLoading: nextNav.isLoading,
+        navigation: {
+          canGoBack: nextNav.canGoBack,
+          canGoForward: nextNav.canGoForward,
+          currentHost: nextNav.currentHost,
+          pageTitle: nextNav.pageTitle,
+        },
+      });
+      if (action === 'OPEN_EXTERNAL') {
+        setFeedbackMsg('Portal abierto de forma segura en su navegador predeterminado.');
+      }
+    } catch (err) {
+      updatePortalTab(activeTab.id, {
+        errorMessage: formatUiErrorMessage(err, 'No se pudo navegar en el portal.'),
       });
     }
   };
@@ -270,9 +321,22 @@ export function MultiSessionCoordinator({
           <PortalContextBanner
             tab={activeTab}
             onReportRejectedKey={() => openRailModal('issue')}
+            onOpenVault360={
+              onOpenClient360 && currentUser.role !== 'TECH_SUPPORT'
+                ? () => onOpenClient360(activeTab.clientId)
+                : undefined
+            }
             onRetryLoad={() =>
               void handleSwitchPortalInTab(activeTab.portalCode, activeTab.dualChoice16)
             }
+          />
+          <PortalNavigationBar
+            tab={activeTab}
+            onBack={() => void handleNavAction('BACK')}
+            onForward={() => void handleNavAction('FORWARD')}
+            onReload={() => void handleNavAction('RELOAD')}
+            onOpenExternal={() => void handleNavAction('OPEN_EXTERNAL')}
+            onNavigateHttps={(url) => void handleNavAction('NAVIGATE_HTTPS', url)}
           />
           <PortalViewportAnchor bridge={bridge} activeTab={activeTab} />
           {feedbackMsg && (

@@ -403,4 +403,126 @@ describe('F1-S7B Matriz de Visibilidad por Rol, Boveda, Ficha 360 y Z-Order Guar
     await waitFor(() => expect(screen.queryByTestId('client-360-drawer')).toBeNull());
     await waitFor(() => expect(callOrder.at(-1)?.occluded).toBe(false));
   });
+
+  it('opera CRUD completo y rehabilitacion en Boveda 360 para Admins, oculta para Worker, bloquea Offline y sin duplicados', async () => {
+    seedClient360(true);
+    const rejId = '33333333-3333-4333-8333-333333333332';
+    const mailId = '33333333-3333-4333-8333-333333333333';
+    useWorkspaceStore.getState().setClient360Detail(CLIENT_ID, {
+      vaultEntries: [
+        {
+          id: rejId,
+          clientId: CLIENT_ID,
+          portalCode: 'AFPNET',
+          label: 'AFPNET',
+          usernameMasked: 'AFP_USER',
+          usernamePlain: 'AFP_USER',
+          healthStatus: 'RECHAZADA',
+          lastLoginAt: null,
+        },
+        {
+          id: mailId,
+          clientId: CLIENT_ID,
+          portalCode: 'EMAIL_CLIENTE',
+          label: 'Correo del Cliente',
+          usernameMasked: 'demo@empresa.pe',
+          usernamePlain: 'demo@empresa.pe',
+          healthStatus: 'OK',
+          lastLoginAt: null,
+        },
+      ],
+    });
+    const saveVaultEntry = vi.fn(async (p) => ({
+      id: '33333333-3333-4333-8333-333333333339',
+      clientId: p.clientId,
+      portalCode: p.portalCode,
+      label: p.label,
+      usernameMasked: p.usernamePlain,
+      usernamePlain: p.usernamePlain,
+      healthStatus: 'SIN_VERIFICAR' as const,
+      lastLoginAt: null,
+    }));
+    const updateVaultEntry = vi.fn(async (p) => ({
+      id: p.entryId,
+      clientId: p.clientId,
+      portalCode: p.portalCode,
+      label: p.label,
+      usernameMasked: p.usernamePlain,
+      usernamePlain: p.usernamePlain,
+      healthStatus: 'SIN_VERIFICAR' as const,
+      lastLoginAt: null,
+    }));
+    const rehabilitateVaultEntry = vi.fn(async (p) => ({
+      vaultEntryId: p.vaultEntryId,
+      clientId: CLIENT_ID,
+      healthStatus: 'SIN_VERIFICAR' as const,
+    }));
+    const deleteVaultEntry = vi.fn(async (p) => ({
+      ok: true,
+      deletedId: p.entryId,
+      clientId: p.clientId,
+    }));
+
+    useAuthSessionStore
+      .getState()
+      .setSessionUser(
+        makeProfile('OPERATIONAL_ADMIN', { canViewSecretsDirect: true, secretScope: 'GLOBAL' }),
+      );
+    useWorkspaceStore.getState().setSelectedClientIdFor360(CLIENT_ID);
+
+    render(
+      <App
+        bridge={createDesktopBridge({
+          saveVaultEntry,
+          updateVaultEntry,
+          rehabilitateVaultEntry,
+          deleteVaultEntry,
+        })}
+        initialBootstrap={makeBootstrap()}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('client-360-drawer')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('client-360-tab-vault'));
+
+    const afpRow = screen.getByTestId('vault-memory-row-AFPNET');
+    expect(afpRow).toHaveTextContent('AFPnet');
+    expect(afpRow.textContent).not.toContain('AFPNET');
+
+    fireEvent.click(screen.getByTestId('vault-add-entry-btn'));
+    expect(await screen.findByTestId('vault-entry-form-modal')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('vault-form-username'), { target: { value: 'SOLUSER99' } });
+    fireEvent.change(screen.getByTestId('vault-form-secret'), { target: { value: 'SolClave#99' } });
+    fireEvent.click(screen.getByTestId('vault-form-submit'));
+    await waitFor(() => expect(saveVaultEntry).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByTestId('vault-entry-form-modal')).toBeNull());
+    expect(screen.getByTestId('vault-memory-row-SUNAT_SOL')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('vault-rehabilitate-entry-AFPNET'));
+    await waitFor(() =>
+      expect(rehabilitateVaultEntry).toHaveBeenCalledWith({ vaultEntryId: rejId }),
+    );
+
+    fireEvent.click(screen.getByTestId('vault-edit-entry-AFPNET'));
+    expect(await screen.findByTestId('vault-entry-form-modal')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('vault-form-secret'), { target: { value: 'NewAfp#2026' } });
+    fireEvent.click(screen.getByTestId('vault-form-submit'));
+    await waitFor(() => expect(updateVaultEntry).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByTestId('vault-delete-entry-EMAIL_CLIENTE'));
+    fireEvent.click(screen.getByTestId('vault-confirm-delete-EMAIL_CLIENTE'));
+    await waitFor(() => expect(deleteVaultEntry).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByTestId('vault-memory-row-EMAIL_CLIENTE')).toBeNull());
+
+    act(() => useAuthSessionStore.getState().setTransportMode('OFFLINE_READONLY'));
+    expect(screen.getByTestId('vault-add-entry-btn')).toBeDisabled();
+
+    act(() => {
+      useAuthSessionStore.getState().setTransportMode('LOCAL_SERVER');
+      useAuthSessionStore.getState().setSessionUser(makeProfile('ACCOUNTANT_WORKER'));
+    });
+    expect(screen.queryByTestId('vault-add-entry-btn')).toBeNull();
+    expect(screen.queryByTestId('vault-edit-entry-AFPNET')).toBeNull();
+    expect(screen.queryByTestId('vault-delete-entry-AFPNET')).toBeNull();
+  });
 });

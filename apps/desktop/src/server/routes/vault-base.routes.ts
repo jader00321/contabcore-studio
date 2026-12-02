@@ -33,6 +33,14 @@ const SaveVaultEntryRequestSchema = z.object({
   healthStatus: z.enum(['OK', 'RECHAZADA', 'SIN_VERIFICAR']).default('SIN_VERIFICAR'),
 });
 
+const UpdateVaultEntryRequestSchema = z.object({
+  portalCode: z.enum(VAULT_PORTAL_CODES).optional(),
+  label: z.string().trim().min(1).optional(),
+  usernamePlain: z.string().nullable().optional(),
+  plaintextSecret: z.string().min(1).optional(),
+  healthStatus: z.enum(['OK', 'RECHAZADA', 'SIN_VERIFICAR']).optional(),
+});
+
 interface VaultMetadataRow {
   id: string;
   client_id: string;
@@ -149,7 +157,134 @@ export async function registerVaultBaseRoutes(
     const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
     if (!actor) return;
     const { id: clientId, entryId } = req.params as { id: string; entryId: string };
-    return handleSaveEntry(clientId, entryId, req.body, actor, reply);
+    if (!ctx.db.prepare('SELECT id FROM clients WHERE id = ? AND is_deleted = 0').get(clientId)) {
+      return reply.code(404).send({ error: 'CLIENT_NOT_FOUND' });
+    }
+    const existing = ctx.db
+      .prepare(
+        'SELECT id, client_id, portal_code, label, username_plain, health_status, last_login_at, key_version FROM vault_entries WHERE id = ? AND client_id = ?',
+      )
+      .get(entryId, clientId) as VaultMetadataRow | undefined;
+    if (!existing) {
+      return reply.code(404).send({ error: 'VAULT_ENTRY_NOT_FOUND' });
+    }
+
+    const d = await parseOr400(UpdateVaultEntryRequestSchema, req.body, reply);
+    if (!d) return;
+
+    const nextLabel = d.label ?? existing.label;
+    const nextUsername = d.usernamePlain !== undefined ? d.usernamePlain : existing.username_plain;
+    const nextHealthStatus =
+      d.healthStatus && d.healthStatus !== 'RECHAZADA' ? d.healthStatus : 'SIN_VERIFICAR';
+    const nowIso = ctx.now().toISOString();
+
+    const updated = runImmediateTransaction(ctx.db, () => {
+      if (d.plaintextSecret) {
+        const saved = saveEncryptedVaultEntry(ctx.db, ctx.vmk, {
+          id: entryId,
+          clientId,
+          portalCode: existing.portal_code,
+          label: nextLabel,
+          usernamePlain: nextUsername,
+          plaintextSecret: d.plaintextSecret,
+          healthStatus: nextHealthStatus,
+          updatedBy: actor.userId,
+          nowIso,
+        });
+        ctx.db
+          .prepare('UPDATE vault_entries SET sync_seq = ? WHERE id = ?')
+          .run(nextSyncSeq(ctx.db), entryId);
+        return saved;
+      }
+      ctx.db
+        .prepare(
+          'UPDATE vault_entries SET label = ?, username_plain = ?, health_status = ?, updated_at = ?, updated_by = ?, sync_seq = ? WHERE id = ? AND client_id = ?',
+        )
+        .run(
+          nextLabel,
+          nextUsername,
+          nextHealthStatus,
+          nowIso,
+          actor.userId,
+          nextSyncSeq(ctx.db),
+          entryId,
+          clientId,
+        );
+      return ctx.db
+        .prepare(
+          'SELECT id, client_id, portal_code, label, username_plain, health_status, last_login_at, key_version FROM vault_entries WHERE id = ?',
+        )
+        .get(entryId) as VaultMetadataRow;
+    });
+
+    appendAuditEvent(ctx.db, {
+      eventType: 'VAULT_ENTRY_SAVED',
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      deviceId: actor.deviceId,
+      clientId,
+      entityType: 'vault_entries',
+      entityId: entryId,
+      summary: `Credencial actualizada para ${existing.portal_code}`,
+      metadata: { portalCode: existing.portal_code, keyVersion: updated.key_version },
+      createdAt: nowIso,
+    });
+    ctx.io?.emit('sync:delta', {
+      entity: 'vault_entries',
+      entityId: entryId,
+      clientId,
+      updatedAt: nowIso,
+    });
+
+    return reply.code(200).send(mapVaultMetadata(updated));
+  });
+
+  app.delete('/api/v1/vault/client/:id/entries/:entryId', async (req, reply) => {
+    const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
+    if (!actor) return;
+    const { id: clientId, entryId } = req.params as { id: string; entryId: string };
+    const existing = ctx.db
+      .prepare(
+        'SELECT id, client_id, portal_code FROM vault_entries WHERE id = ? AND client_id = ?',
+      )
+      .get(entryId, clientId) as
+      { id: string; client_id: string; portal_code: VaultPortalCode } | undefined;
+    if (!existing) {
+      return reply.code(404).send({ error: 'VAULT_ENTRY_NOT_FOUND' });
+    }
+    const passRef = ctx.db
+      .prepare('SELECT COUNT(*) AS total FROM temp_access_passes WHERE vault_entry_id = ?')
+      .get(entryId) as { total: number };
+    if ((passRef?.total ?? 0) > 0) {
+      return reply.code(409).send({ error: 'VAULT_ENTRY_IN_USE_BY_PASSES' });
+    }
+
+    const nowIso = ctx.now().toISOString();
+    runImmediateTransaction(ctx.db, () => {
+      ctx.db
+        .prepare('DELETE FROM vault_entries WHERE id = ? AND client_id = ?')
+        .run(entryId, clientId);
+    });
+    appendAuditEvent(ctx.db, {
+      eventType: 'VAULT_ENTRY_DELETED',
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      deviceId: actor.deviceId,
+      clientId,
+      entityType: 'vault_entries',
+      entityId: entryId,
+      summary: `Credencial eliminada de boveda para ${existing.portal_code}`,
+      metadata: { portalCode: existing.portal_code },
+      createdAt: nowIso,
+    });
+    ctx.io?.emit('sync:delta', {
+      entity: 'vault_entries',
+      entityId: entryId,
+      clientId,
+      updatedAt: nowIso,
+    });
+
+    return reply.code(200).send({ ok: true, deletedId: entryId, clientId });
   });
 
   app.post('/api/v1/vault/client/:id/reveal', async (req, reply) => {

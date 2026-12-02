@@ -309,6 +309,14 @@ export async function registerPortalsDownloadsRoutes(
 
     const body = await parseOr400(PatchHealthSchema, req.body, reply);
     if (!body) return;
+    if (
+      existing.health_status === 'RECHAZADA' &&
+      body.healthStatus !== 'RECHAZADA' &&
+      actor.role !== 'SUPERADMIN' &&
+      actor.role !== 'OPERATIONAL_ADMIN'
+    ) {
+      return reply.code(403).send({ error: 'FORBIDDEN_ROLE' });
+    }
     const nowIso = ctx.now().toISOString();
     const shouldStampLogin = body.updateLastLogin || body.healthStatus === 'OK';
 

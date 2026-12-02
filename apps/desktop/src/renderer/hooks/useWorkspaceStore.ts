@@ -1,11 +1,17 @@
 import { create } from 'zustand';
-import type { TempPassDuration } from '@contabcore/shared';
+import {
+  OFFICIAL_PORTALS_CATALOG,
+  resolveVaultCodeForPortal,
+  type TempPassDuration,
+  type VaultPortalCode,
+} from '@contabcore/shared';
 import {
   createEmptyClient360Bundle,
   type ActiveTempPassRecord,
   type Client360DetailBundle,
   type ClientLifecycleHistoryEntry,
   type ClientNoteEntry,
+  type VaultEntryMetadata,
 } from './client-360-store-types';
 import {
   closePortalTabInList,
@@ -50,6 +56,7 @@ export interface WorkspaceState {
   setClient360Loading: (loading: boolean) => void;
   setClient360Error: (error: string | null) => void;
   setClient360Detail: (clientId: string, detail: Partial<Client360DetailBundle>) => void;
+  syncClientVaultSnapshot: (clientId: string, vaultEntries: readonly VaultEntryMetadata[]) => void;
   updateClientRecord: (
     clientId: string,
     patch: Partial<BoardClientItem>,
@@ -155,6 +162,50 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         },
       },
     })),
+
+  syncClientVaultSnapshot: (clientId, vaultEntries) =>
+    set((s) => {
+      const entriesCopy = [...vaultEntries];
+      const availableVaultCodes: VaultPortalCode[] = [
+        ...new Set(entriesCopy.map((v) => v.portalCode)),
+      ];
+      const vaultHealthStatus: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR' = entriesCopy.some(
+        (v) => v.healthStatus === 'RECHAZADA',
+      )
+        ? 'RECHAZADA'
+        : entriesCopy.some((v) => v.healthStatus === 'OK')
+          ? 'OK'
+          : 'SIN_VERIFICAR';
+      const prevDetail = s.client360Details[clientId] ?? createEmptyClient360Bundle();
+      return {
+        client360Details: {
+          ...s.client360Details,
+          [clientId]: { ...prevDetail, vaultEntries: entriesCopy },
+        },
+        clients: s.clients.map((c) =>
+          c.id === clientId ? { ...c, vaultHealthStatus, availableVaultCodes } : c,
+        ),
+        tabs: s.tabs.map((t) => {
+          if (t.clientId !== clientId) return t;
+          const cat = OFFICIAL_PORTALS_CATALOG.find((p) => p.portalCode === t.portalCode);
+          const resolvedCode = resolveVaultCodeForPortal(t.portalCode, {
+            dualChoice: t.dualChoice16,
+            availableVaultCodes,
+          });
+          const entry = resolvedCode
+            ? entriesCopy.find((v) => v.portalCode === resolvedCode)
+            : undefined;
+          const missingCredential = Boolean(cat?.requiresCredentials && !entry);
+          const keyRejected = entry?.healthStatus === 'RECHAZADA';
+          return {
+            ...t,
+            missingCredential,
+            keyRejected,
+            ...(entry && !keyRejected ? { errorMessage: null } : {}),
+          };
+        }),
+      };
+    }),
 
   updateClientRecord: (clientId, patch, detailPatch, historyEntry) =>
     set((s) => {

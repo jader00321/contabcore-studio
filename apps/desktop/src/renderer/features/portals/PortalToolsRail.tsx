@@ -171,7 +171,7 @@ export function PortalToolsRail({
                         )}
                       </button>
 
-                      {portal.portalCode === 'EXT_RNP_OSCE_SENCICO' && (
+                      {portal.portalCode === 'EXT_RNP_OSCE_SENCICO' && isActive && (
                         <DualPortalSelector16
                           value={dualChoice16}
                           disabled={blindDisabled}
@@ -257,7 +257,7 @@ export function PortalToolsRail({
             type="button"
             data-testid="portal-btn-memory-vault"
             onClick={onOpenMemoryVault}
-            className="flex w-full items-center gap-1.5 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+            className="flex w-full items-center gap-1.5 rounded-md border border-brand-border bg-brand-soft px-2.5 py-1.5 text-xs font-semibold text-brand-text hover:bg-brand-soft-hover"
           >
             <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Ver Credenciales en Memoria</span>

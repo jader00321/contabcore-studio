@@ -70,6 +70,16 @@ export function applyShellIpcEvent(event: IpcEventPushPayload, ctx: ShellBridgeE
     ctx.updatePortalTab(event.viewId, { captchaRequired: true });
   } else if (event.type === 'portal:inline-pdf-detected') {
     ctx.updatePortalTab(event.viewId, { inlinePdfUrl: event.available ? 'inline://pdf' : null });
+  } else if (event.type === 'portal:navigation-state') {
+    ctx.updatePortalTab(event.viewId, {
+      isLoading: event.isLoading,
+      navigation: {
+        canGoBack: event.canGoBack,
+        canGoForward: event.canGoForward,
+        currentHost: event.currentHost,
+        pageTitle: event.pageTitle,
+      },
+    });
   } else if (event.type === 'shortcut:triggered') {
     if (event.shortcut === 'REINJECT_CREDENTIALS' && ctx.activeTabId) {
       const targetTabId = ctx.activeTabId;

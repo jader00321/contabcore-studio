@@ -1,8 +1,26 @@
-import { Clock3, EyeOff, KeyRound, Lock } from 'lucide-react';
+import { AlertTriangle, Clock3, EyeOff, KeyRound, Lock } from 'lucide-react';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { formatVaultPortalLabel } from '../../services/ui-labels';
 import { VaultHealthBadge } from './VaultHealthBadge';
+
+export function resolveVaultHeaderDisplay(
+  portalCode: VaultEntryMetadata['portalCode'],
+  rawLabel: string,
+): { title: string; customSubtitle: string | null } {
+  const title = formatVaultPortalLabel(portalCode);
+  const norm = (v: string) =>
+    v
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+  const trimmed = rawLabel.trim();
+  const isDuplicate =
+    !trimmed || norm(trimmed) === norm(portalCode) || norm(trimmed) === norm(title);
+  return { title, customSubtitle: isDuplicate ? null : trimmed };
+}
 
 export interface BlindActionRowProps {
   entry: VaultEntryMetadata;
@@ -30,6 +48,7 @@ export function BlindActionRow({
   onOpenRequestPass,
 }: BlindActionRowProps) {
   const isPending = pendingPass?.status === 'PENDIENTE';
+  const header = resolveVaultHeaderDisplay(entry.portalCode, entry.label);
 
   return (
     <div
@@ -39,13 +58,27 @@ export function BlindActionRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
           <Lock className="h-3.5 w-3.5 text-slate-700" strokeWidth={1.75} />
-          <span>{entry.label}</span>
-          <span className="tabular-fiscal rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-            {formatVaultPortalLabel(entry.portalCode)}
-          </span>
+          <span>{header.title}</span>
+          {header.customSubtitle && (
+            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+              {header.customSubtitle}
+            </span>
+          )}
         </span>
         <VaultHealthBadge status={entry.healthStatus} />
       </div>
+
+      {entry.healthStatus === 'RECHAZADA' && (
+        <div
+          data-testid="vault-blind-rejected-note"
+          className="flex items-center gap-1.5 rounded border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-medium text-red-900"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+          <span>
+            Clave marcada rechazada por el portal; solicite actualización al Contador Principal.
+          </span>
+        </div>
+      )}
 
       <div className="grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
         <div>
