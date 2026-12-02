@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
@@ -129,6 +129,7 @@ function buildMockAdminBridge(overrides?: Partial<AdminBridgeApi>): AdminBridgeA
 describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Contingencia', () => {
   beforeEach(() => {
     useAuthSessionStore.getState().resetSessionState();
+    useAuthSessionStore.getState().setTransportMode('LOCAL_SERVER');
     vi.restoreAllMocks();
   });
 
@@ -342,5 +343,186 @@ describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Co
     expect(await screen.findByTestId('admin-whitelabel-save-btn')).toBeDisabled();
     await userEvent.click(screen.getByTestId('admin-tab-updates'));
     expect(await screen.findByTestId('admin-update-announce-btn')).toBeDisabled();
+  });
+
+  it('opera copia IP, boton bg-brand, USB 1-clic con advertencia generica, Drive bloqueado, historial, .ccbak, auto-SHA-512 y 18 portales (UAT-05B)', async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    const selectDirectory = vi
+      .fn()
+      .mockResolvedValue({ canceled: false, directoryPath: 'D:\\Estudio_Descargas' });
+    const selectFile = vi.fn(async (opts?: { mode?: string }) => {
+      if (opts?.mode === 'IMAGE_DATA_URL') {
+        return {
+          canceled: false,
+          filePath: 'C:\\Branding\\logo.png',
+          fileName: 'logo.png',
+          dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        };
+      }
+      if (opts?.mode === 'UPDATE_ARTIFACT') {
+        return {
+          canceled: false,
+          filePath: 'C:\\Releases\\ContabCore-0.3.0.exe',
+          fileName: 'ContabCore-0.3.0.exe',
+          detectedVersion: '0.3.0',
+          resolvedInstallerPath: 'C:\\Releases\\ContabCore-0.3.0.exe',
+          sha512Base64: `${'A'.repeat(86)}==`,
+        };
+      }
+      if (opts?.mode === 'UTF8_TEXT') {
+        return {
+          canceled: false,
+          filePath: 'C:\\Portals\\portals.config.json',
+          fileName: 'portals.config.json',
+          textContent: JSON.stringify(VALID_PORTALS_MANIFEST),
+        };
+      }
+      return {
+        canceled: false,
+        filePath: 'E:\\ContabCore_Backups\\copia.ccbak',
+        fileName: 'copia.ccbak',
+      };
+    });
+    const listUsbDrives = vi.fn().mockResolvedValue([
+      {
+        mountPath: 'E:\\',
+        hardwareSerial: 'KINGSTON-HW-77',
+        volumeSerial: 'AABB-1122',
+        hasHardwareSerial: true,
+        volumeLabel: 'RESPALDO_ESTUDIO',
+        freeSpaceBytes: 12_800_000_000,
+        suggestedLabel: 'RESPALDO_ESTUDIO (E:)',
+      },
+      {
+        mountPath: 'F:\\',
+        hardwareSerial: 'PNP-GENERIC-00',
+        volumeSerial: '9988-7766',
+        hasHardwareSerial: false,
+        volumeLabel: 'USB',
+        freeSpaceBytes: 4_200_000_000,
+        suggestedLabel: 'USB (F:)',
+      },
+    ]);
+
+    const registerUsbDevice = vi.fn().mockResolvedValue({
+      id: 'usb-auto-1',
+      hardwareSerial: 'KINGSTON-HW-77',
+      volumeSerial: 'AABB-1122',
+      label: 'RESPALDO_ESTUDIO (E:)',
+      isActive: true,
+      isRevoked: false,
+      lastSyncAt: null,
+      lastSyncSha256: null,
+      syncState: 'CONNECTED' as const,
+    });
+    const announceLanUpdate = vi
+      .fn()
+      .mockResolvedValue({ ok: true, version: '0.3.0', fileName: 'ContabCore-0.3.0.exe' });
+    const adminBridge = buildMockAdminBridge({
+      getDriveStatus: vi
+        .fn()
+        .mockResolvedValue({ linked: false, accountEmail: null, lastUploadAt: null }),
+      registerUsbDevice,
+      announceLanUpdate,
+      listBackupHistory: vi.fn().mockResolvedValue([
+        {
+          id: 'bak-1',
+          targetType: 'LOCAL',
+          fileName: 'respaldo_2026_12.ccbak',
+          destinationPathOrId: 'C:\\Backups\\respaldo_2026_12.ccbak',
+          sizeBytes: 2048 * 1024,
+          sha256: 'd'.repeat(64),
+          status: 'VERIFICADO',
+          triggerMode: 'MANUAL_SUPERADMIN',
+          createdAt: '2026-12-01T15:00:00.000Z',
+        },
+      ]),
+    });
+
+    useAuthSessionStore
+      .getState()
+      .setSessionUser(mkUser('00000000-0000-4000-8000-000000000001', 'jefe', 'SUPERADMIN'));
+    useAuthSessionStore.getState().setActiveRoute('admin');
+
+    render(
+      <AppShellCoordinator
+        bridge={createDesktopBridge({ selectDirectory, selectFile, listUsbDrives })}
+        bootstrap={mkBootstrap('SERVER_MAIN')}
+        adminBridge={adminBridge}
+      />,
+    );
+
+    const genBtn = await screen.findByTestId('admin-pairing-generate-btn');
+    expect(genBtn).toHaveClass('bg-brand');
+    await userEvent.click(screen.getByTestId('admin-copy-lan-ip-btn'));
+    expect(writeTextMock).toHaveBeenCalledWith('192.168.1.50');
+    await userEvent.click(screen.getByTestId('admin-copy-tailscale-ip-btn'));
+    expect(writeTextMock).toHaveBeenCalledWith('100.88.14.22');
+
+    await userEvent.click(screen.getByTestId('admin-tab-whitelabel'));
+    await userEvent.click(await screen.findByTestId('admin-whitelabel-browse-downloads-btn'));
+    await userEvent.click(screen.getByTestId('admin-whitelabel-select-logo-btn'));
+    await waitFor(() => {
+      const previewBox = screen.getByTestId('admin-whitelabel-logo-preview');
+      expect(within(previewBox).getByRole('img')).toHaveAttribute(
+        'src',
+        'data:image/png;base64,iVBORw0KGgo=',
+      );
+    });
+
+    await userEvent.click(screen.getByTestId('admin-tab-backups'));
+    expect(await screen.findByTestId('admin-drive-upload-btn')).toBeDisabled();
+    expect(screen.getByTestId('admin-drive-unlinked-note')).toHaveTextContent('Google Drive');
+    const histTable = screen.getByTestId('admin-backup-history-table');
+    expect(histTable).toHaveTextContent('Local PC Principal');
+    expect(histTable).toHaveTextContent('Hora Perú');
+
+    await userEvent.click(screen.getByTestId('admin-usb-detect-btn'));
+    expect(await screen.findByTestId('admin-usb-generic-warning-1')).toHaveTextContent(
+      'Pendrive genérico sin serial físico',
+    );
+    await userEvent.click(screen.getByTestId('admin-usb-authorize-btn-0'));
+    expect(registerUsbDevice).toHaveBeenCalledWith({
+      hardwareSerial: 'KINGSTON-HW-77',
+      volumeSerial: 'AABB-1122',
+      label: 'RESPALDO_ESTUDIO (E:)',
+    });
+
+    await userEvent.click(screen.getByTestId('admin-restore-ccbak-btn'));
+    await userEvent.click(await screen.findByTestId('admin-restore-browse-btn'));
+    expect(screen.getByTestId('admin-restore-path-input')).toHaveValue(
+      'E:\\ContabCore_Backups\\copia.ccbak',
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    await userEvent.click(screen.getByTestId('admin-tab-updates'));
+    expect(await screen.findByTestId('admin-portals-active-version')).toHaveTextContent(
+      '18 portales',
+    );
+    expect(
+      within(screen.getByTestId('admin-portals-summary-table')).getAllByRole('row'),
+    ).toHaveLength(19);
+
+    await userEvent.click(screen.getByTestId('admin-update-select-file-btn'));
+    await userEvent.click(screen.getByTestId('admin-update-announce-btn'));
+    expect(announceLanUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        version: '0.3.0',
+        installerPath: 'C:\\Releases\\ContabCore-0.3.0.exe',
+        sha512: `${'A'.repeat(86)}==`,
+      }),
+    );
+
+    await userEvent.click(screen.getByTestId('admin-portals-load-file-btn'));
+    await waitFor(() =>
+      expect(screen.getByTestId('admin-portals-json-input')).toHaveValue(
+        JSON.stringify(VALID_PORTALS_MANIFEST),
+      ),
+    );
   });
 });

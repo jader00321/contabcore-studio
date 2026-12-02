@@ -80,6 +80,7 @@ describe('UAT-01A Runtime Wiring E2E: ServerRuntimeHost, Proxy TLS, Excel IPC, R
       host: '127.0.0.1',
       dpapiBackend: memoryDpapi,
       enableMdns: false,
+      enableUsbWatcher: false,
     });
     const apiProxy = new MainApiProxyService();
     const { ipcMain, invoke } = createMockIpcHarness();

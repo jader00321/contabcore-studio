@@ -261,6 +261,10 @@ describe('F2-S4 RBAC Backups y Exclusividad PC Principal RN-14', () => {
       200,
     );
 
+    const drvBefore = await call('GET', '/api/v1/backups/drive/status', undefined, tokens.OP_MAIN);
+    expect(drvBefore.status).toBe(200);
+    expect(drvBefore.data).toEqual({ linked: false, accountEmail: null, lastUploadAt: null });
+
     const authUrl = await call('POST', '/api/v1/backups/drive/auth-url', {}, tokens.SUPERADMIN);
     expect(authUrl.status).toBe(200);
     expect(
@@ -273,9 +277,25 @@ describe('F2-S4 RBAC Backups y Exclusividad PC Principal RN-14', () => {
         )
       ).status,
     ).toBe(200);
+    const drvLinked = await call(
+      'GET',
+      '/api/v1/backups/drive/status',
+      undefined,
+      tokens.SUPERADMIN,
+    );
+    expect(drvLinked.status).toBe(200);
+    expect(drvLinked.data.linked).toBe(true);
     expect(
       (await call('POST', '/api/v1/backups/drive/upload', { ccbakPath }, tokens.OP_MAIN)).status,
     ).toBe(200);
+    const drvUploaded = await call(
+      'GET',
+      '/api/v1/backups/drive/status',
+      undefined,
+      tokens.SUPERADMIN,
+    );
+    expect(drvUploaded.data.linked).toBe(true);
+    expect(typeof drvUploaded.data.lastUploadAt).toBe('string');
     const restoreRes = await call(
       'POST',
       '/api/v1/backups/restore',

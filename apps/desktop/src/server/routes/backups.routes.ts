@@ -169,6 +169,19 @@ export async function registerBackupsRoutes(
     return { revoked: true, id, isActive: false, isRevoked: true };
   });
 
+  app.get('/api/v1/backups/drive/status', async (req, reply) => {
+    const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
+    if (!actor) return;
+    const status = ctx.driveClient?.getStoredTokensStatus();
+    const linked = Boolean(status?.linked);
+    const lastUploadAt = ctx.driveClient?.getLastSuccessfulUploadAt() ?? null;
+    return {
+      linked,
+      accountEmail: linked ? 'Cuenta Google Drive vinculada' : null,
+      lastUploadAt,
+    };
+  });
+
   app.post('/api/v1/backups/drive/auth-url', async (req, reply) => {
     if (!(await gateAuth(ctx, req, reply, ['SUPERADMIN']))) return;
     if (!requireLicenseFeature(ctx, 'googleDriveBackup', reply)) return;

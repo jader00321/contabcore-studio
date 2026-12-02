@@ -15,6 +15,7 @@ import {
   loadOrCreateVmk,
   type DpapiBackend,
 } from '../security/dpapi-vmk-store';
+import { AuthorizedUsbWatcher } from '../usb/authorized-usb-watcher';
 
 export interface ServerRuntimeHostOptions {
   userDataDir: string;
@@ -23,6 +24,7 @@ export interface ServerRuntimeHostOptions {
   host?: string;
   dpapiBackend?: DpapiBackend;
   enableMdns?: boolean;
+  enableUsbWatcher?: boolean;
   migrationsDir?: string;
   lanHostOverride?: string | null;
   tailscaleHostOverride?: string | null;
@@ -85,18 +87,23 @@ export class ServerRuntimeHost {
   private readonly userDataDir: string;
   private readonly dpapiBackend: DpapiBackend;
   private readonly createServerFn: typeof createEmbeddedServer;
+  private readonly enableUsbWatcher: boolean;
   private serverState: 'STOPPED' | 'STARTING' | 'RUNNING' | 'ERROR' = 'STOPPED';
   private serverError: string | null = null;
   private currentPort: number;
   private handle: EmbeddedServerHandle | null = null;
   private startInfo: EmbeddedServerStartResult | null = null;
   private startingPromise: Promise<ServerStartOutcome> | null = null;
+  private usbWatcher: AuthorizedUsbWatcher | null = null;
 
   constructor(private readonly options: ServerRuntimeHostOptions) {
     this.userDataDir = path.resolve(options.userDataDir);
     this.currentPort = options.defaultPort ?? 4820;
     this.dpapiBackend = options.dpapiBackend ?? createElectronDpapiBackend();
     this.createServerFn = options.createServerImpl ?? createEmbeddedServer;
+    this.enableUsbWatcher =
+      options.enableUsbWatcher ??
+      (process.env.CONTABCORE_SMOKE_EXIT !== '1' && process.env.VITEST !== 'true');
   }
 
   getPaths() {
@@ -172,6 +179,15 @@ export class ServerRuntimeHost {
         this.currentPort = info.port;
         this.serverState = 'RUNNING';
         this.serverError = null;
+        if (this.enableUsbWatcher && process.env.CONTABCORE_SMOKE_EXIT !== '1') {
+          this.stopUsbWatcher();
+          this.usbWatcher = new AuthorizedUsbWatcher({
+            db: localHandle.db,
+            backupDir: paths.backupDir,
+            socketHub: localHandle.socketHub,
+          });
+          this.usbWatcher.start();
+        }
         return {
           ok: true,
           serverState: 'RUNNING',
@@ -180,6 +196,7 @@ export class ServerRuntimeHost {
           startInfo: info,
         };
       } catch (err) {
+        this.stopUsbWatcher();
         if (localHandle) {
           await localHandle.stop().catch(() => undefined);
         }
@@ -203,10 +220,19 @@ export class ServerRuntimeHost {
     return this.startingPromise;
   }
 
+  /** Detiene y libera deterministicamente el watcher USB si esta activo. */
+  stopUsbWatcher(): void {
+    if (this.usbWatcher) {
+      this.usbWatcher.dispose();
+      this.usbWatcher = null;
+    }
+  }
+
   async stop(): Promise<ServerStartOutcome> {
     if (this.startingPromise) {
       await this.startingPromise.catch(() => undefined);
     }
+    this.stopUsbWatcher();
     const existing = this.handle;
     this.handle = null;
     this.startInfo = null;

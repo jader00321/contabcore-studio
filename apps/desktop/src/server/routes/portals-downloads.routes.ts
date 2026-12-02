@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
 import {
   OFFICIAL_PORTALS_CATALOG,
+  PortalsConfigManifestSchema,
   RegisterDownloadRequestSchema,
   resolveVaultCodeForPortal,
   type OfficialPortalCode,
+  type PortalDefinitionConfig,
+  type PortalsConfigManifest,
   type VaultPortalCode,
 } from '@contabcore/shared';
 import type { FastifyInstance } from 'fastify';
@@ -18,7 +21,11 @@ import {
 } from '../auth/auth-middleware';
 import { runImmediateTransaction } from '../db/connection';
 import { readDecryptedVaultEntry, wipeBuffer } from '../crypto/vault-cipher';
-import { signPortalsManifest } from '../portals/default-portals-config';
+import {
+  buildDefaultPortalConfigs,
+  DEFAULT_PORTALS_CONFIG_VERSION,
+  signPortalsManifest,
+} from '../portals/default-portals-config';
 
 const officialPortalCodes = OFFICIAL_PORTALS_CATALOG.map((p) => p.portalCode) as [
   OfficialPortalCode,
@@ -57,6 +64,66 @@ interface VaultLookupRow {
   health_status: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
 }
 
+interface PersistedPortalDefRow {
+  portal_code: string;
+  display_name: string;
+  category: PortalDefinitionConfig['category'];
+  launch_url: string;
+  credential_kind: PortalDefinitionConfig['credentialKind'];
+  selectors_json: string;
+  config_version: string;
+}
+
+function loadPersistedPortalsManifestOrNull(
+  ctx: ServerRuntimeContext,
+): PortalsConfigManifest | null {
+  try {
+    const rows = ctx.db
+      .prepare(
+        'SELECT portal_code, display_name, category, launch_url, credential_kind, selectors_json, config_version FROM portal_definitions WHERE is_active = 1 ORDER BY sort_order ASC',
+      )
+      .all() as PersistedPortalDefRow[];
+    if (rows.length === 0) return null;
+    const defaultByCode = new Map(buildDefaultPortalConfigs().map((p) => [p.portalCode, p]));
+    const configVersion =
+      rows
+        .find((r) => typeof r.config_version === 'string' && r.config_version.trim().length >= 3)
+        ?.config_version?.trim() ?? DEFAULT_PORTALS_CONFIG_VERSION;
+    const portals: PortalDefinitionConfig[] = rows.map((row) => {
+      const fallback = defaultByCode.get(row.portal_code);
+      const parsedSel = JSON.parse(row.selectors_json || '{}') as Partial<PortalDefinitionConfig>;
+      return {
+        portalCode: row.portal_code,
+        displayName: row.display_name,
+        category: row.category,
+        credentialKind: row.credential_kind,
+        vaultCode: fallback?.vaultCode ?? null,
+        alternativeVaultCode: fallback?.alternativeVaultCode ?? null,
+        launchUrl: row.launch_url,
+        allowedDomains: parsedSel.allowedDomains ?? fallback?.allowedDomains ?? ['sunat.gob.pe'],
+        frameTarget: parsedSel.frameTarget ??
+          fallback?.frameTarget ?? { mode: 'MAIN_FRAME', urlContains: ['sunat.gob.pe'] },
+        authMode: parsedSel.authMode ?? fallback?.authMode ?? 'RUC_USER_PASS',
+        loginSteps: parsedSel.loginSteps ?? fallback?.loginSteps ?? [],
+        captchaSelectors: parsedSel.captchaSelectors ?? fallback?.captchaSelectors ?? [],
+        errorSelectors: parsedSel.errorSelectors ?? fallback?.errorSelectors ?? [],
+        successIndicator: parsedSel.successIndicator ??
+          fallback?.successIndicator ?? { urlContains: [], domSelectors: [] },
+        postLoginNavigation: parsedSel.postLoginNavigation ??
+          fallback?.postLoginNavigation ?? { menuClickSequence: [] },
+      };
+    });
+    const signed = signPortalsManifest(ctx.tlsIdentity.serverIdentityPrivPem, {
+      portals,
+      configVersion,
+      issuedAt: ctx.now().toISOString(),
+    });
+    return PortalsConfigManifestSchema.parse(signed);
+  } catch {
+    return null;
+  }
+}
+
 /** Registra rutas REST para manifiesto firmado de los 18 portales, inyeccion ciega, salud y descargas. */
 export async function registerPortalsDownloadsRoutes(
   app: FastifyInstance,
@@ -71,6 +138,10 @@ export async function registerPortalsDownloadsRoutes(
     const activeManifest = ctx.getActivePortalsManifest?.();
     if (activeManifest) {
       return activeManifest;
+    }
+    const persisted = loadPersistedPortalsManifestOrNull(ctx);
+    if (persisted) {
+      return persisted;
     }
     return signPortalsManifest(ctx.tlsIdentity.serverIdentityPrivPem, {
       issuedAt: ctx.now().toISOString(),

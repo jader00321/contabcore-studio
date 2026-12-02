@@ -21,6 +21,7 @@
     "./contracts/portals": "./src/contracts/portals.ts",
     "./contracts/ipc": "./src/contracts/ipc.ts",
     "./contracts/api": "./src/contracts/api.ts",
-    "./contracts/realtime": "./src/contracts/realtime.ts"
+    "./contracts/realtime": "./src/contracts/realtime.ts",
+    "./audit/audit-event-catalog": "./src/audit/audit-event-catalog.ts"
   }
 }

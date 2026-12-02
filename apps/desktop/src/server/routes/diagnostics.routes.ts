@@ -1,4 +1,7 @@
 import {
+  AuditEventCategorySchema,
+  getAuditEventCategoryOptionsForRole,
+  getEventTypesForAuditCategory,
   SqliteDiagnosticCommandSchema,
   type AuditChainVerifyResultDto,
   type AuditLogsListResponse,
@@ -29,6 +32,7 @@ const AuditLogsQuerySchema = z.object({
   to: z.string().trim().min(4).max(64).optional(),
   actorUserId: z.string().trim().min(1).max(128).optional(),
   eventType: z.string().trim().min(1).max(96).optional(),
+  eventCategory: AuditEventCategorySchema.optional(),
   clientId: z.string().trim().min(1).max(128).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
   offset: z.coerce.number().int().min(0).max(50_000).optional(),
@@ -45,8 +49,26 @@ export async function registerDiagnosticsRoutes(
     const q = await parseOr400(AuditLogsQuerySchema, req.query ?? {}, reply);
     if (!q) return;
 
+    const { eventCategory, ...baseQuery } = q;
+    let eventTypes: readonly string[] | undefined;
+    if (eventCategory) {
+      const visibleCategories = new Set(
+        getAuditEventCategoryOptionsForRole(actor.role).map((opt) => opt.value),
+      );
+      if (!visibleCategories.has(eventCategory)) {
+        return {
+          total: 0,
+          limit: q.limit ?? 50,
+          offset: q.offset ?? 0,
+          items: [],
+        } satisfies AuditLogsListResponse;
+      }
+      eventTypes = getEventTypesForAuditCategory(eventCategory);
+    }
+
     const filter = {
-      ...q,
+      ...baseQuery,
+      ...(eventTypes ? { eventTypes } : {}),
       limit: q.limit ?? 50,
       offset: q.offset ?? 0,
       ...(actor.role === 'OPERATIONAL_ADMIN' ? OP_ADMIN_AUDIT_SCOPE : {}),

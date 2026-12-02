@@ -131,4 +131,35 @@ describe('F1-S2 audit_logs append-only y deteccion de alteracion de cadena SHA-2
     expect(check.brokenAtSeq).toBe(42);
     expect(check.reason).toContain('seq');
   });
+
+  it('filtra por eventTypes multiples (categoria) y actorUserId = SYSTEM (NULL) en queryAuditEvents (UAT-05B)', async () => {
+    const db = await setupAuditDb('cc-audit-cat-');
+    appendAuditEvent(db, {
+      eventType: 'BACKUP_LOCAL_CREATED',
+      actorUserId: 'u-1',
+      actorRole: 'SUPERADMIN',
+      entityType: 'backup_history',
+      summary: 'Backup manual',
+      createdAt: BASE_ISO,
+    });
+    appendAuditEvent(db, {
+      eventType: 'PASS_EXPIRED',
+      actorUserId: null,
+      actorRole: null,
+      entityType: 'temp_access_passes',
+      summary: 'Expiracion automatica',
+      createdAt: '2026-11-29T13:15:00.000Z',
+    });
+
+    const catRows = queryAuditEvents(db, {
+      eventTypes: ['BACKUP_LOCAL_CREATED', 'BACKUP_USB_VERIFIED'],
+    });
+    expect(catRows).toHaveLength(1);
+    expect(catRows[0]!.event_type).toBe('BACKUP_LOCAL_CREATED');
+
+    const sysRows = queryAuditEvents(db, { actorUserId: 'SYSTEM' });
+    expect(sysRows).toHaveLength(1);
+    expect(sysRows[0]!.event_type).toBe('PASS_EXPIRED');
+    expect(sysRows[0]!.actor_user_id).toBeNull();
+  });
 });

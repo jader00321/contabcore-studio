@@ -58,6 +58,7 @@ export interface AuditLogRow {
 export interface QueryAuditEventsFilter {
   clientId?: string;
   eventType?: string;
+  eventTypes?: readonly string[];
   actorUserId?: string;
   entityType?: string;
   from?: string;
@@ -177,7 +178,6 @@ function buildAuditWhereClause(filter?: QueryAuditEventsFilter): {
   const filters: [string, string | undefined][] = [
     ['client_id', filter?.clientId],
     ['event_type', filter?.eventType],
-    ['actor_user_id', filter?.actorUserId],
     ['entity_type', filter?.entityType],
   ];
   const clauses: string[] = [];
@@ -187,6 +187,17 @@ function buildAuditWhereClause(filter?: QueryAuditEventsFilter): {
       clauses.push(`${col} = ?`);
       params.push(val);
     }
+  }
+  if (filter?.actorUserId === 'SYSTEM') {
+    clauses.push('actor_user_id IS NULL');
+  } else if (filter?.actorUserId) {
+    clauses.push('actor_user_id = ?');
+    params.push(filter.actorUserId);
+  }
+  if (filter?.eventTypes && filter.eventTypes.length > 0) {
+    const placeholders = filter.eventTypes.map(() => '?').join(', ');
+    clauses.push(`event_type IN (${placeholders})`);
+    params.push(...filter.eventTypes);
   }
   if (filter?.from) {
     clauses.push('created_at >= ?');

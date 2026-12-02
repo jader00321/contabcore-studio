@@ -1,6 +1,11 @@
-import type { OfflineCachePolicy, SecretScope, UserRole } from '@contabcore/shared';
+import {
+  OFFICIAL_PORTALS_CATALOG,
+  type OfflineCachePolicy,
+  type SecretScope,
+  type UserRole,
+} from '@contabcore/shared';
 import type { AuthUserProfile, StudioSettingsPublic } from '@contabcore/shared/contracts/api';
-import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
+import type { BootstrapResponse, DetectedUsbDriveDto } from '@contabcore/shared/contracts/ipc';
 import type {
   LicenseActivationResult,
   LicenseStatusSnapshot,
@@ -10,6 +15,8 @@ import type {
   PortableTemplatesBundle,
 } from '@contabcore/shared/contracts/portability';
 import type { PortalsConfigManifest } from '@contabcore/shared/contracts/portals';
+
+export type { DetectedUsbDriveDto };
 
 export type AdminNodeRole = BootstrapResponse['nodeRole'];
 
@@ -163,6 +170,7 @@ export interface AdminBridgeApi {
   }) => Promise<AuthorizedUsbDeviceDto>;
   revokeUsbDevice: (id: string) => Promise<{ revoked: true; id: string }>;
   startDriveAuth: () => Promise<DriveLinkStatusDto>;
+  getDriveStatus?: () => Promise<DriveLinkStatusDto>;
   uploadDriveBackup: () => Promise<{ fileId: string; fileName: string; uploadedAt: string }>;
   restoreFromCcbak: (input: {
     ccbakPath: string;
@@ -170,7 +178,35 @@ export interface AdminBridgeApi {
     verifySha256: boolean;
   }) => Promise<RestoreCcbakResultDto>;
   announceLanUpdate: (input: AnnounceLanUpdateInput) => Promise<AnnounceLanUpdateResultDto>;
+  getPortalsConfig?: () => Promise<PortalsConfigManifest>;
   publishSignedPortalsConfig: (manifest: PortalsConfigManifest) => Promise<PublishPortalsResultDto>;
+}
+
+/** Construye respaldo offline determinístico con los 18 portales oficiales para pruebas/jsdom. */
+export function buildFallbackPortalsManifest(): PortalsConfigManifest {
+  return {
+    schemaVersion: 1,
+    configVersion: '2026.11.29.1',
+    issuedAt: new Date().toISOString(),
+    signatureEd25519: 'offline-fallback-signature',
+    portals: OFFICIAL_PORTALS_CATALOG.map((p) => ({
+      portalCode: p.portalCode,
+      displayName: p.displayName,
+      category: p.category,
+      credentialKind: p.credentialKind,
+      vaultCode: p.primaryVaultCode,
+      alternativeVaultCode: p.alternativeVaultCode,
+      launchUrl: 'https://www.sunat.gob.pe/',
+      allowedDomains: ['sunat.gob.pe'],
+      frameTarget: { mode: 'MAIN_FRAME', urlContains: ['sunat.gob.pe'] },
+      authMode: p.requiresCredentials ? 'RUC_USER_PASS' : 'PUBLIC_RUC',
+      loginSteps: [],
+      captchaSelectors: [],
+      errorSelectors: [],
+      successIndicator: { urlContains: [], domSelectors: [] },
+      postLoginNavigation: { menuClickSequence: [] },
+    })),
+  };
 }
 
 export const DEFAULT_ADMIN_SETTINGS: StudioSettingsPublic = {

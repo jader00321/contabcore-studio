@@ -1,3 +1,4 @@
+import type { AuditEventCategory, UserRole } from '@contabcore/shared';
 import type {
   AuditChainVerifyResultDto,
   AuditLogsListResponse,
@@ -14,9 +15,17 @@ export interface AuditLogsQueryInput {
   to?: string;
   actorUserId?: string;
   eventType?: string;
+  eventCategory?: AuditEventCategory;
   clientId?: string;
   limit?: number;
   offset?: number;
+}
+
+export interface AuditActorOptionDto {
+  id: string;
+  username: string;
+  fullName: string;
+  role: UserRole;
 }
 
 export interface TechSupportAuthSession {
@@ -26,6 +35,7 @@ export interface TechSupportAuthSession {
 
 export interface DiagnosticsBridge {
   listAuditLogs: (query?: AuditLogsQueryInput) => Promise<AuditLogsListResponse>;
+  listAuditActorOptions?: () => Promise<AuditActorOptionDto[]>;
   verifyAuditChain: () => Promise<AuditChainVerifyResultDto>;
   getSqliteStatus: (techToken?: string | null) => Promise<SqliteDiagnosticsStatusDto>;
   authenticateTechSupport: (input: {
@@ -58,6 +68,18 @@ export function createDiagnosticsBridge(
         return transport.request('GET', '/api/v1/audit/logs', undefined, { query: q });
       }
       return { total: 0, limit: q.limit ?? 50, offset: q.offset ?? 0, items: [] };
+    },
+    listAuditActorOptions: async () => {
+      if (!transport.isLiveMode) return [];
+      try {
+        const res = await transport.request<{ items?: AuditActorOptionDto[] }>(
+          'GET',
+          '/api/v1/users',
+        );
+        return res.items ?? [];
+      } catch {
+        return [];
+      }
     },
     verifyAuditChain: async () =>
       transport.isLiveMode

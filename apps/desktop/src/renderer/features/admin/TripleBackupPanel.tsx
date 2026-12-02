@@ -1,16 +1,19 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2, Cloud, HardDrive, Loader2, RotateCcw, ShieldAlert, Usb } from 'lucide-react';
 import { canCreateLocalBackupOnDevice, type UserRole } from '@contabcore/shared';
 import type {
   AdminNodeRole,
   AuthorizedUsbDeviceDto,
   BackupHistoryEntryDto,
+  DetectedUsbDriveDto,
   DriveLinkStatusDto,
   RestoreCcbakResultDto,
 } from '../../services/admin-bridge';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
+import { BackupHistoryTable } from './BackupHistoryTable';
 import { RestoreCcbakModal, type RestoreCcbakModalProps } from './RestoreCcbakModal';
+import { UsbAutoDetectSection } from './UsbAutoDetectSection';
 
 export interface TripleBackupPanelProps {
   userRole: UserRole;
@@ -22,6 +25,8 @@ export interface TripleBackupPanelProps {
   driveStatus: DriveLinkStatusDto | null;
   canManageUsbAndRestore: boolean;
   onCreateLocalBackup: () => Promise<void>;
+  onDetectUsbDrives?: () => Promise<DetectedUsbDriveDto[]>;
+  onBrowseCcbak?: () => Promise<string | null>;
   onRegisterUsb: (input: {
     hardwareSerial: string;
     volumeSerial: string;
@@ -37,11 +42,6 @@ export interface TripleBackupPanelProps {
 
 const BACKUP_CARD = 'rounded-xl border border-slate-300 bg-white p-4 shadow-sm';
 const RESTORE_MODAL_ID = 'admin-restore-ccbak';
-const USB_INPUTS = [
-  ['hardwareSerial', 'Serial Físico'],
-  ['volumeSerial', 'ID de Volumen'],
-  ['label', 'Etiqueta (KINGSTON)'],
-] as const;
 
 /** Panel Triple Respaldo .ccbak (PC Principal RN-14, USB Auto y Google Drive OAuth). */
 export function TripleBackupPanel(p: TripleBackupPanelProps) {
@@ -55,12 +55,31 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
     : localGuard.title;
 
   const [busy, setBusy] = useState<string | null>(null);
+  const [detectingUsb, setDetectingUsb] = useState(false);
+  const [detectedDrives, setDetectedDrives] = useState<DetectedUsbDriveDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [usbForm, setUsbForm] = useState({ hardwareSerial: '', volumeSerial: '', label: '' });
   const [restoreOpen, setRestoreOpen] = useState(false);
 
+  const releaseRef = useRef(occlusion?.releaseOcclusion);
+  useEffect(() => {
+    releaseRef.current = occlusion?.releaseOcclusion;
+  }, [occlusion]);
+  useEffect(
+    () => () => {
+      void releaseRef.current?.(RESTORE_MODAL_ID);
+    },
+    [],
+  );
+
   const localCount = p.history.filter((h) => h.targetType === 'LOCAL').length;
+  const driveLinked = Boolean(p.driveStatus?.linked);
+  const uploadDisabled = !allowedLocal || !driveLinked || mutGuard.disabled || busy !== null;
+  const uploadTitle = !driveLinked
+    ? 'Vincule primero su cuenta de Google Drive antes de subir respaldos.'
+    : rn14Title;
+
   const closeRestore = useCallback(() => {
     setRestoreOpen(false);
     void occlusion?.releaseOcclusion(RESTORE_MODAL_ID);
@@ -89,6 +108,38 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
       setUsbForm({ hardwareSerial: '', volumeSerial: '', label: '' });
       setNotice('USB autorizada registrada para sincronización automática.');
     });
+  };
+
+  const handleDetectUsb = async () => {
+    if (!p.onDetectUsbDrives || detectingUsb) return;
+    setDetectingUsb(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const drives = await p.onDetectUsbDrives();
+      setDetectedDrives(drives);
+      if (drives.length === 0) {
+        setNotice('No se detectaron memorias USB removibles conectadas en este momento.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron consultar unidades USB.');
+    } finally {
+      setDetectingUsb(false);
+    }
+  };
+
+  const handleAuthorizeDetected = async (drive: DetectedUsbDriveDto) => {
+    await runAction(
+      'usb-auto',
+      async () => {
+        await p.onRegisterUsb({
+          hardwareSerial: drive.hardwareSerial,
+          volumeSerial: drive.volumeSerial,
+          label: drive.suggestedLabel,
+        });
+      },
+      `USB "${drive.suggestedLabel}" autorizada para respaldos automáticos.`,
+    );
   };
 
   const modalReady = restoreOpen && (!occlusion || occlusion.isOverlayReady(RESTORE_MODAL_ID));
@@ -132,7 +183,9 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
           <h3 className="text-sm font-bold text-slate-900">2. USB Autorizada en Segundo Plano</h3>
         </div>
         {p.usbDevices.length === 0 ? (
-          <p className="py-3 text-xs text-slate-500">Conecte una USB y registre serial.</p>
+          <p className="py-3 text-xs text-slate-500">
+            Conecte una USB y pulse detectar, o use el ingreso manual avanzado.
+          </p>
         ) : (
           <ul className="mt-2 divide-y divide-slate-200 text-xs">
             {p.usbDevices.map((u) => (
@@ -162,29 +215,20 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
             ))}
           </ul>
         )}
-        {p.canManageUsbAndRestore && (
-          <form onSubmit={handleUsbSubmit} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-4">
-            {USB_INPUTS.map(([key, ph]) => (
-              <input
-                key={key}
-                type="text"
-                placeholder={ph}
-                value={usbForm[key]}
-                onChange={(e) => setUsbForm({ ...usbForm, [key]: e.target.value })}
-                className="rounded-md border border-slate-300 px-2.5 py-1 text-xs"
-              />
-            ))}
-            <button
-              type="submit"
-              data-testid="admin-usb-register-btn"
-              disabled={mutGuard.disabled || busy !== null}
-              title={mutGuard.title}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Registrar USB Autorizada
-            </button>
-          </form>
-        )}
+        <UsbAutoDetectSection
+          usbDevices={p.usbDevices}
+          detectedDrives={detectedDrives}
+          detecting={detectingUsb}
+          busy={busy}
+          canManage={p.canManageUsbAndRestore}
+          disabled={mutGuard.disabled}
+          disabledTitle={mutGuard.title}
+          onDetectUsbDrives={p.onDetectUsbDrives ? handleDetectUsb : undefined}
+          onAuthorizeDetectedDrive={handleAuthorizeDetected}
+          usbForm={usbForm}
+          onChangeUsbForm={setUsbForm}
+          onSubmitManualUsb={handleUsbSubmit}
+        />
       </section>
 
       <section className={BACKUP_CARD}>
@@ -196,35 +240,45 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
                 3. Google Drive OAuth ($0/mes) y Restauración .ccbak
               </p>
               <p className="text-slate-600">
-                {p.driveStatus?.linked
-                  ? `Vinculado: ${p.driveStatus.accountEmail ?? 'Cuenta estudio'}`
-                  : 'Drive sin vincular (acceso limitado a carpeta del estudio)'}
+                {driveLinked
+                  ? `Vinculado: ${p.driveStatus?.accountEmail ?? 'Cuenta estudio'}`
+                  : 'Drive sin vincular (acceso limitado a carpeta del estudio).'}
               </p>
+              {!driveLinked && (
+                <p data-testid="admin-drive-unlinked-note" className="text-[11px] text-amber-800">
+                  Vincule primero su cuenta de Google Drive antes de subir respaldos.
+                </p>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {p.canManageUsbAndRestore && !p.driveStatus?.linked && (
+            {p.canManageUsbAndRestore && !driveLinked && (
               <button
                 type="button"
+                data-testid="admin-drive-link-btn"
                 disabled={mutGuard.disabled || busy !== null}
                 title={mutGuard.title}
-                onClick={() => void runAction('drv-auth', p.onStartDriveAuth)}
-                className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 disabled:opacity-50"
+                onClick={() =>
+                  void runAction(
+                    'drv-auth',
+                    p.onStartDriveAuth,
+                    'Cuenta Google Drive vinculada correctamente.',
+                  )
+                }
+                className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
               >
                 Vincular Drive
               </button>
             )}
             <button
               type="button"
-              disabled={!allowedLocal || mutGuard.disabled || busy !== null}
-              title={rn14Title}
+              data-testid="admin-drive-upload-btn"
+              disabled={uploadDisabled}
+              title={uploadTitle}
               onClick={() =>
-                void runAction('drv-up', async () => {
-                  await p.onUploadDrive();
-                  setNotice('Paquete cifrado subido a Google Drive.');
-                })
+                void runAction('drv-up', p.onUploadDrive, 'Paquete cifrado subido a Google Drive.')
               }
-              className="rounded-lg border border-brand-border bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-text disabled:opacity-50"
+              className="rounded-lg border border-brand-border bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-text disabled:cursor-not-allowed disabled:opacity-50"
             >
               Subir a Drive
             </button>
@@ -253,6 +307,8 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
         </div>
       </section>
 
+      <BackupHistoryTable history={p.history} />
+
       {(error || notice) && (
         <div
           role={error ? 'alert' : 'status'}
@@ -275,6 +331,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
         <RestoreCcbakModal
           busy={busy === 'restore'}
           onCancel={closeRestore}
+          onBrowseCcbak={p.onBrowseCcbak}
           onConfirm={(input) =>
             void runAction('restore', async () => {
               const res = await p.onRestoreCcbak(input);

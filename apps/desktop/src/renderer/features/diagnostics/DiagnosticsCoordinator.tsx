@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Database, FileCheck2, ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import type {
   AuditChainVerifyResultDto,
   AuditLogsListResponse,
@@ -11,13 +11,14 @@ import type {
 } from '@contabcore/shared/contracts/api';
 import {
   createDiagnosticsBridge,
+  type AuditActorOptionDto,
   type AuditLogsQueryInput,
   type DiagnosticsBridge,
   type TechSupportAuthSession,
 } from '../../services/diagnostics-bridge';
+import { formatUserRoleLabel } from '../../services/ui-labels';
 import { AuditChainViewer } from './AuditChainViewer';
 import { SqliteMaintenanceConsole } from './SqliteMaintenanceConsole';
-import { formatUserRoleLabel } from '../../services/ui-labels';
 
 export interface DiagnosticsCoordinatorProps {
   currentUser: AuthUserProfile;
@@ -33,7 +34,7 @@ export function DiagnosticsCoordinator({
   activeRoute,
   isContingencyOffline,
   diagnosticsBridge: providedBridge,
-  onNavigateRoute,
+  onNavigateRoute: _onNavigateRoute,
 }: DiagnosticsCoordinatorProps) {
   const bridge = useMemo(() => providedBridge ?? createDiagnosticsBridge(), [providedBridge]);
 
@@ -44,6 +45,7 @@ export function DiagnosticsCoordinator({
   const [techSession, setTechSession] = useState<TechSupportAuthSession | null>(null);
   const [filters, setFilters] = useState<AuditLogsQueryInput>({ limit: 50, offset: 0 });
   const [logsData, setLogsData] = useState<AuditLogsListResponse | null>(null);
+  const [actorOptions, setActorOptions] = useState<AuditActorOptionDto[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [verifyingChain, setVerifyingChain] = useState(false);
@@ -102,6 +104,30 @@ export function DiagnosticsCoordinator({
   useEffect(() => {
     void loadAuditLogs();
   }, [loadAuditLogs]);
+
+  useEffect(() => {
+    if (!canViewAudit || activeRoute !== 'audit' || !bridge.listAuditActorOptions) {
+      setActorOptions([]);
+      return;
+    }
+    let cancelled = false;
+    void bridge
+      .listAuditActorOptions()
+      .then((list) => {
+        if (cancelled) return;
+        const visible =
+          currentUser.role === 'SUPERADMIN'
+            ? list
+            : list.filter((u) => u.role !== 'SUPERADMIN' && u.role !== 'TECH_SUPPORT');
+        setActorOptions(visible);
+      })
+      .catch(() => {
+        if (!cancelled) setActorOptions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRoute, bridge, canViewAudit, currentUser.role]);
 
   useEffect(() => {
     void loadSqliteStatus();
@@ -194,44 +220,12 @@ export function DiagnosticsCoordinator({
 
   return (
     <div className="flex flex-1 flex-col gap-3">
-      {(canViewAudit || canViewSqlite) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {canViewAudit && (
-            <button
-              type="button"
-              onClick={() => onNavigateRoute?.('audit')}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                activeRoute === 'audit'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <FileCheck2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-              8A Auditoría Inmutable
-            </button>
-          )}
-          {canViewSqlite && (
-            <button
-              type="button"
-              onClick={() => onNavigateRoute?.('sqlite-console')}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                activeRoute === 'sqlite-console'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <Database className="h-3.5 w-3.5" strokeWidth={1.75} />
-              8B Consola Técnica
-            </button>
-          )}
-        </div>
-      )}
-
       {activeRoute === 'audit' ? (
         <AuditChainViewer
           currentUser={currentUser}
           isContingencyOffline={isContingencyOffline}
           logsData={logsData}
+          actorOptions={actorOptions}
           loading={loadingLogs}
           error={auditError}
           filters={filters}

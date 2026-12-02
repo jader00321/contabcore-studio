@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { HardDrive, Network, Palette, ShieldAlert, Upload, Users } from 'lucide-react';
 import type { AuthUserProfile, StudioSettingsPublic } from '@contabcore/shared/contracts/api';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
+import type { PortalsConfigManifest } from '@contabcore/shared/contracts/portals';
 import {
   createAdminBridge,
   type AdminBridgeApi,
@@ -14,7 +15,7 @@ import {
   type PairingCodeDto,
   type ServerAdminStatusDto,
 } from '../../services/admin-bridge';
-import type { DesktopBridge } from '../../services/desktop-bridge';
+import { createDesktopBridge, type DesktopBridge } from '../../services/desktop-bridge';
 import { formatUserRoleLabel } from '../../services/ui-labels';
 import { PairingAndDevicesPanel } from './PairingAndDevicesPanel';
 import { ServerOneClickCard } from './ServerOneClickCard';
@@ -61,9 +62,10 @@ export function AdminCenterCoordinator({
   const isSuperAdmin = currentUser.role === 'SUPERADMIN';
   const isAdminAllowed = isSuperAdmin || currentUser.role === 'OPERATIONAL_ADMIN';
 
+  const desktop = useMemo(() => desktopBridge ?? createDesktopBridge(), [desktopBridge]);
   const bridge = useMemo(
-    () => providedBridge ?? createAdminBridge(undefined, { desktopBridge }),
-    [desktopBridge, providedBridge],
+    () => providedBridge ?? createAdminBridge(undefined, { desktopBridge: desktop }),
+    [desktop, providedBridge],
   );
 
   const visibleTabs = useMemo(
@@ -90,6 +92,7 @@ export function AdminCenterCoordinator({
   const [backupHistory, setBackupHistory] = useState<BackupHistoryEntryDto[]>([]);
   const [usbDevices, setUsbDevices] = useState<AuthorizedUsbDeviceDto[]>([]);
   const [driveStatus, setDriveStatus] = useState<DriveLinkStatusDto | null>(null);
+  const [portalsConfig, setPortalsConfig] = useState<PortalsConfigManifest | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,22 +106,31 @@ export function AdminCenterCoordinator({
     setLoadError(null);
     setLoadingNetwork(true);
     try {
-      const [srv, devs, hist, usbs] = await Promise.all([
+      const [srv, devs, hist, usbs, drv] = await Promise.all([
         bridge.getServerStatus(),
         bridge.listPairedDevices(),
         bridge.listBackupHistory(),
         bridge.listUsbDevices(),
+        bridge.getDriveStatus ? bridge.getDriveStatus().catch(() => null) : Promise.resolve(null),
       ]);
       setServerStatus(srv);
       setDevices(devs);
       setBackupHistory(hist);
       setUsbDevices(usbs);
+      setDriveStatus(drv);
       if (isSuperAdmin) {
         setLoadingUsers(true);
-        const [uList, st] = await Promise.all([bridge.listUsers(), bridge.getStudioSettings()]);
+        const [uList, st, portals] = await Promise.all([
+          bridge.listUsers(),
+          bridge.getStudioSettings(),
+          bridge.getPortalsConfig
+            ? bridge.getPortalsConfig().catch(() => null)
+            : Promise.resolve(null),
+        ]);
         setUsers(uList);
         setSettings(st.settings);
         setLicense(st.license);
+        setPortalsConfig(portals);
         setLoadingUsers(false);
       }
     } catch (err) {
@@ -286,6 +298,34 @@ export function AdminCenterCoordinator({
           settings={settings}
           license={license}
           isContingencyOffline={isContingencyOffline}
+          onSelectDirectory={async (defaultPath) => {
+            const res = await desktop.selectDirectory({
+              title: 'Seleccionar Carpeta Raíz de Descargas',
+              ...(defaultPath ? { defaultPath } : {}),
+            });
+            return res.canceled ? null : res.directoryPath;
+          }}
+          onSelectLogo={async (defaultPath) => {
+            const res = await desktop.selectFile({
+              title: 'Seleccionar Logo Corporativo',
+              mode: 'IMAGE_DATA_URL',
+              ...(defaultPath ? { defaultPath } : {}),
+              filters: [
+                {
+                  name: 'Imágenes corporativas',
+                  extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'],
+                },
+              ],
+            });
+            if (res.canceled) return null;
+            if (res.error) throw new Error(res.error);
+            if (!res.filePath || !res.dataUrl) return null;
+            return { filePath: res.filePath, dataUrl: res.dataUrl };
+          }}
+          onReadLogoPreview={async (filePath) => {
+            const res = await desktop.readImagePreview({ filePath });
+            return res.ok ? res.dataUrl : null;
+          }}
           onSave={async (patch) => setSettings(await bridge.updateStudioSettings(patch))}
           onActivateLicense={async (licContentOrPath) => {
             const result = await bridge.activateLicense(licContentOrPath);
@@ -312,6 +352,17 @@ export function AdminCenterCoordinator({
             const created = await bridge.createLocalBackup('MANUAL_ADMIN_UI');
             setBackupHistory((prev) => [created, ...prev]);
           }}
+          onDetectUsbDrives={() => desktop.listUsbDrives()}
+          onBrowseCcbak={async () => {
+            const res = await desktop.selectFile({
+              title: 'Seleccionar respaldo cifrado .ccbak',
+              mode: 'PATH_ONLY',
+              filters: [{ name: 'Respaldos ContabCore', extensions: ['ccbak'] }],
+            });
+            if (res.canceled) return null;
+            if (res.error) throw new Error(res.error);
+            return res.filePath;
+          }}
           onRegisterUsb={async (input) => {
             const usb = await bridge.registerUsbDevice(input);
             setUsbDevices((prev) => [usb, ...prev]);
@@ -327,9 +378,11 @@ export function AdminCenterCoordinator({
             const res = await bridge.uploadDriveBackup();
             setDriveStatus((prev) => ({
               linked: true,
-              accountEmail: prev?.accountEmail ?? 'estudio@gmail.com',
+              accountEmail: prev?.accountEmail ?? 'Cuenta Google Drive vinculada',
               lastUploadAt: res.uploadedAt,
             }));
+            const freshHist = await bridge.listBackupHistory().catch(() => null);
+            if (freshHist) setBackupHistory(freshHist);
           }}
           onRestoreCcbak={(input) => bridge.restoreFromCcbak(input)}
         />
@@ -338,8 +391,34 @@ export function AdminCenterCoordinator({
       {subTab === 'updates' && isSuperAdmin && (
         <UpdatesAndPortalsPanel
           isContingencyOffline={isContingencyOffline}
+          initialPortalsConfig={portalsConfig}
+          onSelectUpdateArtifact={async () =>
+            desktop.selectFile({
+              title: 'Seleccionar instalador (.exe) o latest.yml',
+              mode: 'UPDATE_ARTIFACT',
+              filters: [{ name: 'Actualización LAN', extensions: ['exe', 'yml', 'yaml'] }],
+            })
+          }
+          onSelectPortalsFile={async () => {
+            const res = await desktop.selectFile({
+              title: 'Seleccionar archivo portals.config.json firmado',
+              mode: 'UTF8_TEXT',
+              filters: [{ name: 'Manifiesto de Portales JSON', extensions: ['json'] }],
+            });
+            if (res.canceled) return null;
+            if (res.error) throw new Error(res.error);
+            if (!res.textContent) throw new Error('El archivo seleccionado está vacío.');
+            return {
+              fileName: res.fileName ?? 'portals.config.json',
+              textContent: res.textContent,
+            };
+          }}
           onAnnounceUpdate={(input) => bridge.announceLanUpdate(input)}
-          onPublishPortals={(manifest) => bridge.publishSignedPortalsConfig(manifest)}
+          onPublishPortals={async (manifest) => {
+            const res = await bridge.publishSignedPortalsConfig(manifest);
+            setPortalsConfig(manifest);
+            return res;
+          }}
         />
       )}
     </div>

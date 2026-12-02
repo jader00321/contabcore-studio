@@ -3,13 +3,16 @@ import type {
   LicenseActivationResult,
   LicenseStatusSnapshot,
 } from '@contabcore/shared/contracts/license';
+import type { PortalsConfigManifest } from '@contabcore/shared/contracts/portals';
 import {
+  buildFallbackPortalsManifest,
   DEFAULT_ADMIN_LICENSE,
   DEFAULT_ADMIN_SETTINGS,
   type AdminBridgeApi,
   type AdminUserRecord,
   type AuthorizedUsbDeviceDto,
   type BackupHistoryEntryDto,
+  type DriveLinkStatusDto,
   type PairedDeviceDto,
   type ServerAdminStatusDto,
 } from './admin-types';
@@ -71,6 +74,7 @@ export function createAdminBridge(
   let stDevs: PairedDeviceDto[] = [];
   let stHist: BackupHistoryEntryDto[] = [];
   let stUsb: AuthorizedUsbDeviceDto[] = [];
+  let stDriveStatus: DriveLinkStatusDto = { linked: false, accountEmail: null, lastUploadAt: null };
 
   const getList = async <T>(path: string, fallback: T[]): Promise<T[]> =>
     live() ? ((await tr.request<{ items: T[] }>('GET', path)).items ?? []) : fallback;
@@ -219,7 +223,24 @@ export function createAdminBridge(
         ? tr.request('POST', '/api/v1/portability/schedules/import', b)
         : { fiscalYear: b.fiscalYear, upsertedCount: b.entries.length },
     createLocalBackup: async (reason) => {
-      if (live()) return tr.request('POST', '/api/v1/backups/local', reason ? { reason } : {});
+      if (live()) {
+        const r = await tr.request<Record<string, unknown>>(
+          'POST',
+          '/api/v1/backups/local',
+          reason ? { reason } : {},
+        );
+        return {
+          id: String(r.id ?? r.backupId ?? `bak-${Date.now()}`),
+          targetType: (r.targetType as BackupHistoryEntryDto['targetType']) ?? 'LOCAL',
+          fileName: String(r.fileName ?? 'contabcore_local.ccbak'),
+          destinationPathOrId: String(r.destinationPathOrId ?? r.filePath ?? r.fileName ?? ''),
+          sizeBytes: Number(r.sizeBytes ?? 0),
+          sha256: String(r.sha256 ?? ''),
+          status: String(r.status ?? 'EXITOSO'),
+          triggerMode: String(r.triggerMode ?? 'MANUAL_SUPERADMIN'),
+          createdAt: String(r.createdAt ?? new Date().toISOString()),
+        };
+      }
       const e = mkStubBackup();
       stHist = [e, ...stHist];
       return e;
@@ -239,16 +260,23 @@ export function createAdminBridge(
     },
     startDriveAuth: async () => {
       if (live()) await tr.request('POST', '/api/v1/backups/drive/auth-url', {});
-      return { linked: true, accountEmail: 'estudio@gmail.com', lastUploadAt: null };
+      stDriveStatus = {
+        linked: true,
+        accountEmail: 'estudio@gmail.com',
+        lastUploadAt: stDriveStatus.lastUploadAt,
+      };
+      return stDriveStatus;
     },
-    uploadDriveBackup: async () =>
+    getDriveStatus: async () =>
       live()
-        ? tr.request('POST', '/api/v1/backups/drive/upload', {})
-        : {
-            fileId: 'drive-file-1',
-            fileName: 'contabcore_drive.ccbak',
-            uploadedAt: new Date().toISOString(),
-          },
+        ? tr.request<DriveLinkStatusDto>('GET', '/api/v1/backups/drive/status')
+        : stDriveStatus,
+    uploadDriveBackup: async () => {
+      if (live()) return tr.request('POST', '/api/v1/backups/drive/upload', {});
+      const uploadedAt = new Date().toISOString();
+      stDriveStatus = { ...stDriveStatus, linked: true, lastUploadAt: uploadedAt };
+      return { fileId: 'drive-file-1', fileName: 'contabcore_drive.ccbak', uploadedAt };
+    },
     restoreFromCcbak: async (i) => {
       if (!live())
         return {
@@ -269,13 +297,28 @@ export function createAdminBridge(
         verifiedSha256: r.sha256 ?? 'verified',
       };
     },
-    announceLanUpdate: async (i) =>
+    announceLanUpdate: async (i) => {
+      if (!live()) return { ok: true, version: i.version, fileName: i.installerPath };
+      if (options?.desktopBridge?.stageLanUpdateArtifact && /[\\/]/.test(i.installerPath)) {
+        const staged = await options.desktopBridge.stageLanUpdateArtifact({
+          version: i.version,
+          sourcePath: i.installerPath,
+          sha512: i.sha512,
+          ...(i.releaseNotes ? { releaseNotes: i.releaseNotes } : {}),
+        });
+        if (!staged.ok) {
+          throw new Error(staged.error ?? 'No se pudo preparar el instalador LAN en updatesDir.');
+        }
+      }
+      return tr.request('POST', '/api/v1/updates/announce', {
+        version: i.version,
+        ...(i.releaseNotes ? { releaseNotes: i.releaseNotes } : {}),
+      });
+    },
+    getPortalsConfig: async () =>
       live()
-        ? tr.request('POST', '/api/v1/updates/announce', {
-            version: i.version,
-            ...(i.releaseNotes ? { releaseNotes: i.releaseNotes } : {}),
-          })
-        : { ok: true, version: i.version, fileName: i.installerPath },
+        ? tr.request<PortalsConfigManifest>('GET', '/api/v1/portals/config')
+        : buildFallbackPortalsManifest(),
     publishSignedPortalsConfig: async (m) => {
       if (!live())
         return { ok: true, configVersion: m.configVersion, portalsCount: m.portals.length };

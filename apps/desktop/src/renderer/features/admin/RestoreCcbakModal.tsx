@@ -3,11 +3,17 @@ import { useState, type FormEvent } from 'react';
 export interface RestoreCcbakModalProps {
   busy: boolean;
   onCancel: () => void;
+  onBrowseCcbak?: () => Promise<string | null>;
   onConfirm: (input: { ccbakPath: string; recoveryKey: string; verifySha256: boolean }) => void;
 }
 
 /** Modal protegido por OverlayOcclusionProvider para restaurar un respaldo cifrado .ccbak. */
-export function RestoreCcbakModal({ busy, onCancel, onConfirm }: RestoreCcbakModalProps) {
+export function RestoreCcbakModal({
+  busy,
+  onCancel,
+  onBrowseCcbak,
+  onConfirm,
+}: RestoreCcbakModalProps) {
   const [ccbakPath, setCcbakPath] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
   const [verifySha256, setVerifySha256] = useState(true);
@@ -33,15 +39,32 @@ export function RestoreCcbakModal({ busy, onCancel, onConfirm }: RestoreCcbakMod
         </h4>
         <label className="mt-3 block text-xs font-medium text-slate-700">
           Ruta archivo .ccbak
-          <input
-            type="text"
-            data-testid="admin-restore-path-input"
-            value={ccbakPath}
-            onChange={(e) => setCcbakPath(e.target.value)}
-            required
-            placeholder="C:\\Backups\\contabcore.ccbak"
-            className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
-          />
+          <div className="mt-1 flex gap-1.5">
+            <input
+              type="text"
+              data-testid="admin-restore-path-input"
+              value={ccbakPath}
+              onChange={(e) => setCcbakPath(e.target.value)}
+              required
+              placeholder="C:\\Backups\\contabcore.ccbak"
+              className="w-full flex-1 rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+            />
+            {onBrowseCcbak && (
+              <button
+                type="button"
+                data-testid="admin-restore-browse-btn"
+                disabled={busy}
+                onClick={() =>
+                  void onBrowseCcbak().then((p) => {
+                    if (p) setCcbakPath(p);
+                  })
+                }
+                className="shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Examinar archivo .ccbak...
+              </button>
+            )}
+          </div>
         </label>
         <label className="mt-2.5 block text-xs font-medium text-slate-700">
           Llave de Recuperación Maestra

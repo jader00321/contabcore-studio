@@ -57,6 +57,16 @@ export class GoogleDriveBackupClient {
       : { linked: false, expiresAtIso: null, scope: null };
   }
 
+  /** Retorna fecha ISO del ultimo respaldo GOOGLE_DRIVE exitoso o null si no existe. */
+  getLastSuccessfulUploadAt(): string | null {
+    const row = this.options.db
+      .prepare(
+        "SELECT created_at FROM backup_history WHERE target_type = 'GOOGLE_DRIVE' AND status IN ('EXITOSO', 'VERIFICADO') ORDER BY created_at DESC LIMIT 1",
+      )
+      .get() as { created_at?: string } | undefined;
+    return row?.created_at ?? null;
+  }
+
   /** Genera URL OAuth 2.0 PKCE S256 para loopback http://127.0.0.1:<port>/callback con scope drive.file. */
   createAuthorizationUrl(params?: { redirectPort?: number; state?: string }) {
     const pkce = buildDrivePkceAuthParams(this.clientId, params);

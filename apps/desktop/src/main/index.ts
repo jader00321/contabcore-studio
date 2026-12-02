@@ -139,6 +139,7 @@ if (!hasSingleInstanceLock) {
       userDataDir,
       appVersion,
       defaultPort: initialCfg.serverPort,
+      enableUsbWatcher: !isSmokeMode,
     });
     const apiProxy = new MainApiProxyService();
     const clipboardGuard = new ClipboardGuard();
@@ -237,6 +238,7 @@ if (!hasSingleInstanceLock) {
 
     let isQuitting = false;
     app.on('before-quit', (event) => {
+      serverRuntimeHost.stopUsbWatcher();
       clipboardGuard.wipeNowIfStillSecret();
       clipboardGuard.dispose();
       portalManager.disposeAll();

@@ -1,16 +1,25 @@
+import { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2, Filter, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  formatAuditEventLabel,
+  getAuditEventCategoryOptionsForRole,
+  isValidIsoCalendarDate,
+  type AuditEventCategory,
+} from '@contabcore/shared';
 import type {
   AuditChainVerifyResultDto,
   AuditLogsListResponse,
   AuthUserProfile,
 } from '@contabcore/shared/contracts/api';
 import { getMutationGuardProps } from '../../services/contingency-guard';
-import type { AuditLogsQueryInput } from '../../services/diagnostics-bridge';
+import type { AuditActorOptionDto, AuditLogsQueryInput } from '../../services/diagnostics-bridge';
+import { formatPeruDateTime, formatUserRoleLabel } from '../../services/ui-labels';
 
 export interface AuditChainViewerProps {
   currentUser: AuthUserProfile;
   isContingencyOffline: boolean;
   logsData: AuditLogsListResponse | null;
+  actorOptions?: readonly AuditActorOptionDto[];
   loading: boolean;
   error: string | null;
   filters: AuditLogsQueryInput;
@@ -21,11 +30,30 @@ export interface AuditChainViewerProps {
   onVerifyChain: () => void;
 }
 
-/** Visor estricto append-only de audit_logs y verificador SHA-256 (Pantalla 8A, sin edicion ni borrado). */
+function limaDateToUtcBoundary(ymd: string, boundary: 'start' | 'end'): string | undefined {
+  const clean = ymd.trim();
+  if (!clean || !isValidIsoCalendarDate(clean)) return undefined;
+  const suffix = boundary === 'start' ? 'T00:00:00.000-05:00' : 'T23:59:59.999-05:00';
+  const parsedMs = Date.parse(`${clean}${suffix}`);
+  return Number.isFinite(parsedMs) ? new Date(parsedMs).toISOString() : undefined;
+}
+
+function utcBoundaryToLimaDate(isoUtc: string | undefined): string {
+  if (!isoUtc) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoUtc)) return isoUtc;
+  const ms = Date.parse(isoUtc);
+  if (!Number.isFinite(ms)) return '';
+  const shifted = new Date(ms - 5 * 3600_000);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${shifted.getUTCFullYear()}-${p2(shifted.getUTCMonth() + 1)}-${p2(shifted.getUTCDate())}`;
+}
+
+/** Visor estricto append-only de audit_logs y verificador SHA-256 (sin edicion ni borrado). */
 export function AuditChainViewer({
   currentUser,
   isContingencyOffline,
   logsData,
+  actorOptions = [],
   loading,
   error,
   filters,
@@ -38,6 +66,14 @@ export function AuditChainViewer({
   const isSuperAdmin = currentUser.role === 'SUPERADMIN';
   const verifyGuard = getMutationGuardProps(isContingencyOffline, 'Verificar integridad');
   const items = logsData?.items ?? [];
+  const categoryOptions = useMemo(
+    () => getAuditEventCategoryOptionsForRole(currentUser.role),
+    [currentUser.role],
+  );
+  const actorNameById = useMemo(
+    () => new Map(actorOptions.map((u) => [u.id, u.fullName])),
+    [actorOptions],
+  );
 
   return (
     <div className="flex flex-1 flex-col gap-3">
@@ -106,7 +142,7 @@ export function AuditChainViewer({
             </p>
             <p className="mt-0.5 text-[11px]">
               {verifyResult.valid
-                ? `Verificación completada: ${verifyResult.verifiedAt}`
+                ? `Verificación completada: ${formatPeruDateTime(verifyResult.verifiedAt)}`
                 : (verifyResult.reason ?? 'Discrepancia de secuencia o integridad en bitácora.')}
             </p>
           </div>
@@ -114,30 +150,92 @@ export function AuditChainViewer({
       )}
 
       <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-300 bg-white p-3 sm:grid-cols-5">
-        {(
-          [
-            ['eventType', 'Evento', 'text', 'TECH_SQLITE_...'],
-            ['from', 'Desde (UTC)', 'date', ''],
-            ['to', 'Hasta (UTC)', 'date', ''],
-            ['actorUserId', 'Actor ID', 'text', 'UUID actor'],
-          ] as const
-        ).map(([field, label, type, placeholder]) => (
-          <label key={field} className="block text-[11px] font-medium text-slate-700">
-            {label}
-            <input
-              type={type}
-              value={filters[field] ?? ''}
-              placeholder={placeholder || undefined}
-              onChange={(e) =>
-                onFiltersChange({ ...filters, [field]: e.target.value || undefined, offset: 0 })
-              }
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1 text-xs"
-            />
-          </label>
-        ))}
+        <label className="block text-[11px] font-medium text-slate-700">
+          Categoría de Evento
+          <select
+            data-testid="audit-filter-category-select"
+            value={filters.eventCategory ?? ''}
+            onChange={(e) =>
+              onFiltersChange({
+                ...filters,
+                eventCategory: (e.target.value || undefined) as AuditEventCategory | undefined,
+                eventType: undefined,
+                offset: 0,
+              })
+            }
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs"
+          >
+            <option value="">Todas las categorías</option>
+            {categoryOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block text-[11px] font-medium text-slate-700">
+          Desde (Hora Perú)
+          <input
+            type="date"
+            data-testid="audit-filter-from-input"
+            value={utcBoundaryToLimaDate(filters.from)}
+            onChange={(e) =>
+              onFiltersChange({
+                ...filters,
+                from: limaDateToUtcBoundary(e.target.value, 'start'),
+                offset: 0,
+              })
+            }
+            className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1 text-xs"
+          />
+        </label>
+
+        <label className="block text-[11px] font-medium text-slate-700">
+          Hasta (Hora Perú)
+          <input
+            type="date"
+            data-testid="audit-filter-to-input"
+            value={utcBoundaryToLimaDate(filters.to)}
+            onChange={(e) =>
+              onFiltersChange({
+                ...filters,
+                to: limaDateToUtcBoundary(e.target.value, 'end'),
+                offset: 0,
+              })
+            }
+            className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1 text-xs"
+          />
+        </label>
+
+        <label className="block text-[11px] font-medium text-slate-700">
+          Usuario / Actor
+          <select
+            data-testid="audit-filter-actor-select"
+            value={filters.actorUserId ?? ''}
+            onChange={(e) =>
+              onFiltersChange({
+                ...filters,
+                actorUserId: e.target.value || undefined,
+                offset: 0,
+              })
+            }
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs"
+          >
+            <option value="">Todos los usuarios</option>
+            <option value="SYSTEM">Sistema (automático)</option>
+            {actorOptions.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.fullName} — {formatUserRoleLabel(u.role)}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <div className="flex items-end">
           <button
             type="button"
+            data-testid="audit-filter-clear-btn"
             onClick={() => onFiltersChange({ limit: 50, offset: 0 })}
             className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
           >
@@ -164,7 +262,7 @@ export function AuditChainViewer({
           <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700">
             <tr>
               <th className="px-3 py-2">Seq</th>
-              <th className="px-3 py-2">Fecha UTC</th>
+              <th className="px-3 py-2">Fecha (Hora Perú)</th>
               <th className="px-3 py-2">Evento</th>
               <th className="px-3 py-2">Actor / Rol</th>
               <th className="px-3 py-2">Resumen</th>
@@ -185,26 +283,35 @@ export function AuditChainViewer({
                 </td>
               </tr>
             ) : (
-              items.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50/70">
-                  <td className="tabular-fiscal whitespace-nowrap px-3 py-2 font-mono font-semibold text-slate-900">
-                    #{row.seq}
-                  </td>
-                  <td className="tabular-fiscal whitespace-nowrap px-3 py-2 font-mono text-[11px] text-slate-600">
-                    {row.createdAt}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] font-semibold text-brand-text">
-                    {row.eventType}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-slate-700">
-                    {row.actorRole ?? 'SISTEMA'}
-                  </td>
-                  <td className="px-3 py-2 text-slate-800">{row.summary}</td>
-                  <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-slate-600">
-                    {row.entryHash.slice(0, 14)}...
-                  </td>
-                </tr>
-              ))
+              items.map((row) => {
+                const actorName = row.actorUserId ? actorNameById.get(row.actorUserId) : null;
+                const roleLabel = row.actorRole
+                  ? formatUserRoleLabel(row.actorRole)
+                  : 'Sistema (automático)';
+                return (
+                  <tr key={row.id} className="hover:bg-slate-50/70">
+                    <td className="tabular-fiscal whitespace-nowrap px-3 py-2 font-mono font-semibold text-slate-900">
+                      #{row.seq}
+                    </td>
+                    <td className="tabular-fiscal whitespace-nowrap px-3 py-2 text-[11px] text-slate-600">
+                      {formatPeruDateTime(row.createdAt)}
+                    </td>
+                    <td
+                      title={row.eventType}
+                      className="px-3 py-2 text-xs font-semibold text-brand-text"
+                    >
+                      {formatAuditEventLabel(row.eventType)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-slate-700">
+                      {actorName ? `${actorName} (${roleLabel})` : roleLabel}
+                    </td>
+                    <td className="px-3 py-2 text-slate-800">{row.summary}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-slate-600">
+                      {row.entryHash.slice(0, 14)}...
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

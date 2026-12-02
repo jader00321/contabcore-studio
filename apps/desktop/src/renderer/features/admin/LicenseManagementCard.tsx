@@ -52,7 +52,10 @@ export function LicenseManagementCard({
   const deviceLimit = maxPairedDevices ?? PLAN_MAX_DEVICES[planTier] ?? 3;
   const guard = getMutationGuardProps(isContingencyOffline, 'Activar o iniciar licencia');
   const showStartTrial =
-    Boolean(onStartTrial) && lifecycleState !== 'ACTIVE' && lifecycleState !== 'TRIAL';
+    Boolean(onStartTrial) &&
+    lifecycleState !== 'PILOT_OPEN' &&
+    lifecycleState !== 'ACTIVE' &&
+    lifecycleState !== 'TRIAL';
   const banners = buildLicenseBanners(license, lifecycleState === 'EXPIRED_READONLY');
 
   const onFilePick = async (e: ChangeEvent<HTMLInputElement>) => {

@@ -242,4 +242,92 @@ describe('F2-S5A Pantalla 8 UI (Auditoria SHA-256 + Consola SQLite TECH_SUPPORT)
     );
     expect(await screen.findByTestId('diagnostics-access-denied')).toBeInTheDocument();
   });
+
+  it('elimina botones 8A/8B duplicados, traduce eventos a espanol/hora Peru y filtra por categoria/usuario/America-Lima (UAT-05B)', async () => {
+    const listAuditLogs = vi.fn().mockResolvedValue({
+      total: 1,
+      limit: 50,
+      offset: 0,
+      items: [
+        {
+          seq: 10,
+          id: '00000000-0000-4000-8000-000000000110',
+          eventType: 'CLIENT_CREATED',
+          actorUserId: WORKER_USER.id,
+          actorRole: 'ACCOUNTANT_WORKER',
+          deviceId: 'pc-01',
+          clientId: 'cli-1',
+          entityType: 'clients',
+          entityId: 'cli-1',
+          summary: 'Empresa registrada',
+          metadataJson: '{}',
+          prevHash: 'a'.repeat(64),
+          entryHash: 'b'.repeat(64),
+          createdAt: '2026-12-01T15:30:00.000Z',
+        },
+      ],
+    });
+    const listAuditActorOptions = vi.fn().mockResolvedValue([
+      {
+        id: SUPERADMIN_USER.id,
+        username: 'jefe',
+        fullName: 'Jefe Estudio',
+        role: 'SUPERADMIN' as const,
+      },
+      {
+        id: WORKER_USER.id,
+        username: 'contador_1',
+        fullName: 'Contador Uno',
+        role: 'ACCOUNTANT_WORKER' as const,
+      },
+    ]);
+
+    const opUser: AuthUserProfile = {
+      ...SUPERADMIN_USER,
+      id: '00000000-0000-4000-8000-000000000003',
+      role: 'OPERATIONAL_ADMIN',
+    };
+    const diagBridge = createDiagnosticsBridge({ listAuditLogs, listAuditActorOptions });
+
+    render(
+      <DiagnosticsCoordinator
+        currentUser={opUser}
+        activeRoute="audit"
+        isContingencyOffline={false}
+        diagnosticsBridge={diagBridge}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /8A Auditoría Inmutable/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /8B Consola Técnica/i })).toBeNull();
+
+    const table = await screen.findByTestId('audit-logs-table');
+    expect(table).toHaveTextContent('Empresa cliente registrada');
+    expect(table).toHaveTextContent('Hora Perú');
+    expect(table).toHaveTextContent('Contador Uno');
+
+    const actorSelect = screen.getByTestId('audit-filter-actor-select');
+    expect(within(actorSelect).queryByText(/Jefe Estudio/)).toBeNull();
+    expect(within(actorSelect).getByText(/Sistema \(automático\)/)).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByTestId('audit-filter-category-select'), 'CLIENTS');
+    fireEvent.change(screen.getByTestId('audit-filter-from-input'), {
+      target: { value: '2026-12-01' },
+    });
+    fireEvent.change(screen.getByTestId('audit-filter-to-input'), {
+      target: { value: '2026-12-01' },
+    });
+    await userEvent.selectOptions(actorSelect, WORKER_USER.id);
+
+    await waitFor(() =>
+      expect(listAuditLogs).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          eventCategory: 'CLIENTS',
+          actorUserId: WORKER_USER.id,
+          from: '2026-12-01T05:00:00.000Z',
+          to: '2026-12-02T04:59:59.999Z',
+        }),
+      ),
+    );
+  });
 });

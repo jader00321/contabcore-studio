@@ -22,7 +22,10 @@ import {
   closeDatabaseCleanly,
   openReadOnlyConnection,
 } from '../../apps/desktop/src/server/db/connection';
-import { signPortalsManifest } from '../../apps/desktop/src/server/portals/default-portals-config';
+import {
+  signPortalsManifest,
+  verifyPortalsConfigSignature,
+} from '../../apps/desktop/src/server/portals/default-portals-config';
 import { createTempWorkspace, type TempWorkspaceHandle } from '../helpers/temp-workspace';
 
 const sha512B64 = (buf: Buffer) => crypto.createHash('sha512').update(buf).digest('base64');
@@ -371,5 +374,43 @@ describe('F2-S3 Servidor LAN /updates/, BootCanaryManager y Hot-Reload Ed25519',
     } finally {
       closeDatabaseCleanly(roDb);
     }
+
+    // Reiniciar servidor en el mismo SQLite y validar persistencia de portals.config.json (UAT-05B)
+    await server.stop();
+    const restarted = await createEmbeddedServer({
+      dbPath,
+      identityDir: rec.ws.resolvePath('identity'),
+      updatesDir: rec.ws.resolvePath('updates'),
+      port: 0,
+      host: '127.0.0.1',
+      enableMdns: false,
+    });
+    rec.server = restarted;
+    const info2 = await restarted.start();
+    const login2 = await req(
+      rec.agent!,
+      `https://127.0.0.1:${info2.port}`,
+      'POST',
+      '/api/v1/auth/login',
+      { username: 'cpa_f2s3', password: 'RolePass#2026!', deviceId: 'srv-main-f2s3' },
+    );
+    expect(login2.status).toBe(200);
+    const tok2 = String(login2.json.token);
+    const persistedRes = await req(
+      rec.agent!,
+      `https://127.0.0.1:${info2.port}`,
+      'GET',
+      '/api/v1/portals/config',
+      undefined,
+      tok2,
+    );
+    expect(persistedRes.status).toBe(200);
+    const persistedManifest = persistedRes.json as unknown as PortalsConfigManifest;
+    expect(persistedManifest.configVersion).toBe('2026.12.01.1');
+    expect(verifyPortalsConfigSignature(persistedManifest, info2.serverIdentityPubPem)).toBe(true);
+    expect(
+      persistedManifest.portals.find((p) => p.portalCode === 'SUNAT_SOL_BUZON')?.loginSteps[0]
+        ?.selectors[0],
+    ).toBe('#txtRucV2');
   });
 });

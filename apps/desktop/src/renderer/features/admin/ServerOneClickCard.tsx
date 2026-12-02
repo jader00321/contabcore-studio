@@ -1,4 +1,15 @@
-import { AlertCircle, Laptop, Loader2, Network, Power, Server, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Laptop,
+  Loader2,
+  Network,
+  Power,
+  Server,
+  ShieldCheck,
+} from 'lucide-react';
 import type { AdminNodeRole, ServerAdminStatusDto } from '../../services/admin-bridge';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { formatNodeRoleLabel } from '../../services/ui-labels';
@@ -31,6 +42,23 @@ export function ServerOneClickCard({
   );
   const toggleDisabled = !isMainServer || guard.disabled || toggling;
   const toggleTitle = !isMainServer ? 'Operación exclusiva de la PC Principal' : guard.title;
+  const [copiedField, setCopiedField] = useState<'lan' | 'tailscale' | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
+
+  const handleCopyIp = (field: 'lan' | 'tailscale', ip: string | null | undefined) => {
+    if (!ip) return;
+    void navigator.clipboard?.writeText(ip);
+    setCopiedField(field);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedField(null), 2000);
+  };
 
   return (
     <section className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
@@ -59,19 +87,61 @@ export function ServerOneClickCard({
 
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
-          <p className="flex items-center gap-1 font-medium text-slate-600">
-            <Network className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
-            IP LAN Oficina
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1 font-medium text-slate-600">
+              <Network className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
+              IP LAN Oficina
+            </p>
+            <button
+              type="button"
+              data-testid="admin-copy-lan-ip-btn"
+              disabled={!status?.lanIp}
+              onClick={() => handleCopyIp('lan', status?.lanIp)}
+              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {copiedField === 'lan' ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-700" />
+                  <span>Copiado</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span>Copiar</span>
+                </>
+              )}
+            </button>
+          </div>
           <p className="tabular-fiscal mt-1 font-mono font-semibold text-slate-900">
             {status?.lanIp ?? 'No detectada'}
           </p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
-          <p className="flex items-center gap-1 font-medium text-slate-600">
-            <Network className="h-3.5 w-3.5 text-teal-700" strokeWidth={1.75} />
-            IP Tailscale ($0/mes)
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1 font-medium text-slate-600">
+              <Network className="h-3.5 w-3.5 text-teal-700" strokeWidth={1.75} />
+              IP Tailscale ($0/mes)
+            </p>
+            <button
+              type="button"
+              data-testid="admin-copy-tailscale-ip-btn"
+              disabled={!status?.tailscaleIp}
+              onClick={() => handleCopyIp('tailscale', status?.tailscaleIp)}
+              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {copiedField === 'tailscale' ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-700" />
+                  <span>Copiado</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span>Copiar</span>
+                </>
+              )}
+            </button>
+          </div>
           <p className="tabular-fiscal mt-1 font-mono font-semibold text-slate-900">
             {status?.tailscaleIp ?? 'Sin interfaz 100.x'}
           </p>

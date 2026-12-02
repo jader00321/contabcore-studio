@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
 import { LicenseManagementCard } from '../../apps/desktop/src/renderer/features/admin/LicenseManagementCard';
@@ -228,5 +228,31 @@ describe('F4-S2 UI Marca Blanca WCAG >= 4.5:1 y Gestion de Licencia 1-Clic', () 
     expect(formatColorFamilyLabel('YELLOW')).toBe('Amarillo');
     expect(formatRowCount(1)).toBe('1 fila');
     expect(formatRowCount(2)).toBe('2 filas');
+  });
+
+  it('oculta Iniciar Evaluacion Gratuita en modo PILOT_OPEN y rehidrata preview de logo Data URL (UAT-05B)', async () => {
+    const onReadLogoPreview = vi.fn().mockResolvedValue('data:image/png;base64,AAABBB');
+    render(
+      <WhiteLabelSettingsForm
+        userRole="SUPERADMIN"
+        settings={{
+          ...DEFAULT_ADMIN_SETTINGS,
+          logoPath: 'C:\\Branding\\logo-estudio.png',
+        }}
+        license={buildSnapshot({ mode: 'PILOT_OPEN', lifecycleState: 'PILOT_OPEN' })}
+        isContingencyOffline={false}
+        onSave={vi.fn().mockResolvedValue(undefined)}
+        onActivateLicense={vi.fn().mockResolvedValue(undefined)}
+        onStartTrial={vi.fn().mockResolvedValue(undefined)}
+        onReadLogoPreview={onReadLogoPreview}
+      />,
+    );
+
+    expect(screen.queryByTestId('license-start-trial-btn')).toBeNull();
+    await waitFor(() =>
+      expect(onReadLogoPreview).toHaveBeenCalledWith('C:\\Branding\\logo-estudio.png'),
+    );
+    const preview = screen.getByTestId('admin-whitelabel-logo-preview');
+    expect(within(preview).getByRole('img')).toHaveAttribute('src', 'data:image/png;base64,AAABBB');
   });
 });

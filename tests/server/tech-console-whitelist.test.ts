@@ -146,6 +146,39 @@ describe('F2-S5A Consola TECH_SUPPORT Whitelist SQLite, Auditoria SHA-256 y Scru
     expect(opTypes).not.toContain('VAULT_SECRET_REVEALED');
     expect(opTypes).not.toContain('TECH_SQLITE_DIAGNOSTIC');
 
+    const bossTechCat = await req(
+      server,
+      'GET',
+      '/api/v1/audit/logs?eventCategory=TECH_MAINTENANCE',
+      undefined,
+      tokens.SUPERADMIN,
+    );
+    expect(bossTechCat.status).toBe(200);
+    expect(
+      (bossTechCat.data.items as Array<{ eventType: string }>).every(
+        (i) => i.eventType === 'TECH_SQLITE_DIAGNOSTIC',
+      ),
+    ).toBe(true);
+    const opTechCat = await req(
+      server,
+      'GET',
+      '/api/v1/audit/logs?eventCategory=TECH_MAINTENANCE',
+      undefined,
+      tokens.OPERATIONAL_ADMIN,
+    );
+    expect(opTechCat.status).toBe(200);
+    expect(opTechCat.data.items).toEqual([]);
+    const opClientsCat = await req(
+      server,
+      'GET',
+      '/api/v1/audit/logs?eventCategory=CLIENTS',
+      undefined,
+      tokens.OPERATIONAL_ADMIN,
+    );
+    expect(
+      (opClientsCat.data.items as Array<{ eventType: string }>).map((i) => i.eventType),
+    ).toContain('CLIENT_CREATED');
+
     for (const r of ['ACCOUNTANT_WORKER', 'TRUSTED_REMOTE_ADMIN', 'TECH_SUPPORT'] as const) {
       expect((await req(server, 'GET', '/api/v1/audit/logs', undefined, tokens[r])).status).toBe(
         403,

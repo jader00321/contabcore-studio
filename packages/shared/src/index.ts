@@ -13,3 +13,4 @@ export * from './contracts/api';
 export * from './contracts/hierarchy';
 export * from './contracts/operations';
 export * from './contracts/realtime';
+export * from './audit/audit-event-catalog';

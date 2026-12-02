@@ -74,7 +74,7 @@ export function PairingAndDevicesPanel({
           disabled={genGuard.disabled || generatingCode}
           title={genGuard.title}
           onClick={() => void onGenerateCode()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {generatingCode ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
