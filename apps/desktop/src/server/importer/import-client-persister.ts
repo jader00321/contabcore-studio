@@ -11,6 +11,13 @@ const SQL_UPDATE_CLIENT =
 const SQL_HIST =
   'INSERT INTO client_lifecycle_history (id, client_id, previous_status, new_status, posible_retorno_snapshot, reason, changed_by, changed_at, sync_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
 
+function cleanVaultToken(v: string | null | undefined): string | null {
+  if (typeof v !== 'string') return null;
+  const trimmed = v.trim();
+  if (!trimmed || trimmed === '-') return null;
+  return trimmed;
+}
+
 function isBlankSemantic(v: unknown): boolean {
   return (
     v === null ||
@@ -278,15 +285,21 @@ export function persistSingleClient(
       op.kind === 'UPSERT'
         ? (db
             .prepare(
-              'SELECT id, length(secret_ciphertext) AS ct_len FROM vault_entries WHERE client_id=? AND portal_code=? ORDER BY updated_at DESC LIMIT 1',
+              'SELECT id, username_plain, label, length(secret_ciphertext) AS ct_len FROM vault_entries WHERE client_id=? AND portal_code=? ORDER BY updated_at DESC LIMIT 1',
             )
-            .get(clientId, v.portalCode) as { id: string; ct_len: number } | undefined)
+            .get(clientId, v.portalCode) as
+            | { id: string; username_plain: string | null; label: string; ct_len: number }
+            | undefined)
         : undefined;
-    if (exVault && v.plaintextSecret === '' && exVault.ct_len > 0) {
-      if (v.usernamePlain)
+    const mergedUser =
+      cleanVaultToken(v.usernamePlain) ?? cleanVaultToken(exVault?.username_plain) ?? null;
+    const incomingSecret = cleanVaultToken(v.plaintextSecret) ?? '';
+    if (exVault && incomingSecret === '' && exVault.ct_len > 0) {
+      if (mergedUser !== exVault.username_plain) {
         db.prepare(
-          'UPDATE vault_entries SET username_plain = COALESCE(username_plain, ?), updated_at = ?, sync_seq = ? WHERE id = ?',
-        ).run(v.usernamePlain, nowIso, nextSyncSeq(db), exVault.id);
+          'UPDATE vault_entries SET username_plain = ?, updated_at = ?, updated_by = ?, sync_seq = ? WHERE id = ?',
+        ).run(mergedUser, nowIso, actor.userId, nextSyncSeq(db), exVault.id);
+      }
       continue;
     }
     const vaultId = exVault?.id ?? crypto.randomUUID();
@@ -294,9 +307,9 @@ export function persistSingleClient(
       id: vaultId,
       clientId,
       portalCode: v.portalCode,
-      label: v.label,
-      usernamePlain: v.usernamePlain,
-      plaintextSecret: v.plaintextSecret,
+      label: v.label || exVault?.label || v.portalCode,
+      usernamePlain: mergedUser,
+      plaintextSecret: incomingSecret,
       healthStatus: 'SIN_VERIFICAR',
       updatedBy: actor.userId,
       nowIso,

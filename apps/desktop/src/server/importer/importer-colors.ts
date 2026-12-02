@@ -15,6 +15,26 @@ const THEME_BASE_HEX: Record<number, string> = {
   9: 'F79646',
 };
 
+/** Convierte indice de columna 1-based a letra de columna Excel (1 -> A, 27 -> AA). */
+export function toExcelColumnLetter(columnIndex: number): string {
+  let n = Math.max(1, Math.floor(columnIndex));
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+/** Formatea una fecha Excel a ISO YYYY-MM-DD descartando epocas invalidas (< 1950 o > 2100). */
+export function formatSafeExcelDate(date: Date): string {
+  if (Number.isNaN(date.getTime())) return '';
+  const year = date.getUTCFullYear();
+  if (year < 1950 || year > 2100) return '';
+  return date.toISOString().slice(0, 10);
+}
+
 export function normalizeHeaderText(raw: string): string {
   return sanitizeInvisibleSpaces(raw)
     .normalize('NFD')
@@ -29,7 +49,7 @@ export function readCellTextRaw(cell: ExcelJS.Cell): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string') return v;
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (v instanceof Date) return formatSafeExcelDate(v);
   if (typeof v === 'object') {
     if ('richText' in v && Array.isArray(v.richText)) {
       return v.richText.map((r) => r.text ?? '').join('');
@@ -39,7 +59,7 @@ export function readCellTextRaw(cell: ExcelJS.Cell): string {
       const r = v.result;
       if (r === null || r === undefined) return '';
       if (typeof r === 'object' && 'error' in r) return '';
-      if (r instanceof Date) return r.toISOString().slice(0, 10);
+      if (r instanceof Date) return formatSafeExcelDate(r);
       return String(r);
     }
     if ('error' in v) return '';

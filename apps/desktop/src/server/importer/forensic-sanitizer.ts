@@ -7,8 +7,10 @@ import {
   type VaultPortalCode,
 } from '@contabcore/shared';
 import ExcelJS from 'exceljs';
+import { remapColumnsForSubTable } from './column-mapper';
 import {
   detectDividerMarker,
+  formatSafeExcelDate,
   getRowDominantFill,
   isDigitSeparatorRow,
   normalizeHeaderText,
@@ -16,6 +18,7 @@ import {
 } from './importer-colors';
 import type {
   ForensicSanitizationResult,
+  OmittedTitleSeparatorItem,
   RescuedNoteItem,
   SanitizedImportRow,
   SanitizedVaultSecretItem,
@@ -26,10 +29,16 @@ import type {
   WorkbookInspectionResult,
 } from './importer-types';
 import {
-  normalizeDateToken,
+  applyDirectTaxSummaryToken,
   normalizeRegimen,
   parseOverloadedObservations,
+  type DirectTaxSummaryAccumulator,
 } from './observation-tokenizer';
+import {
+  detectRepeatedSubHeaderAtRow,
+  isMergedSlaveCell,
+  isTitleOnlySeparatorRow,
+} from './subtable-header-detector';
 
 export * from './observation-tokenizer';
 
@@ -78,7 +87,7 @@ function unwrapCell(cell: ExcelJS.Cell): {
   if (typeof v === 'number' || typeof v === 'boolean')
     return { raw: String(v), hadFormula: false, formulaError: null };
   if (v instanceof Date)
-    return { raw: v.toISOString().slice(0, 10), hadFormula: false, formulaError: null };
+    return { raw: formatSafeExcelDate(v), hadFormula: false, formulaError: null };
   if (typeof v === 'object') {
     if ('error' in v) return { raw: '', hadFormula: true, formulaError: String(v.error) };
     if ('formula' in v || 'sharedFormula' in v || cell.type === ExcelJS.ValueType.Formula) {
@@ -87,7 +96,7 @@ function unwrapCell(cell: ExcelJS.Cell): {
       if (typeof r === 'object' && 'error' in r)
         return { raw: '', hadFormula: true, formulaError: String(r.error) };
       if (r instanceof Date)
-        return { raw: r.toISOString().slice(0, 10), hadFormula: true, formulaError: null };
+        return { raw: formatSafeExcelDate(r), hadFormula: true, formulaError: null };
       const str = String(r);
       return EXCEL_ERR_TOKENS.has(str.trim().toUpperCase())
         ? { raw: '', hadFormula: true, formulaError: str.trim().toUpperCase() }
@@ -113,6 +122,17 @@ function mapSourceSheet(profile: SheetProfile): SanitizedImportRow['sourceSheet'
   return 'PRINCIPAL';
 }
 
+const DIRECT_TAX_TARGETS = new Set([
+  'fecha_inicio',
+  'sire_afecto',
+  'acreditacion_mype_fecha',
+  'pdt_710_estado',
+  'renta_anual_monto',
+  'beneficiario_final',
+  'fraccionamiento_info',
+  'es_prico',
+]);
+
 /** Aplica el saneamiento forense completo de DOC-04 §8 (los 7 defectos) sobre las hojas configuradas. */
 export function runForensicSanitization(
   workbook: ExcelJS.Workbook,
@@ -123,6 +143,7 @@ export function runForensicSanitization(
   const dniFixes = options?.dniFixConfirmations ?? {};
   const rows: SanitizedImportRow[] = [];
   const allWarnings: SanitizerWarning[] = [];
+  const omittedTitleSeparators: OmittedTitleSeparatorItem[] = [];
   const metrics: SanitizerMetrics = {
     totalRowsRead: 0,
     commentsRescued: 0,
@@ -141,8 +162,10 @@ export function runForensicSanitization(
     if (!ws) continue;
 
     const useColors = cfg?.useColorRules ?? true;
-    const cols = cfg?.columns ?? sheetMeta.columns;
-    const maxCol = Math.max(ws.columnCount || 0, cols.length, 1);
+    const baseCols = cfg?.columns ?? sheetMeta.columns;
+    let activeCols = baseCols;
+    let hybridFallbackSecretCols: number[] = [];
+    const maxCol = Math.max(ws.columnCount || 0, baseCols.length, 1);
     const effectiveDataStartRow =
       cfg?.headerRowIndex !== undefined
         ? (cfg.subHeaderRowIndex ?? cfg.headerRowIndex) + 1
@@ -151,13 +174,30 @@ export function runForensicSanitization(
       ? normalizeHeaderText(cfg.extraDividerRule.text)
       : '';
     let blockStatus: ClientLifecycleStatus | null = null;
+    let isolatedBajaStatus: ClientLifecycleStatus | null = null;
 
     for (let r = effectiveDataStartRow; r <= ws.rowCount; r++) {
+      const subHdr = detectRepeatedSubHeaderAtRow(ws, r, maxCol);
+      if (subHdr) {
+        const remapped = remapColumnsForSubTable(
+          ws,
+          subHdr.headers,
+          r + subHdr.consumedRows,
+          baseCols,
+        );
+        activeCols = remapped.cols;
+        hybridFallbackSecretCols = remapped.hybridFallbackSecretCols;
+        isolatedBajaStatus = null;
+        r += subHdr.consumedRows - 1;
+        continue;
+      }
+
       const row = ws.getRow(r);
       const fill = getRowDominantFill(row, maxCol);
       const marker = detectDividerMarker(row, maxCol);
       if (marker) {
         blockStatus = marker.targetStatus;
+        isolatedBajaStatus = null;
         continue;
       }
       if (extraDividerNeedle && cfg?.extraDividerRule) {
@@ -172,6 +212,7 @@ export function runForensicSanitization(
           joinedRowText.includes(extraDividerNeedle)
         ) {
           blockStatus = cfg.extraDividerRule.targetStatus;
+          isolatedBajaStatus = null;
           continue;
         }
       }
@@ -201,8 +242,19 @@ export function runForensicSanitization(
       let plameRaw = '';
       let telefono: string | null = null;
       let direccion: string | null = null;
-      let fechaInicio: string | null = null;
       let cuentasBancarias: string | null = null;
+      const summaryAcc: DirectTaxSummaryAccumulator = {
+        fechaInicio: null,
+        sireAfecto: false,
+        sireDesde: null,
+        mypeFecha: null,
+        pdt710: null,
+        rentaAnual: null,
+        beneficiarioFinal: false,
+        fracc: null,
+        esPrico: false,
+      };
+      let hybridSecretFallback: string | null = null;
       let hasAnyContent = false;
 
       for (let c = 1; c <= maxCol; c++) {
@@ -226,11 +278,19 @@ export function runForensicSanitization(
             sheet: ws.name,
             rowNumber: r,
             cell: cell.address,
-            detail: `Error de formula ${unwrapped.formulaError} descartado en ${ws.name}!${cell.address}`,
+            detail: `Error de fórmula ${unwrapped.formulaError} descartado en ${ws.name}!${cell.address}`,
           });
         }
-        const rule = cols.find((m) => m.columnIndex === c);
-        if (!rule || rule.target === 'ignore' || !unwrapped.raw) continue;
+        if (isMergedSlaveCell(cell, r, c)) continue;
+        const rule = activeCols.find((m) => m.columnIndex === c);
+        if (!rule || rule.target === 'ignore') {
+          if (hybridFallbackSecretCols.includes(c) && unwrapped.raw) {
+            const candidate = cleanControlSpaces(unwrapped.raw).value;
+            if (candidate) hybridSecretFallback = hybridSecretFallback ?? candidate;
+          }
+          continue;
+        }
+        if (!unwrapped.raw) continue;
         hasAnyContent = true;
 
         const cleaned = cleanControlSpaces(unwrapped.raw);
@@ -257,11 +317,20 @@ export function runForensicSanitization(
         else if (rule.target === 'plame_mode') plameRaw = val;
         else if (rule.target === 'telefono') telefono = val;
         else if (rule.target === 'direccion') direccion = val;
-        else if (rule.target === 'fecha_inicio') fechaInicio = normalizeDateToken(val) ?? val;
         else if (rule.target === 'cuentas_bancarias') cuentasBancarias = val;
-        else if (rule.target === 'estado_raw' || rule.target === 'observations_overloaded')
+        else if (DIRECT_TAX_TARGETS.has(rule.target)) {
+          const noteFromSummary = applyDirectTaxSummaryToken(rule.target, val, summaryAcc);
+          if (noteFromSummary) {
+            rowNotes.push({
+              noteType: 'OPERATIONAL',
+              originSheet: ws.name,
+              originCell: cell.address,
+              content: noteFromSummary,
+            });
+          }
+        } else if (rule.target === 'estado_raw' || rule.target === 'observations_overloaded') {
           obsChunks.push(val);
-        else if (rule.target.startsWith('vault:')) {
+        } else if (rule.target.startsWith('vault:')) {
           const [, portalStr, kind] = rule.target.split(':');
           const portal = portalStr as VaultPortalCode;
           const entry = vaultAcc.get(portal) ?? { label: portal, user: null, secret: null };
@@ -280,6 +349,31 @@ export function runForensicSanitization(
       }
 
       if (!hasAnyContent || (!razonSocial && !rucRaw && rowNotes.length === 0)) continue;
+
+      if (!rucRaw && rowNotes.length === 0) {
+        const titleCheck = isTitleOnlySeparatorRow(row, r, maxCol, activeCols);
+        if (titleCheck.isTitleOnly) {
+          omittedTitleSeparators.push({
+            sheetName: ws.name,
+            rowNumber: r,
+            text: titleCheck.titleText,
+          });
+          isolatedBajaStatus = titleCheck.isIsolatedBaja ? 'BAJA_DEFINITIVA' : null;
+          continue;
+        }
+      }
+
+      if (hybridSecretFallback) {
+        const solEntry = vaultAcc.get('SUNAT_SOL') ?? {
+          label: 'SUNAT_SOL',
+          user: null,
+          secret: null,
+        };
+        if (!solEntry.secret) {
+          solEntry.secret = hybridSecretFallback;
+          vaultAcc.set('SUNAT_SOL', solEntry);
+        }
+      }
 
       metrics.totalRowsRead++;
       const rowKey = `${ws.name}:${r}`;
@@ -342,12 +436,20 @@ export function runForensicSanitization(
         if (fixedDniUser) sunatDniEntry.user = fixedDniUser;
       }
 
+      const explicitColorStatus: ClientLifecycleStatus | null = useColors
+        ? colorAction && colorAction !== 'NONE'
+          ? colorAction
+          : colorAction === undefined && fill.family === 'YELLOW'
+            ? profile === 'EN_TRAMITE'
+              ? 'EN_TRAMITE'
+              : 'ACTIVO'
+            : null
+        : null;
       let lifecycleStatus: ClientLifecycleStatus =
         profile === 'EN_TRAMITE' || !rucValid ? 'EN_TRAMITE' : 'ACTIVO';
       if (blockStatus) lifecycleStatus = blockStatus;
-      else if (useColors && colorAction && colorAction !== 'NONE') lifecycleStatus = colorAction;
-      else if (useColors && colorAction === undefined && fill.family === 'YELLOW')
-        lifecycleStatus = profile === 'EN_TRAMITE' ? 'EN_TRAMITE' : 'ACTIVO';
+      else if (explicitColorStatus) lifecycleStatus = explicitColorStatus;
+      else if (isolatedBajaStatus) lifecycleStatus = isolatedBajaStatus;
       if (obsParsed.lifecycleHint) lifecycleStatus = obsParsed.lifecycleHint;
       const posibleRetorno = lifecycleStatus === 'SUSPENDIDO_TEMPORAL' && obsParsed.posibleRetorno;
 
@@ -378,6 +480,7 @@ export function runForensicSanitization(
         rowNumber: r,
         sourceSheet: mapSourceSheet(profile),
         ruc: rucValid ? rucRaw : null,
+        rawRucValue: rucRaw || null,
         rucStatus,
         razonSocial: razonSocial || `CONTRIBUYENTE SIN NOMBRE (${ws.name}:${r})`,
         nombreComercial,
@@ -394,17 +497,17 @@ export function runForensicSanitization(
           obsParsed.plameMode ??
           (plameRaw ? parseOverloadedObservations(plameRaw).plameMode : null) ??
           'NO',
-        sireAfecto: obsParsed.sireAfecto,
-        sireAfectoDesde: obsParsed.sireAfectoDesde,
-        acreditacionMypeFecha: obsParsed.acreditacionMypeFecha,
-        pdt710Estado: obsParsed.pdt710Estado ?? 'NO_APLICA',
-        rentaAnualMonto: obsParsed.rentaAnualMonto,
-        beneficiarioFinal: obsParsed.beneficiarioFinal,
-        fraccionamientoInfo: obsParsed.fraccionamientoInfo,
-        esPrico: obsParsed.esPrico,
+        sireAfecto: summaryAcc.sireAfecto || obsParsed.sireAfecto,
+        sireAfectoDesde: summaryAcc.sireDesde ?? obsParsed.sireAfectoDesde,
+        acreditacionMypeFecha: summaryAcc.mypeFecha ?? obsParsed.acreditacionMypeFecha,
+        pdt710Estado: summaryAcc.pdt710 ?? obsParsed.pdt710Estado ?? 'NO_APLICA',
+        rentaAnualMonto: summaryAcc.rentaAnual ?? obsParsed.rentaAnualMonto,
+        beneficiarioFinal: summaryAcc.beneficiarioFinal || obsParsed.beneficiarioFinal,
+        fraccionamientoInfo: summaryAcc.fracc ?? obsParsed.fraccionamientoInfo,
+        esPrico: summaryAcc.esPrico || obsParsed.esPrico,
         direccion,
         telefono,
-        fechaInicio,
+        fechaInicio: summaryAcc.fechaInicio,
         cuentasBancarias,
         fillHex: fill.hex,
         tags: obsParsed.tags,
@@ -415,5 +518,5 @@ export function runForensicSanitization(
       });
     }
   }
-  return { rows, metrics, warnings: allWarnings };
+  return { rows, metrics, warnings: allWarnings, omittedTitleSeparators };
 }

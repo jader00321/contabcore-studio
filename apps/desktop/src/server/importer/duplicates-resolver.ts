@@ -6,6 +6,7 @@ import {
   loadExistingClientsByRuc,
   toSideViewFromDb,
 } from './existing-client-snapshot';
+import { classifyHexColor } from './importer-colors';
 import type {
   DryRunPlanResult,
   DuplicateAction,
@@ -32,9 +33,64 @@ const STATUS_PRIORITY: Record<ClientLifecycleStatus, number> = {
   BAJA_DEFINITIVA: 1,
 };
 
+function cleanVaultToken(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === '-') return null;
+  return trimmed;
+}
+
+function mergeVaultEntriesFieldByField(
+  ranked: readonly SanitizedImportRow[],
+): SanitizedVaultSecretItem[] {
+  const byPortal = new Map<
+    VaultPortalCode,
+    Array<{ row: SanitizedImportRow; item: SanitizedVaultSecretItem }>
+  >();
+  for (const row of ranked) {
+    for (const item of row.vaultItems) {
+      const list = byPortal.get(item.portalCode) ?? [];
+      list.push({ row, item });
+      byPortal.set(item.portalCode, list);
+    }
+  }
+  const score = (row: SanitizedImportRow, item: SanitizedVaultSecretItem) => {
+    const activeScore =
+      row.lifecycleStatus === 'ACTIVO' ? 10 : STATUS_PRIORITY[row.lifecycleStatus];
+    const userScore = cleanVaultToken(item.usernamePlain) ? 2 : 0;
+    const secretScore = cleanVaultToken(item.plaintextSecret) ? 2 : 0;
+    return activeScore * 10 + userScore + secretScore;
+  };
+
+  const merged: SanitizedVaultSecretItem[] = [];
+  for (const [portalCode, candidates] of byPortal.entries()) {
+    const ordered = [...candidates].sort((a, b) => score(b.row, b.item) - score(a.row, a.item));
+    let usernamePlain: string | null = null;
+    let plaintextSecret = '';
+    let label: string = portalCode;
+    for (const c of ordered) {
+      if (usernamePlain === null) {
+        const u = cleanVaultToken(c.item.usernamePlain);
+        if (u) usernamePlain = u;
+      }
+      if (!plaintextSecret) {
+        const s = cleanVaultToken(c.item.plaintextSecret);
+        if (s) plaintextSecret = s;
+      }
+      if (label === portalCode && c.item.label) label = c.item.label;
+    }
+    if (usernamePlain !== null || plaintextSecret !== '') {
+      merged.push({ portalCode, label, usernamePlain, plaintextSecret });
+    }
+  }
+  return merged;
+}
+
 function toSideView(row: SanitizedImportRow): DuplicateSideBySideRecord {
   return {
-    originLabel: `Fila ${row.rowNumber} Hoja ${row.sheetName}${row.fillHex ? ` [${row.fillHex}]` : ''}`,
+    originLabel: `Fila ${row.rowNumber} · Hoja ${row.sheetName}`,
+    fillHex: row.fillHex,
+    fillFamily: classifyHexColor(row.fillHex),
     razonSocial: row.razonSocial,
     lifecycleStatus: row.lifecycleStatus,
     posibleRetorno: row.posibleRetorno,
@@ -99,18 +155,7 @@ function mergeRowsIntelligent(rows: SanitizedImportRow[]): SanitizedImportRow {
     }
     return null;
   };
-  const vaultMap = new Map<VaultPortalCode, SanitizedVaultSecretItem>();
-  for (const r of ranked) {
-    for (const v of r.vaultItems) {
-      const prev = vaultMap.get(v.portalCode);
-      if (!prev) {
-        vaultMap.set(v.portalCode, { ...v });
-        continue;
-      }
-      if (!prev.usernamePlain && v.usernamePlain) prev.usernamePlain = v.usernamePlain;
-      if (!prev.plaintextSecret && v.plaintextSecret) prev.plaintextSecret = v.plaintextSecret;
-    }
-  }
+  const vaultItems = mergeVaultEntriesFieldByField(ranked);
   const seenNotes = new Set<string>();
   const mergedNotes: RescuedNoteItem[] = [];
   for (const r of rows) {
@@ -154,7 +199,7 @@ function mergeRowsIntelligent(rows: SanitizedImportRow[]): SanitizedImportRow {
       base.lifecycleStatus === 'SUSPENDIDO_TEMPORAL' && ranked.some((r) => r.posibleRetorno),
     tags: Array.from(tagSet),
     notes: mergedNotes,
-    vaultItems: Array.from(vaultMap.values()),
+    vaultItems,
     customValues: Array.from(customMap.values()),
   };
 }
@@ -187,6 +232,7 @@ export function buildImportDryRunPlan(
       razonSocial: row.razonSocial,
       sourceSheet: row.sourceSheet,
       reason: row.rucStatus === 'INVALID_MOD11' ? 'INVALID_MOD11' : 'MISSING',
+      rawRucValue: row.rawRucValue ?? null,
       resolution: res,
     });
     if (!res) continue;
@@ -302,6 +348,7 @@ export function buildImportDryRunPlan(
       duplicateGroups,
       pendingRucRows,
       warnings: sanitized.warnings,
+      omittedTitleSeparators: sanitized.omittedTitleSeparators ?? [],
     },
     operations,
   };

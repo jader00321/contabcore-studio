@@ -19,6 +19,13 @@ export type ImpliedTargetField =
   | 'dni_titular'
   | 'regimen'
   | 'plame_mode'
+  | 'sire_afecto'
+  | 'acreditacion_mype_fecha'
+  | 'pdt_710_estado'
+  | 'renta_anual_monto'
+  | 'beneficiario_final'
+  | 'fraccionamiento_info'
+  | 'es_prico'
   | 'estado_raw'
   | 'observations_overloaded'
   | 'telefono'
@@ -31,6 +38,7 @@ export type ImpliedTargetField =
 
 export interface ColumnMappingRule {
   columnIndex: number;
+  columnLetter?: string;
   rawHeader: string;
   normalizedHeader: string;
   target: ImpliedTargetField;
@@ -66,6 +74,7 @@ export interface SheetInspectionReport {
   subHeaderRowIndex: number | null;
   dataStartRow: number;
   totalRows: number;
+  dataRowCount?: number;
   previewRows: Array<{
     rowNumber: number;
     values: string[];
@@ -76,6 +85,8 @@ export interface SheetInspectionReport {
   colorPalette: ColorRuleSummary[];
   redSeparatorRows: number[];
   digitSeparatorRows: number[];
+  repeatedHeaderRows?: number[];
+  titleOnlySeparatorRows?: number[];
   dividerMarkers: DividerMarkerSummary[];
 }
 
@@ -143,6 +154,7 @@ export interface SanitizedImportRow {
   rowNumber: number;
   sourceSheet: 'PRINCIPAL' | 'EN_TRAMITE' | 'RTA_4TA' | 'OTRO_ESTUDIO';
   ruc: string | null;
+  rawRucValue?: string | null;
   rucStatus: 'VALID' | 'MISSING' | 'INVALID_MOD11';
   razonSocial: string;
   nombreComercial: string | null;
@@ -187,10 +199,17 @@ export interface SanitizerMetrics {
   dniSevenDigitAlerts: number;
 }
 
+export interface OmittedTitleSeparatorItem {
+  sheetName: string;
+  rowNumber: number;
+  text: string;
+}
+
 export interface ForensicSanitizationResult {
   rows: SanitizedImportRow[];
   metrics: SanitizerMetrics;
   warnings: SanitizerWarning[];
+  omittedTitleSeparators?: OmittedTitleSeparatorItem[];
 }
 
 export type DuplicateAction =
@@ -211,6 +230,8 @@ export type RucPendingResolution =
 
 export interface DuplicateSideBySideRecord {
   originLabel: string;
+  fillHex?: string | null;
+  fillFamily?: FillColorFamily | null;
   razonSocial: string;
   lifecycleStatus: ClientLifecycleStatus;
   posibleRetorno: boolean;
@@ -252,6 +273,7 @@ export interface PendingRucRowReport {
   razonSocial: string;
   sourceSheet: SanitizedImportRow['sourceSheet'];
   reason: 'MISSING' | 'INVALID_MOD11';
+  rawRucValue?: string | null;
   resolution: RucPendingResolution | null;
 }
 
@@ -278,6 +300,7 @@ export interface DryRunReport {
   duplicateGroups: DuplicateGroupReport[];
   pendingRucRows: PendingRucRowReport[];
   warnings: SanitizerWarning[];
+  omittedTitleSeparators?: OmittedTitleSeparatorItem[];
 }
 
 export interface DryRunPlanResult {

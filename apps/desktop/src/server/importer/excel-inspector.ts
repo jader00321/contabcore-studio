@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { sanitizeInvisibleSpaces } from '@contabcore/shared';
 import ExcelJS from 'exceljs';
-import { suggestColumnTarget } from './column-mapper';
+import { resolveSheetColumnMappings } from './column-mapper';
 import {
   detectDividerMarker,
   getRowDominantFill,
@@ -9,6 +9,15 @@ import {
   normalizeHeaderText,
   readCellTextRaw,
 } from './importer-colors';
+import {
+  containsSensitiveSecretText,
+  detectRepeatedSubHeaderAtRow,
+  isTitleOnlySeparatorRow,
+  isTwoLevelSubHeaderRow,
+  readCellPropagatingRowMerge,
+  readOwnCellText,
+  SUBHEADER_KEYWORDS,
+} from './subtable-header-detector';
 import type {
   ColorRuleSummary,
   ColumnMappingRule,
@@ -68,20 +77,6 @@ const HEADER_KW = [
   'PRICO',
   'PDT',
   'MYPE',
-];
-const SUBHEADER_KW = [
-  'USUARIO',
-  'USER',
-  'CLAVE',
-  'PASSWORD',
-  'PASS',
-  'CONTRASENA',
-  'EMAIL',
-  'CORREO',
-  'ACCESO',
-  'CUENTA',
-  'MODO',
-  'LINK',
 ];
 const GROUP_KW = [
   'AFP',
@@ -161,14 +156,6 @@ function rowTextForHeader(row: ExcelJS.Row, col: number): string {
   return normalizeHeaderText(readCellTextRaw(cell));
 }
 
-function readCellTextPropagatingRowMerge(row: ExcelJS.Row, col: number, rowNum: number): string {
-  const cell = row.getCell(col);
-  if (cell.isMerged && cell.master && Number(cell.master.row) === rowNum) {
-    return sanitizeInvisibleSpaces(readCellTextRaw(cell.master));
-  }
-  return sanitizeInvisibleSpaces(readCellTextRaw(cell));
-}
-
 function isSecretColumnLike(col: ColumnMappingRule): boolean {
   if (col.target.endsWith(':secret')) return true;
   if (col.target !== 'ignore' && !col.target.startsWith('custom:')) return false;
@@ -219,7 +206,7 @@ function detectHeaderStructure(
         if (!txt) continue;
         nonEmpty++;
         if (HEADER_KW.some((k) => txt.includes(k))) score += 2;
-        if (SUBHEADER_KW.some((k) => txt === k || txt.includes(k))) score += 1;
+        if (SUBHEADER_KEYWORDS.some((k) => txt === k || txt.includes(k))) score += 1;
       }
       if (nonEmpty <= 1 && score < 3) continue;
       if (score > bestScore) {
@@ -229,19 +216,8 @@ function detectHeaderStructure(
     }
 
     const nextRow = bestRow + 1;
-    if (nextRow <= ws.rowCount) {
-      const topR = ws.getRow(bestRow);
-      const nxtR = ws.getRow(nextRow);
-      let subHits = 0;
-      let hMerges = 0;
-      for (let c = 1; c <= maxCol; c++) {
-        const cTop = topR.getCell(c);
-        if (cTop.isMerged && Number(cTop.master.row) === bestRow && Number(cTop.master.col) !== c)
-          hMerges++;
-        const subTxt = rowTextForHeader(nxtR, c);
-        if (subTxt && SUBHEADER_KW.some((k) => subTxt.includes(k))) subHits++;
-      }
-      if (subHits >= 2 || (hMerges >= 1 && subHits >= 1)) subRow = nextRow;
+    if (isTwoLevelSubHeaderRow(ws, bestRow, nextRow, maxCol)) {
+      subRow = nextRow;
     }
     if (subRow === null && bestRow > 1) {
       const prevR = ws.getRow(bestRow - 1);
@@ -252,7 +228,7 @@ function detectHeaderStructure(
         const gt = rowTextForHeader(prevR, c);
         const st = rowTextForHeader(curR, c);
         if (gt && GROUP_KW.some((k) => gt.includes(k))) groupHits++;
-        if (st && SUBHEADER_KW.some((k) => st.includes(k))) curSubHits++;
+        if (st && SUBHEADER_KEYWORDS.some((k) => st.includes(k))) curSubHits++;
       }
       if (groupHits >= 1 && curSubHits >= 2) {
         subRow = bestRow;
@@ -265,8 +241,8 @@ function detectHeaderStructure(
   const subRowObj = subRow ? ws.getRow(subRow) : null;
   const headers: Array<{ columnIndex: number; rawHeader: string; normalizedHeader: string }> = [];
   for (let c = 1; c <= maxCol; c++) {
-    const topRaw = readCellTextPropagatingRowMerge(topRowObj, c, bestRow);
-    const subRaw = subRowObj && subRow ? readCellTextPropagatingRowMerge(subRowObj, c, subRow) : '';
+    const topRaw = readCellPropagatingRowMerge(topRowObj, c, bestRow);
+    const subRaw = subRowObj && subRow ? readCellPropagatingRowMerge(subRowObj, c, subRow) : '';
     const rawHeader =
       topRaw && subRaw && normalizeHeaderText(topRaw) !== normalizeHeaderText(subRaw)
         ? `${topRaw} > ${subRaw}`
@@ -279,6 +255,13 @@ function detectHeaderStructure(
     dataStartRow: (subRow ?? bestRow) + 1,
     headers,
   };
+}
+
+function rowHasAnyContentOrNote(row: ExcelJS.Row, rowNum: number, maxCol: number): boolean {
+  for (let c = 1; c <= maxCol; c++) {
+    if (row.getCell(c).note || readOwnCellText(row, c, rowNum)) return true;
+  }
+  return false;
 }
 
 /** Ejecuta inspeccion completa multi-hoja (visibles y ocultas) sobre un Workbook ExcelJS ya cargado. */
@@ -296,40 +279,31 @@ export function inspectLoadedWorkbook(
       maxCol,
       options?.headerOverrides?.[ws.name],
     );
-    const suggestedColumns = headers.map((h) => suggestColumnTarget(ws, h, dataStartRow));
-    const secretCols = new Set(
-      suggestedColumns.filter((col) => isSecretColumnLike(col)).map((col) => col.columnIndex),
-    );
-    const razonCol =
-      suggestedColumns.find((col) => col.target === 'razon_social')?.columnIndex ?? null;
-    const paletteMap = new Map<
-      string,
-      { hex: string; family: FillColorFamily; count: number; sampleNames: string[] }
-    >();
     const redSeparatorRows: number[] = [];
     const digitSeparatorRows: number[] = [];
+    const repeatedHeaderRows: number[] = [];
+    const titleOnlySeparatorRows: number[] = [];
     const dividerMarkers: DividerMarkerSummary[] = [];
     const skipRowsSet = new Set<number>();
-    const previewRows: SheetInspectionReport['previewRows'] = [];
+    const rowFills = new Map<number, ReturnType<typeof getRowDominantFill>>();
 
     for (let r = 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       const fill = getRowDominantFill(row, maxCol);
-      if (previewRows.length < 15) {
-        const vals: string[] = [];
-        for (let c = 1; c <= maxCol; c++) {
-          const val = readCellTextPropagatingRowMerge(row, c, r);
-          vals.push(val && r >= dataStartRow && secretCols.has(c) ? '••••••' : val);
-        }
-        previewRows.push({
-          rowNumber: r,
-          values: vals,
-          fillHex: fill.hex,
-          fillFamily: fill.family,
-        });
-      }
+      if (r <= 15 || fill.hex) rowFills.set(r, fill);
       if (r < dataStartRow) {
         skipRowsSet.add(r);
+        continue;
+      }
+      const repeatedSub = detectRepeatedSubHeaderAtRow(ws, r, maxCol);
+      if (repeatedSub) {
+        repeatedHeaderRows.push(r);
+        skipRowsSet.add(r);
+        if (repeatedSub.consumedRows === 2 && r + 1 <= ws.rowCount) {
+          repeatedHeaderRows.push(r + 1);
+          skipRowsSet.add(r + 1);
+          r += 1;
+        }
         continue;
       }
       const isRed = fill.family === 'RED';
@@ -347,6 +321,36 @@ export function inspectLoadedWorkbook(
         dividerMarkers.push(marker);
         skipRowsSet.add(r);
       }
+    }
+
+    const suggestedColumns = resolveSheetColumnMappings(ws, headers, dataStartRow, skipRowsSet);
+    const secretCols = new Set(
+      suggestedColumns.filter((col) => isSecretColumnLike(col)).map((col) => col.columnIndex),
+    );
+    const razonCol =
+      suggestedColumns.find((col) => col.target === 'razon_social')?.columnIndex ?? null;
+
+    const paletteMap = new Map<
+      string,
+      { hex: string; family: FillColorFamily; count: number; sampleNames: string[] }
+    >();
+    let dataRowCount = 0;
+
+    for (let r = dataStartRow; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r);
+      const fill = rowFills.get(r) ?? getRowDominantFill(row, maxCol);
+      const alreadySkipped = skipRowsSet.has(r);
+      let isTitleOnly = false;
+      if (!alreadySkipped) {
+        const titleCheck = isTitleOnlySeparatorRow(row, r, maxCol, suggestedColumns);
+        if (titleCheck.isTitleOnly) {
+          isTitleOnly = true;
+          titleOnlySeparatorRows.push(r);
+          skipRowsSet.add(r);
+        } else if (rowHasAnyContentOrNote(row, r, maxCol)) {
+          dataRowCount++;
+        }
+      }
       if (fill.hex) {
         const cur = paletteMap.get(fill.hex) ?? {
           hex: fill.hex,
@@ -355,7 +359,7 @@ export function inspectLoadedWorkbook(
           sampleNames: [],
         };
         cur.count += 1;
-        if (!isRed && !isDigitSep && !marker && razonCol !== null && cur.sampleNames.length < 2) {
+        if (!alreadySkipped && !isTitleOnly && razonCol !== null && cur.sampleNames.length < 2) {
           const sampleName = sanitizeInvisibleSpaces(readCellTextRaw(row.getCell(razonCol)));
           if (sampleName && !cur.sampleNames.includes(sampleName)) {
             cur.sampleNames.push(sampleName);
@@ -365,10 +369,31 @@ export function inspectLoadedWorkbook(
       }
     }
 
+    const previewRows: SheetInspectionReport['previewRows'] = [];
+    const previewLimit = Math.min(15, ws.rowCount);
+    for (let r = 1; r <= previewLimit; r++) {
+      const row = ws.getRow(r);
+      const fill = rowFills.get(r) ?? getRowDominantFill(row, maxCol);
+      const vals: string[] = [];
+      for (let c = 1; c <= maxCol; c++) {
+        const val = readCellPropagatingRowMerge(row, c, r);
+        const mask =
+          val && r >= dataStartRow && (secretCols.has(c) || containsSensitiveSecretText(val));
+        vals.push(mask ? '••••••' : val);
+      }
+      previewRows.push({
+        rowNumber: r,
+        values: vals,
+        fillHex: fill.hex,
+        fillFamily: fill.family,
+      });
+    }
+
     const columns: ColumnMappingRule[] = suggestedColumns.map((col) => {
       const rawSample = extractFirstNonEmptySample(ws, col.columnIndex, dataStartRow, skipRowsSet);
-      const sampleValue = rawSample ? (isSecretColumnLike(col) ? '••••••' : rawSample) : null;
-      return { ...col, sampleValue };
+      const shouldMask =
+        rawSample !== null && (isSecretColumnLike(col) || containsSensitiveSecretText(rawSample));
+      return { ...col, sampleValue: rawSample ? (shouldMask ? '••••••' : rawSample) : null };
     });
 
     const colorPalette: ColorRuleSummary[] = Array.from(paletteMap.values()).map((c) => ({
@@ -395,11 +420,14 @@ export function inspectLoadedWorkbook(
       subHeaderRowIndex,
       dataStartRow,
       totalRows: ws.rowCount,
+      dataRowCount,
       previewRows,
       columns,
       colorPalette,
       redSeparatorRows,
       digitSeparatorRows,
+      repeatedHeaderRows,
+      titleOnlySeparatorRows,
       dividerMarkers,
     };
   });

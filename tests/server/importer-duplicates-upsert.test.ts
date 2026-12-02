@@ -438,4 +438,68 @@ describe('F1-S4 Consola Duplicados, Upsert, .xls OLE2, Templates, PRE_IMPORT y R
       { razon_social: 'EMPRESA DIVISOR EXTRA EIRL', lifecycle_status: 'BAJA_OFICIO' },
     ]);
   });
+
+  it('UAT-07A: Fusionar Inteligente combina boveda campo-por-campo sin perder usuario (intra-archivo y UPSERT)', async () => {
+    const { server, post, token } = await bootServer('importer-vault-merge-');
+    const rucIntra = validRuc(601);
+    const rucUpsert = validRuc(602);
+
+    // Paso 1: primer lote Excel crea cliente existente con usuario '45481427' y clave vacia
+    const seedWb = new ExcelJS.Workbook();
+    const seedWs = seedWb.addWorksheet('PRINCIPAL');
+    seedWs.addRow(['RUC', 'RAZON SOCIAL', 'REGIMEN', 'SUNAT SOL > USUARIO', 'SUNAT SOL > CLAVE']);
+    seedWs.addRow([rucUpsert, 'EXISTENTE BOVEDA SAC', 'RMT', '45481427', '']);
+    const seedB64 = Buffer.from((await seedWb.xlsx.writeBuffer()) as ArrayBuffer).toString(
+      'base64',
+    );
+    const seedCommit = await post(
+      '/api/v1/importer/commit',
+      { fileName: 'seed_user_only.xlsx', fileBase64: seedB64 },
+      token,
+    );
+    expect(seedCommit.status).toBe(201);
+
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('PRINCIPAL');
+    ws.addRow(['RUC', 'RAZON SOCIAL', 'REGIMEN', 'SUNAT SOL > USUARIO', 'SUNAT SOL > CLAVE']);
+    // Intra-archivo: Registro A tiene usuario sin clave; Registro B tiene '-' y clave presente
+    ws.addRow([rucIntra, 'FUSION BOVEDA SAC', 'RMT', '45481427', '']);
+    ws.addRow([rucIntra, 'FUSION BOVEDA SAC', 'RMT', '-', 'ClaveRealIntra#2026']);
+    // UPSERT contra BD: Excel aporta solo clave con usuario vacio ('-')
+    ws.addRow([rucUpsert, 'EXISTENTE BOVEDA SAC', 'RMT', '-', 'ClaveRealUpsert#2026']);
+
+    const b64 = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer).toString('base64');
+    const commit = await post(
+      '/api/v1/importer/commit',
+      {
+        fileName: 'vault_merge.xlsx',
+        fileBase64: b64,
+        duplicateDecisions: {
+          [`RUC:${rucIntra}`]: { action: 'FUSIONAR_INTELIGENTE' },
+          [`RUC:${rucUpsert}`]: { action: 'FUSIONAR_INTELIGENTE' },
+        },
+      },
+      token,
+    );
+    expect(commit.status).toBe(201);
+
+    for (const [ruc, expectedSecret] of [
+      [rucIntra, 'ClaveRealIntra#2026'],
+      [rucUpsert, 'ClaveRealUpsert#2026'],
+    ] as const) {
+      const row = server.db
+        .prepare(
+          "SELECT v.id, v.client_id, v.username_plain FROM vault_entries v JOIN clients c ON c.id=v.client_id WHERE c.ruc=? AND v.portal_code='SUNAT_SOL'",
+        )
+        .get(ruc) as { id: string; client_id: string; username_plain: string | null };
+      expect(row.username_plain).toBe('45481427');
+      const rev = await post(
+        `/api/v1/vault/client/${row.client_id}/reveal`,
+        { vaultEntryId: row.id },
+        token,
+      );
+      expect(rev.status).toBe(200);
+      expect(rev.data.secretPlain).toBe(expectedSecret);
+    }
+  });
 });
