@@ -9,10 +9,12 @@ import {
   IpcEventPushPayloadSchema,
   PortalArchiveInlinePdfRequestSchema,
   PortalLaunchBlindRequestSchema,
+  PortalNavigateActionRequestSchema,
   PortalOpenClientFolderRequestSchema,
   PortalReinjectIpcRequestSchema,
   PortalResizeBoundsRequestSchema,
   PortalSetOverlayStateRequestSchema,
+  PortalSetWorkspaceVisibleRequestSchema,
   PortalSwitchTabRequestSchema,
   PortalViewActionRequestSchema,
   ReadImagePreviewIpcRequestSchema,
@@ -116,6 +118,18 @@ const bridgeApi: ContabCoreBridgeApi = {
     ipcRenderer.invoke(
       IPC_CHANNELS.PORTAL_SET_OVERLAY_STATE,
       PortalSetOverlayStateRequestSchema.parse(payload),
+    ),
+
+  setPortalWorkspaceVisible: (payload): Promise<void> =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.PORTAL_SET_WORKSPACE_VISIBLE,
+      PortalSetWorkspaceVisibleRequestSchema.parse(payload),
+    ),
+
+  navigatePortalAction: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.PORTAL_NAVIGATE_ACTION,
+      PortalNavigateActionRequestSchema.parse(payload),
     ),
 
   switchPortalTab: (payload): Promise<boolean> =>

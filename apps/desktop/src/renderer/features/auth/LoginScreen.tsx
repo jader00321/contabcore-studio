@@ -5,6 +5,7 @@ import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import { PasswordInput } from '../../components/PasswordInput';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { formatUiErrorMessage } from '../../services/error-messages';
 import { formatNodeRoleLabel } from '../../services/ui-labels';
 import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
@@ -52,7 +53,7 @@ export function LoginScreen({
     try {
       onBootstrapRefreshed(await bridge.retryServerStart());
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'No se pudo reiniciar el servidor.');
+      setErrorMsg(formatUiErrorMessage(err, 'No se pudo reiniciar el servidor.'));
     } finally {
       setRetrying(false);
     }
@@ -62,8 +63,11 @@ export function LoginScreen({
     e.preventDefault();
     if (submitting || serverDown) return;
     const u = username.trim();
-    const s = secret.trim();
+    const s = authMode === 'pin' ? secret.replace(/\D/g, '').slice(0, 6) : secret.trim();
     if (!u || !s) return setErrorMsg('Ingrese su usuario y credencial de acceso.');
+    if (authMode === 'pin' && !/^\d{4,6}$/.test(s)) {
+      return setErrorMsg('El PIN rápido debe contener entre 4 y 6 dígitos numéricos.');
+    }
     setSubmitting(true);
     setErrorMsg(null);
     try {
@@ -74,9 +78,7 @@ export function LoginScreen({
       setSecret('');
       onAuthenticated(res);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Credenciales inválidas o acceso bloqueado.',
-      );
+      setErrorMsg(formatUiErrorMessage(err, 'Credenciales inválidas o acceso bloqueado.'));
     } finally {
       setSubmitting(false);
     }
@@ -176,7 +178,13 @@ export function LoginScreen({
               inputMode={authMode === 'pin' ? 'numeric' : 'text'}
               maxLength={authMode === 'pin' ? 6 : undefined}
               value={secret}
-              onChange={(e) => setSecret(e.target.value)}
+              onChange={(e) =>
+                setSecret(
+                  authMode === 'pin'
+                    ? e.target.value.replace(/\D/g, '').slice(0, 6)
+                    : e.target.value,
+                )
+              }
               placeholder={authMode === 'pin' ? '••••' : '••••••••'}
               inputClassName={`pr-9 ${CLS_INPUT}`}
               showLabel={authMode === 'pin' ? 'Mostrar PIN' : 'Mostrar contraseña'}

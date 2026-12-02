@@ -18,6 +18,8 @@ export const IPC_CHANNELS = {
   PORTAL_CLOSE_VIEW: 'portal:close-view',
   PORTAL_RESIZE_BOUNDS: 'portal:resize-bounds',
   PORTAL_SET_OVERLAY_STATE: 'portal:set-overlay-state',
+  PORTAL_SET_WORKSPACE_VISIBLE: 'portal:set-workspace-visible',
+  PORTAL_NAVIGATE_ACTION: 'portal:navigate-action',
   PORTAL_REINJECT_CREDENTIALS: 'portal:reinject-credentials',
   PORTAL_ARCHIVE_INLINE_PDF: 'portal:archive-inline-pdf',
   PORTAL_OPEN_CLIENT_FOLDER: 'portal:open-client-folder',
@@ -79,6 +81,7 @@ export const BootstrapResponseSchema = z.object({
 export type BootstrapResponse = z.infer<typeof BootstrapResponseSchema>;
 
 export const PortalLaunchBlindRequestSchema = z.object({
+  viewId: z.string().min(1).optional(),
   clientId: z.string().uuid(),
   portalCode: z.enum(officialPortalCodes),
   dualChoice: z.enum(['RNP_OSCE', 'SENCICO']).optional(),
@@ -269,6 +272,29 @@ export const PortalSetOverlayStateRequestSchema = z.object({
 });
 export type PortalSetOverlayStateRequest = z.infer<typeof PortalSetOverlayStateRequestSchema>;
 
+export const PortalSetWorkspaceVisibleRequestSchema = z.object({
+  visible: z.boolean(),
+});
+export type PortalSetWorkspaceVisibleRequest = z.infer<
+  typeof PortalSetWorkspaceVisibleRequestSchema
+>;
+
+export const PortalNavigateActionRequestSchema = z.object({
+  viewId: z.string().min(1),
+  action: z.enum(['BACK', 'FORWARD', 'RELOAD', 'OPEN_EXTERNAL', 'NAVIGATE_HTTPS']),
+  targetUrl: z.string().url().optional(),
+});
+export type PortalNavigateActionRequest = z.infer<typeof PortalNavigateActionRequestSchema>;
+
+export interface PortalNavigationStateDto {
+  viewId: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  isLoading: boolean;
+  currentHost: string | null;
+  pageTitle: string | null;
+}
+
 export const PortalViewActionRequestSchema = z.object({
   viewId: z.string().min(1),
 });
@@ -341,6 +367,15 @@ export const IpcEventPushPayloadSchema = z.discriminatedUnion('type', [
     available: z.boolean(),
   }),
   z.object({
+    type: z.literal('portal:navigation-state'),
+    viewId: z.string().min(1),
+    canGoBack: z.boolean(),
+    canGoForward: z.boolean(),
+    isLoading: z.boolean(),
+    currentHost: z.string().nullable(),
+    pageTitle: z.string().nullable(),
+  }),
+  z.object({
     type: z.literal('portal:download-completed'),
     clientId: z.string().uuid(),
     relativePath: z.string().min(1),
@@ -397,6 +432,10 @@ export interface ContabCoreBridgeApi {
   ) => Promise<{ ok: boolean; message: string }>;
   resizePortalBounds: (payload: PortalResizeBoundsRequest) => Promise<void>;
   setPortalOverlayState: (payload: PortalSetOverlayStateRequest) => Promise<void>;
+  setPortalWorkspaceVisible?: (payload: PortalSetWorkspaceVisibleRequest) => Promise<void>;
+  navigatePortalAction?: (
+    payload: PortalNavigateActionRequest,
+  ) => Promise<PortalNavigationStateDto>;
   switchPortalTab: (payload: PortalSwitchTabRequest) => Promise<boolean>;
   closePortalView: (viewId: string) => Promise<boolean>;
   openClientFolder: (payload: PortalOpenClientFolderRequest) => Promise<string>;

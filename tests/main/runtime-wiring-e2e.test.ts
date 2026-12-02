@@ -282,6 +282,20 @@ describe('UAT-01A Runtime Wiring E2E: ServerRuntimeHost, Proxy TLS, Excel IPC, R
     expect(bootAfterRestart.requiresLogin).toBe(true);
     expect(bootAfterRestart.studioSettingsPublic?.brandAccentHex).toBe('#047857');
 
+    await expect(
+      stack2.invoke(IPC_CHANNELS.AUTH_LOGIN, { username: 'tech', pin: '1234' }),
+    ).rejects.toThrow(/PIN rápido configurado/i);
+    await expect(
+      stack2.invoke(IPC_CHANNELS.AUTH_LOGIN, { username: 'admin_demo', pin: '0000' }),
+    ).rejects.toThrow(/INVALID_CREDENTIALS/);
+
+    const pinLoginRes = await stack2.invoke<Record<string, unknown>>(IPC_CHANNELS.AUTH_LOGIN, {
+      username: '  ADMIN_DEMO  ',
+      pin: '482012',
+    });
+    expect((pinLoginRes.bootstrap as BootstrapResponse).requiresLogin).toBe(false);
+    await stack2.invoke(IPC_CHANNELS.AUTH_LOGOUT);
+
     const loginRes = await stack2.invoke<Record<string, unknown>>(IPC_CHANNELS.AUTH_LOGIN, {
       username: 'admin_demo',
       password: 'MasterPass#2026',

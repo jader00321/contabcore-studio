@@ -325,13 +325,14 @@ export async function registerAuthPairingRoutes(
     const now = ctx.now();
     const nowMs = now.getTime();
     const nowIso = now.toISOString();
-    const bucketKey = `${req.ip || 'unknown'}|${username}`;
+    const bucketKey = `${req.ip || 'unknown'}|${username.toLowerCase()}`;
     const bucket = loginBuckets.get(bucketKey);
     if (bucket && bucket.lockedUntilMs > nowMs)
       return reply.code(429).send({ error: 'AUTH_RATE_LIMITED' });
 
-    const user = ctx.db.prepare('SELECT * FROM users WHERE username = ?').get(username) as
-      UserAuthRow | undefined;
+    const user = ctx.db
+      .prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1')
+      .get(username) as UserAuthRow | undefined;
     const devSql =
       'SELECT id, device_id, node_role, is_revoked FROM paired_devices WHERE device_id = ?';
     const device = ctx.db.prepare(devSql).get(deviceId) as PairedDeviceRow | undefined;
@@ -345,6 +346,13 @@ export async function registerAuthPairingRoutes(
     let authOk = false;
     if (isPinMode) {
       const pinRes = await verifyUserPinWithLockout(ctx.db, user.id, String(raw.pin), now);
+      if (pinRes.status === 'NO_PIN_CONFIGURED') {
+        return reply.code(401).send({
+          error: 'NO_PIN_CONFIGURED',
+          message:
+            'Este usuario no tiene un PIN rápido configurado. Inicie sesión con su contraseña.',
+        });
+      }
       if (pinRes.status === 'LOCKED')
         return reply.code(423).send({ error: 'PIN_LOCKED', pinLockedUntil: pinRes.pinLockedUntil });
       authOk = pinRes.status === 'UNLOCKED';

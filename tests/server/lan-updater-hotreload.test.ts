@@ -20,8 +20,10 @@ import { verifyAuditChain } from '../../apps/desktop/src/server/audit/audit-serv
 import { generateEd25519Identity } from '../../apps/desktop/src/server/crypto/tls-identity';
 import {
   closeDatabaseCleanly,
+  openDatabase,
   openReadOnlyConnection,
 } from '../../apps/desktop/src/server/db/connection';
+import { seedInitialCatalogs } from '../../apps/desktop/src/server/db/portal-seed';
 import {
   signPortalsManifest,
   verifyPortalsConfigSignature,
@@ -412,5 +414,37 @@ describe('F2-S3 Servidor LAN /updates/, BootCanaryManager y Hot-Reload Ed25519',
       persistedManifest.portals.find((p) => p.portalCode === 'SUNAT_SOL_BUZON')?.loginSteps[0]
         ?.selectors[0],
     ).toBe('#txtRucV2');
+
+    // Simular fila legacy 2026.11.29.1 y verificar que seedInitialCatalogs actualiza solo legacy sin tocar 2026.12.01.1
+    await restarted.stop();
+    rec.server = undefined;
+    const rwDb = openDatabase(dbPath);
+    try {
+      rwDb
+        .prepare(
+          "UPDATE portal_definitions SET launch_url = 'https://legacy.afpnet.example/', config_version = '2026.11.29.1' WHERE portal_code = 'EXT_AFPNET'",
+        )
+        .run();
+      const seedRes = seedInitialCatalogs(rwDb);
+      expect(seedRes.totalPortalsCount).toBe(18);
+      const afpRow = rwDb
+        .prepare(
+          "SELECT launch_url, config_version FROM portal_definitions WHERE portal_code = 'EXT_AFPNET'",
+        )
+        .get() as { launch_url: string; config_version: string };
+      expect(afpRow).toEqual({
+        launch_url: 'https://www.afpnet.com.pe/',
+        config_version: '2026.12.02.1',
+      });
+      const solRow = rwDb
+        .prepare(
+          "SELECT config_version, selectors_json FROM portal_definitions WHERE portal_code = 'SUNAT_SOL_BUZON'",
+        )
+        .get() as { config_version: string; selectors_json: string };
+      expect(solRow.config_version).toBe('2026.12.01.1');
+      expect(solRow.selectors_json).toContain('#txtRucV2');
+    } finally {
+      closeDatabaseCleanly(rwDb);
+    }
   });
 });

@@ -13,8 +13,26 @@ import type {
   SelectAndInspectExcelResult,
   WorkbookInspectionResult,
 } from '../features/importer/importer-ui-types';
-import { createBridgeTransport, hasElectronRuntime } from './bridge-transport';
+import {
+  BridgeTransportError,
+  createBridgeTransport,
+  hasElectronRuntime,
+} from './bridge-transport';
 import * as fb from './desktop-bridge-fallbacks';
+import { extractErrorCode, formatUiErrorMessage } from './error-messages';
+
+async function wrapIpcCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const code = extractErrorCode(err);
+    throw new BridgeTransportError(
+      formatUiErrorMessage(err),
+      code === 'UNAUTHORIZED' ? 401 : code === 'PIN_LOCKED' ? 423 : 400,
+      code ?? undefined,
+    );
+  }
+}
 
 export type ServerBootstrapInput = fb.ServerBootstrapInput;
 export type ServerBootstrapResult = fb.ServerBootstrapResult;
@@ -61,7 +79,7 @@ export function createDesktopBridge(
           },
     completeServerOnboarding: async (p) =>
       ipc()?.completeServerOnboarding
-        ? ipc()!.completeServerOnboarding!(p)
+        ? wrapIpcCall(() => ipc()!.completeServerOnboarding!(p))
         : fb.buildFallbackServerOnboarding(p),
     bootstrapServerStudio: async (i) =>
       (await d.completeServerOnboarding!(i)) as ServerBootstrapResult,
@@ -70,11 +88,12 @@ export function createDesktopBridge(
     discoverMdnsServers: async () => (await d.discoverNetworkServers!()) as DiscoveredServerEntry[],
     completeClientOnboarding: async (p) =>
       ipc()?.completeClientOnboarding
-        ? ipc()!.completeClientOnboarding!(p)
+        ? wrapIpcCall(() => ipc()!.completeClientOnboarding!(p))
         : fb.buildFallbackClientPairing(p),
     completeClientPairing: async (i) =>
       (await d.completeClientOnboarding!(i)) as ClientPairingSubmitResult,
-    login: async (p) => (ipc()?.login ? ipc()!.login!(p) : fb.buildFallbackLogin(p)),
+    login: async (p) =>
+      ipc()?.login ? wrapIpcCall(() => ipc()!.login!(p)) : fb.buildFallbackLogin(p),
     loginWithCredentials: async (i) =>
       (await d.login!(i)) as { user: AuthUserProfile; bootstrap: BootstrapResponse },
     logout: async () => (ipc()?.logout ? ipc()!.logout!() : { loggedOut: true }),
@@ -91,10 +110,10 @@ export function createDesktopBridge(
       d.unlockPin!({ secretOrPin, asMasterPassword }),
     toggleServerState: async (a) =>
       ipc()?.toggleServerState
-        ? ipc()!.toggleServerState!(a)
+        ? wrapIpcCall(() => ipc()!.toggleServerState!(a))
         : { serverState: a === 'START' ? 'RUNNING' : 'STOPPED', port: 4820 },
     retryServerStart: async () =>
-      ipc()?.retryServerStart ? ipc()!.retryServerStart!() : d.getBootstrap(),
+      ipc()?.retryServerStart ? wrapIpcCall(() => ipc()!.retryServerStart!()) : d.getBootstrap(),
     retryNetworkConnection: async () =>
       ipc()?.retryNetworkConnection
         ? ipc()!.retryNetworkConnection!()
@@ -105,7 +124,7 @@ export function createDesktopBridge(
         : { ok: true, message: 'Instalación LAN programada.' },
     restoreFromBackupFile: async (fp, rk) =>
       ipc()?.restoreFromBackupFile
-        ? ipc()!.restoreFromBackupFile!(fp, rk)
+        ? wrapIpcCall(() => ipc()!.restoreFromBackupFile!(fp, rk))
         : {
             ok: fp.trim().endsWith('.ccbak'),
             message: fp.trim().endsWith('.ccbak')
@@ -114,7 +133,7 @@ export function createDesktopBridge(
           },
     launchBlindPortal: async (p) =>
       ipc()?.launchBlindPortal
-        ? ((await ipc()!.launchBlindPortal!(p)) as LaunchBlindPortalResult)
+        ? ((await wrapIpcCall(() => ipc()!.launchBlindPortal!(p))) as LaunchBlindPortalResult)
         : {
             viewId: `view-${p.clientId}-${p.portalCode}`,
             partitionId: p.ruc ? `persist:ruc_${p.ruc}` : `persist:client_${p.clientId}`,
@@ -125,14 +144,32 @@ export function createDesktopBridge(
           },
     reinjectPortalCredentials: async (id) =>
       ipc()?.reinjectPortalCredentials
-        ? ((await ipc()!.reinjectPortalCredentials!(id)) as ReinjectPortalResult)
+        ? ((await wrapIpcCall(() => ipc()!.reinjectPortalCredentials!(id))) as ReinjectPortalResult)
         : { ok: true, status: 'AUTHENTICATED' },
     resizePortalBounds: async (p) => void (await ipc()?.resizePortalBounds(p)),
     setPortalOverlayState: async (p) => void (await ipc()?.setPortalOverlayState(p)),
+    setPortalWorkspaceVisible: async (p) => {
+      if (ipc()?.setPortalWorkspaceVisible) {
+        await ipc()!.setPortalWorkspaceVisible!(p);
+      }
+    },
+    navigatePortalAction: async (p) =>
+      ipc()?.navigatePortalAction
+        ? wrapIpcCall(() => ipc()!.navigatePortalAction!(p))
+        : {
+            viewId: p.viewId,
+            canGoBack: false,
+            canGoForward: false,
+            isLoading: false,
+            currentHost: null,
+            pageTitle: null,
+          },
     switchPortalTab: async (p) => (await ipc()?.switchPortalTab(p)) ?? false,
     closePortalView: async (id) => (await ipc()?.closePortalView(id)) ?? false,
-    openClientFolder: async (p) => (await ipc()?.openClientFolder(p)) ?? '',
-    archiveInlinePdf: async (p) => (await ipc()?.archiveInlinePdf(p)) ?? '',
+    openClientFolder: async (p) =>
+      ipc()?.openClientFolder ? wrapIpcCall(() => ipc()!.openClientFolder(p)) : '',
+    archiveInlinePdf: async (p) =>
+      ipc()?.archiveInlinePdf ? wrapIpcCall(() => ipc()!.archiveInlinePdf(p)) : '',
     copySecretWithAutoWipe: async (s) => {
       if (ipc()?.copySecretWithAutoWipe) return void (await ipc()!.copySecretWithAutoWipe!(s));
       stubClipboard = true;

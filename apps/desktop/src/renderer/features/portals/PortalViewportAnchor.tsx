@@ -47,11 +47,21 @@ export function PortalViewportAnchor({
       reportBounds(entries[0]);
     });
     observer.observe(el);
+    const initRect = el.getBoundingClientRect();
+    if (initRect.width > 0 && initRect.height > 0) {
+      reportBounds();
+    }
 
     return () => {
       observer.disconnect();
     };
   }, [activeViewId, bridge]);
+
+  useEffect(() => {
+    return () => {
+      void bridge.setPortalWorkspaceVisible?.({ visible: false });
+    };
+  }, [bridge]);
 
   return (
     <section
@@ -81,7 +91,7 @@ export function PortalViewportAnchor({
           <Globe className="mx-auto h-8 w-8 text-brand" strokeWidth={1.75} />
           <p className="text-sm font-semibold text-slate-900">{activeTab.razonSocial}</p>
           <p className="tabular-fiscal text-xs text-slate-600">
-            Portal: {activeTab.portalCode} · Partición: {activeTab.partitionId}
+            Sesión aislada segura · {activeTab.ruc ? `RUC ${activeTab.ruc}` : 'Cliente sin RUC'}
           </p>
         </div>
       ) : (

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   installPortalHardeningGuards,
   type MutationRecordLike,
@@ -215,5 +215,126 @@ describe('F1-S5 Preload Hardening, Z-Order WebContentsView, Popups, Memoria y At
 
     await mgr.closeTab('view-1');
     expect(clearedCache).toBe(true);
+  });
+
+  it('desacopla vista al salir de workspace, bloquea abrir http externo y hace disposeAll idempotente', async () => {
+    let addCalls = 0;
+    let removeCalls = 0;
+    let hostDestroyed = false;
+    let visible = true;
+    const loadedUrls: string[] = [];
+    const openedExt: string[] = [];
+    let currentUrl = 'https://www.afpnet.com.pe/';
+    let backUsed = false;
+    let fwdUsed = false;
+    let reloaded = false;
+
+    const hostWindow: ContentViewHostLike = {
+      isDestroyed: () => hostDestroyed,
+      contentView: {
+        addChildView: () => {
+          addCalls += 1;
+        },
+        removeChildView: () => {
+          if (hostDestroyed) throw new TypeError('Object has been destroyed');
+          removeCalls += 1;
+        },
+      },
+    };
+    const mgr = new PortalViewManager({
+      hostWindow,
+      preloadPortalPath: 'C:/app/out/preload/preload-portal.js',
+      getDownloadsRootPath: () => 'C:/Estudio',
+      createPortalView: () => ({
+        setBounds: () => {},
+        setVisible: (v) => {
+          visible = v;
+        },
+        webContents: {
+          loadURL: async (u) => {
+            loadedUrls.push(u);
+            currentUrl = u;
+          },
+          downloadURL: () => {},
+          getURL: () => currentUrl,
+          getTitle: () => 'AFPnet Portal',
+          reload: () => {
+            reloaded = true;
+          },
+          navigationHistory: {
+            canGoBack: () => true,
+            canGoForward: () => true,
+            goBack: () => {
+              backUsed = true;
+            },
+            goForward: () => {
+              fwdUsed = true;
+            },
+          },
+          session: { clearCache: async () => {}, on: () => {} },
+          setWindowOpenHandler: () => ({ action: 'deny' }),
+          on: () => {},
+        },
+      }),
+    });
+
+    await mgr.openOrActivateTab({
+      viewId: 'view-c1',
+      clientId: 'client-1',
+      ruc: '20100070970',
+      razonSocial: 'DEMO SAC',
+      portalCode: 'EXT_AFPNET',
+      url: 'https://www.afpnet.com.pe/',
+      allowedDomains: ['afpnet.com.pe'],
+    });
+    // Reutiliza pestaña unica para mismo cliente al cambiar a BN Detracciones
+    await mgr.openOrActivateTab({
+      clientId: 'client-1',
+      ruc: '20100070970',
+      razonSocial: 'DEMO SAC',
+      portalCode: 'EXT_BN_DETRACCIONES',
+      url: 'https://bancaporinternet.bn.com.pe/BNWeb/Inicio',
+      allowedDomains: ['bancaporinternet.bn.com.pe', 'zonasegura.bn.com.pe'],
+    });
+    expect(mgr.getTabSnapshot()).toHaveLength(1);
+    expect(loadedUrls).toHaveLength(2);
+
+    mgr.setWorkspaceVisible(false);
+    expect(removeCalls).toBe(1);
+    expect(visible).toBe(false);
+    expect(mgr.getTabSnapshot()[0]?.isAttached).toBe(false);
+    // Quitar overlay estando fuera de workspace no debe re-mostrar la vista nativa
+    mgr.setOverlayState(false);
+    expect(visible).toBe(false);
+    expect(addCalls).toBe(1);
+
+    mgr.setWorkspaceVisible(true);
+    expect(addCalls).toBe(2);
+    expect(visible).toBe(true);
+
+    await mgr.navigateAction('view-c1', 'BACK');
+    await mgr.navigateAction('view-c1', 'FORWARD');
+    await mgr.navigateAction('view-c1', 'RELOAD');
+    expect([backUsed, fwdUsed, reloaded]).toEqual([true, true, true]);
+
+    await mgr.navigateAction('view-c1', 'OPEN_EXTERNAL', undefined, (u) => {
+      openedExt.push(u);
+    });
+    expect(openedExt).toEqual(['https://bancaporinternet.bn.com.pe/BNWeb/Inicio']);
+
+    const extSpy = vi.fn();
+    await expect(
+      mgr.navigateAction('view-c1', 'OPEN_EXTERNAL', 'http://inseguro.example/', extSpy),
+    ).rejects.toThrow('EXTERNAL_URL_HTTPS_ONLY');
+    await expect(
+      mgr.navigateAction('view-c1', 'OPEN_EXTERNAL', 'javascript:alert(1)', extSpy),
+    ).rejects.toThrow('EXTERNAL_URL_HTTPS_ONLY');
+    expect(extSpy).not.toHaveBeenCalled();
+
+    hostDestroyed = true;
+    expect(() => mgr.disposeAll()).not.toThrow();
+    expect(() => mgr.disposeAll()).not.toThrow();
+    expect(mgr.getTabSnapshot()).toHaveLength(0);
+    expect(mgr.getActiveViewId()).toBeNull();
   });
 });

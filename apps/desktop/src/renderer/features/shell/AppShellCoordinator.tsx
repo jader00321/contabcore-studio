@@ -7,6 +7,7 @@ import type { DiagnosticsBridge } from '../../services/diagnostics-bridge';
 import type { HierarchyBridgeApi } from '../../services/hierarchy-bridge';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { isOfflineReadOnly } from '../../services/contingency-guard';
+import { extractErrorCode, formatUiErrorMessage } from '../../services/error-messages';
 import { formatUserRoleLabel } from '../../services/ui-labels';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
 import {
@@ -83,6 +84,7 @@ function AppShellInner({
   }, [bridge, s]);
   const currentUser = s.currentUser ?? SHELL_FALLBACK_ADMIN;
   const workspaceClients = useWorkspaceStore((st) => st.clients);
+  const workspaceTabsCount = useWorkspaceStore((st) => st.tabs.length);
   const selectedClientIdFor360 = useWorkspaceStore((st) => st.selectedClientIdFor360);
   const openPortalTab = useWorkspaceStore((st) => st.openPortalTab);
   const updatePortalTab = useWorkspaceStore((st) => st.updatePortalTab);
@@ -107,6 +109,11 @@ function AppShellInner({
     s.unlockSession();
     void releaseOcclusion('pin-lock');
   }, [releaseOcclusion, s]);
+
+  useEffect(() => {
+    const visible = s.activeRoute === 'workspace' && workspaceTabsCount > 0;
+    void bridge.setPortalWorkspaceVisible?.({ visible });
+  }, [bridge, s.activeRoute, workspaceTabsCount]);
 
   useEffect(() => {
     return subscribeShortcuts((shortcut) => {
@@ -155,6 +162,7 @@ function AppShellInner({
       s.setActiveRoute('workspace');
       try {
         const res = await bridge.launchBlindPortal({
+          viewId: tab.id,
           clientId: client.id,
           portalCode: targetPortal,
           ...(dualChoice ? { dualChoice } : {}),
@@ -167,9 +175,11 @@ function AppShellInner({
           inlinePdfUrl: res?.inlinePdfUrl ?? null,
         });
       } catch (err) {
+        const errCode = extractErrorCode(err);
         updatePortalTab(tab.id, {
           isLoading: false,
-          errorMessage: err instanceof Error ? err.message : 'Error lanzando portal.',
+          keyRejected: errCode === 'VAULT_CREDENTIAL_REJECTED',
+          errorMessage: formatUiErrorMessage(err, 'No se pudo abrir el portal solicitado.'),
         });
       }
     },

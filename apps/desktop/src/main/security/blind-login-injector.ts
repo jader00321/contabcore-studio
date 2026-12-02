@@ -37,6 +37,7 @@ export interface BlindAutoLoginDeps {
   manifest: PortalsConfigManifest;
   serverIdentityPubPem: string;
   payload: BlindInjectPayload;
+  isPublicLookup?: boolean;
   onHealthUpdate?: (status: 'OK' | 'RECHAZADA', reason?: string | null) => Promise<void> | void;
   onCaptchaDetected?: () => Promise<void> | void;
   waitAfterSubmit?: () => Promise<void>;
@@ -150,15 +151,28 @@ export function buildDomProbeScript(probe: {
     const href = String(window.location?.href ?? '');
     const urlOk = ${JSON.stringify(probe.successUrlContains)}.some((s) => href.includes(s));
     const domOk = ${JSON.stringify(probe.successDomSelectors)}.some((s) => Boolean(document.querySelector(s)));
+    const isVisible = (el) => {
+      if (!el || el.hidden || el.getAttribute?.('aria-hidden') === 'true') return false;
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        const st = window.getComputedStyle(el);
+        if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) {
+          return false;
+        }
+      }
+      return true;
+    };
+    const rejRx = /(clave|contrase|password|usuario|ruc|pin|credencial|incorrect|inv[aá]lid|no existe|err[oó]n|rechazad|bloquead|autenticaci|fall[oó]|verifi)/i;
     let captchaSel = null;
     for (const s of ${JSON.stringify(probe.captchaSelectors)}) {
-      if (document.querySelector(s)) { captchaSel = s; break; }
+      const cel = document.querySelector(s);
+      if (cel && isVisible(cel)) { captchaSel = s; break; }
     }
     let errorText = null;
     for (const s of ${JSON.stringify(probe.errorSelectors)}) {
       const el = document.querySelector(s);
+      if (!el || !isVisible(el)) continue;
       const txt = el?.textContent?.trim();
-      if (txt) { errorText = txt.slice(0, 180); break; }
+      if (txt && rejRx.test(txt)) { errorText = txt.slice(0, 180); break; }
     }
     return { isLoggedIn: urlOk || domOk, captchaSel, errorText };
   })()`;
@@ -310,9 +324,18 @@ export async function executeBlindAutoLogin(
       };
     }
 
+    const isPublic = Boolean(
+      deps.isPublicLookup || portal.authMode === 'PUBLIC_RUC' || !deps.payload.vaultEntryId,
+    );
+
     if (submitted && deps.waitAfterSubmit) await deps.waitAfterSubmit();
     const postState = await probeFrameState(targetFrame, portal);
-    if (postState.errorText) {
+    const hasNewCredentialRejection =
+      !isPublic &&
+      submitted &&
+      Boolean(postState.errorText) &&
+      postState.errorText !== preTargetState.errorText;
+    if (hasNewCredentialRejection && postState.errorText) {
       await deps.onHealthUpdate?.('RECHAZADA', postState.errorText);
       return {
         status: 'CREDENTIALS_REJECTED',
@@ -331,14 +354,18 @@ export async function executeBlindAutoLogin(
         true,
       );
     }
-    await deps.onHealthUpdate?.('OK', null);
+    if (!isPublic) {
+      await deps.onHealthUpdate?.('OK', null);
+    }
     return {
       status: 'AUTHENTICATED',
       viewId: deps.viewId,
       clientId: deps.payload.clientId,
       portalCode: deps.payload.portalCode,
       frameUrl: targetFrame.url,
-      message: 'Acceso ciego completado y sesion protegida.',
+      message: isPublic
+        ? 'RUC pre-rellenado de forma segura; complete la verificacion en el portal.'
+        : 'Acceso ciego completado y sesion protegida.',
     };
   } finally {
     wipeBuffer(secretBuf);

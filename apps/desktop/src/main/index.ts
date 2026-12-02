@@ -237,12 +237,50 @@ if (!hasSingleInstanceLock) {
     });
 
     let isQuitting = false;
+    let disposedSync = false;
+    const safeDisposeSyncResources = () => {
+      if (disposedSync) return;
+      disposedSync = true;
+      try {
+        serverRuntimeHost.stopUsbWatcher();
+      } catch {
+        // Ignore USB watcher stop errors during quit
+      }
+      try {
+        clipboardGuard.wipeNowIfStillSecret();
+      } catch {
+        // Ignore clipboard wipe errors during quit
+      }
+      try {
+        clipboardGuard.dispose();
+      } catch {
+        // Ignore clipboard guard dispose errors during quit
+      }
+      try {
+        portalManager.disposeAll();
+      } catch {
+        // Ignore Object has been destroyed during host teardown
+      }
+      try {
+        apiProxy.dispose();
+      } catch {
+        // Ignore proxy dispose errors during quit
+      }
+    };
+
+    mainWindow.on('close', () => {
+      try {
+        portalManager.disposeAll();
+      } catch {
+        // Ignore teardown errors when host window closes
+      }
+    });
+    mainWindow.on('closed', () => {
+      mainWindow = null;
+    });
+
     app.on('before-quit', (event) => {
-      serverRuntimeHost.stopUsbWatcher();
-      clipboardGuard.wipeNowIfStillSecret();
-      clipboardGuard.dispose();
-      portalManager.disposeAll();
-      apiProxy.dispose();
+      safeDisposeSyncResources();
       if (!isQuitting && serverRuntimeHost.getState().handle) {
         event.preventDefault();
         isQuitting = true;

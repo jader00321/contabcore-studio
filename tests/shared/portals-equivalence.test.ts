@@ -10,6 +10,7 @@ import {
   VAULT_PORTAL_CODES,
   resolveVaultCodeForPortal,
 } from '@contabcore/shared/tax/constants';
+import { buildDefaultPortalConfigs } from '../../apps/desktop/src/server/portals/portals-catalog-data';
 
 describe('constants y mapa de equivalencia de los 18 portales', () => {
   it('mantiene los catalogos tributarios canonicos completos de DOC-03 y DOC-04', () => {
@@ -71,5 +72,30 @@ describe('constants y mapa de equivalencia de los 18 portales', () => {
 
     // Portal #18 publico sin credencial en boveda
     expect(resolveVaultCodeForPortal('PUB_CONSULTA_RUC')).toBeNull();
+  });
+
+  it('usa tildes correctas en catalogo oficial y URLs oficiales de AFPnet y BN Detracciones', () => {
+    const names = new Map(OFFICIAL_PORTALS_CATALOG.map((p) => [p.portalCode, p.displayName]));
+    expect(names.get('SUNAT_SOL_BUZON')).toBe('Buzón Electrónico');
+    expect(names.get('SUNAT_SOL_RUC_TRAMITES')).toBe(
+      'Suspensión / Reactivación / Modificación RUC',
+    );
+    expect(names.get('SUNAT_NP_DECLARA_FACIL')).toBe('Declara Fácil (PDT 621 + NPS)');
+    expect(names.get('SUNAT_NP_LIBERACION_DETRAC')).toBe('Liberación de Fondos de Detracciones');
+    expect(names.get('EXT_BN_DETRACCIONES')).toBe('Banco de la Nación Detracciones');
+    expect(names.get('EXT_SUNAFIL')).toBe('Casilla Electrónica SUNAFIL');
+    expect(names.get('EXT_EMAIL_CLIENTE')).toBe('Correo Electrónico del Cliente (Webmail)');
+    expect(names.get('PUB_CONSULTA_RUC')).toBe('Consulta RUC Pública SUNAT');
+
+    const configs = new Map(buildDefaultPortalConfigs().map((p) => [p.portalCode, p]));
+    const afp = configs.get('EXT_AFPNET');
+    expect(afp?.launchUrl).toBe('https://www.afpnet.com.pe/');
+    expect(afp?.authMode).toBe('RUC_USER_PASS');
+
+    const bn = configs.get('EXT_BN_DETRACCIONES');
+    expect(bn?.launchUrl).toBe('https://bancaporinternet.bn.com.pe/BNWeb/Inicio');
+    expect(bn?.allowedDomains).toEqual(
+      expect.arrayContaining(['bancaporinternet.bn.com.pe', 'zonasegura.bn.com.pe']),
+    );
   });
 });

@@ -9,15 +9,18 @@ import {
   IPC_CHANNELS,
   PortalArchiveInlinePdfRequestSchema,
   PortalLaunchBlindRequestSchema,
+  PortalNavigateActionRequestSchema,
   PortalOpenClientFolderRequestSchema,
   PortalReinjectIpcRequestSchema,
   PortalResizeBoundsRequestSchema,
   PortalSetOverlayStateRequestSchema,
+  PortalSetWorkspaceVisibleRequestSchema,
   PortalSwitchTabRequestSchema,
   PortalViewActionRequestSchema,
 } from '@contabcore/shared/contracts/ipc';
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { executeBlindAutoLogin, type WebContentsLike } from '../security/blind-login-injector';
+import { resolveWebmailLaunchConfig } from '../security/webmail-resolver';
 import type { PortalViewManager } from '../windows/portal-view-manager';
 
 export interface ClientFolderMeta {
@@ -44,6 +47,8 @@ export interface PortalIpcDeps {
     clientId: string,
   ) => Promise<ClientFolderMeta | null> | ClientFolderMeta | null;
   openFolderInOs?: (dirPath: string) => Promise<string>;
+  openExternal?: (url: string) => Promise<void>;
+  waitAfterSubmitMs?: number;
   requestInjectPayload?: (payload: {
     clientId: string;
     portalCode: OfficialPortalCode;
@@ -66,6 +71,11 @@ export interface PortalIpcDeps {
 async function defaultOpenFolder(dirPath: string): Promise<string> {
   const { shell } = await import('electron');
   return shell.openPath(dirPath);
+}
+
+async function defaultOpenExternal(url: string): Promise<void> {
+  const { shell } = await import('electron');
+  await shell.openExternal(url);
 }
 
 function asWebContentsLike(wc: unknown): WebContentsLike | null {
@@ -95,7 +105,13 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
   ): Promise<
     'AUTHENTICATED' | 'ALREADY_AUTHENTICATED' | 'CAPTCHA_REQUIRED' | 'CREDENTIALS_REJECTED'
   > => {
-    if (!inject.requiresCredentials) return 'AUTHENTICATED';
+    const portalDef = manifest.portals.find((p) => p.portalCode === inject.portalCode);
+    const shouldPrefillPublicRuc =
+      !inject.requiresCredentials &&
+      portalDef?.authMode === 'PUBLIC_RUC' &&
+      portalDef.loginSteps.length > 0 &&
+      Boolean(inject.ruc);
+    if (!inject.requiresCredentials && !shouldPrefillPublicRuc) return 'AUTHENTICATED';
     const webContents = asWebContentsLike(portalManager.getWebContentsForView(viewId));
     const serverPubPem = deps.getServerIdentityPubPem?.();
     if (!webContents || !serverPubPem) {
@@ -103,11 +119,15 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
     }
     const secretBuf = inject.secretPlain ? Buffer.from(inject.secretPlain, 'utf8') : null;
     inject.secretPlain = null;
+    const waitMs = deps.waitAfterSubmitMs ?? 600;
     const res = await executeBlindAutoLogin({
       viewId,
       webContents,
       manifest,
       serverIdentityPubPem: serverPubPem,
+      isPublicLookup: !inject.requiresCredentials,
+      waitAfterSubmit:
+        waitMs > 0 ? () => new Promise((resolve) => setTimeout(resolve, waitMs)) : undefined,
       payload: {
         clientId: inject.clientId,
         ruc: inject.ruc,
@@ -117,7 +137,7 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
         secretBuffer: secretBuf,
       },
       onHealthUpdate: async (status, reason) => {
-        if (inject.vaultEntryId) {
+        if (inject.requiresCredentials && inject.vaultEntryId) {
           await deps.patchVaultHealth?.(inject.vaultEntryId, status, reason);
         }
       },
@@ -151,13 +171,24 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
       if (!portalDef) {
         throw new Error(`Portal ${parsed.portalCode} no encontrado en manifiesto firmado.`);
       }
+      let targetUrl = portalDef.launchUrl;
+      let targetDomains = [...portalDef.allowedDomains];
+      let webmailResolution: ReturnType<typeof resolveWebmailLaunchConfig> | undefined;
+      if (parsed.portalCode === 'EXT_RNP_OSCE_SENCICO' && parsed.dualChoice === 'SENCICO') {
+        targetUrl = 'https://wsaportes.sencico.gob.pe/';
+      } else if (parsed.portalCode === 'EXT_EMAIL_CLIENTE') {
+        webmailResolution = resolveWebmailLaunchConfig(inject.usernamePlain, portalDef);
+        targetUrl = webmailResolution.launchUrl;
+        targetDomains = webmailResolution.allowedDomains;
+      }
       const opened = await portalManager.openOrActivateTab({
+        viewId: parsed.viewId,
         clientId: parsed.clientId,
         ruc: inject.ruc,
         razonSocial: inject.razonSocial,
         portalCode: parsed.portalCode,
-        url: portalDef.launchUrl,
-        allowedDomains: portalDef.allowedDomains,
+        url: targetUrl,
+        allowedDomains: targetDomains,
       });
       activeViewMeta.set(opened.viewId, {
         clientId: parsed.clientId,
@@ -166,7 +197,12 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
         preferAlternative: parsed.preferAlternative,
       });
       const status = await runBlindInjection(opened.viewId, inject, manifest);
-      return { ...opened, status, inlinePdfUrl: null };
+      return {
+        ...opened,
+        status,
+        inlinePdfUrl: null,
+        ...(webmailResolution ? { webmailResolution } : {}),
+      };
     },
   );
 
@@ -205,6 +241,23 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
     (_evt: IpcMainInvokeEvent, raw: unknown) => {
       const parsed = PortalSetOverlayStateRequestSchema.parse(raw);
       portalManager.setOverlayState(parsed.occluded);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.PORTAL_SET_WORKSPACE_VISIBLE,
+    (_evt: IpcMainInvokeEvent, raw: unknown) => {
+      const parsed = PortalSetWorkspaceVisibleRequestSchema.parse(raw);
+      portalManager.setWorkspaceVisible(parsed.visible);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.PORTAL_NAVIGATE_ACTION,
+    async (_evt: IpcMainInvokeEvent, raw: unknown) => {
+      const parsed = PortalNavigateActionRequestSchema.parse(raw);
+      const openExt = deps.openExternal ?? defaultOpenExternal;
+      return portalManager.navigateAction(parsed.viewId, parsed.action, parsed.targetUrl, openExt);
     },
   );
 

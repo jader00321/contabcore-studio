@@ -1,12 +1,14 @@
 import https from 'node:https';
 import type { PortalsConfigManifest, UserRole } from '@contabcore/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BlindLoginError,
+  buildDomProbeScript,
   executeBlindAutoLogin,
   selectTargetFrame,
   type WebFrameLike,
 } from '../../apps/desktop/src/main/security/blind-login-injector';
+import { resolveWebmailLaunchConfig } from '../../apps/desktop/src/main/security/webmail-resolver';
 import { createPinnedHttpsAgent } from '../../apps/desktop/src/main/security/tls-pinning-agent';
 import { createEmbeddedServer, type EmbeddedServerHandle } from '../../apps/desktop/src/server';
 import { verifyPortalsConfigSignature } from '../../apps/desktop/src/server/portals/default-portals-config';
@@ -350,5 +352,57 @@ describe('F1-S5 Blind Auto-Login Payload, Ed25519 Manifest, RBAC y Cross-Origin 
         }
       ).health_status,
     ).toBe('RECHAZADA');
+
+    const portal17 = manifest.portals.find((p) => p.portalCode === 'EXT_EMAIL_CLIENTE')!;
+    const msMail = resolveWebmailLaunchConfig('contabilidad@hotmail.com', portal17);
+    expect(msMail.provider).toBe('MICROSOFT');
+    expect(msMail.launchUrl).toBe('https://outlook.live.com/owa/?nlp=1');
+    const gmailMail = resolveWebmailLaunchConfig('cliente@gmail.com', portal17);
+    expect(gmailMail.provider).toBe('GMAIL');
+    expect(gmailMail.launchUrl).toContain('accounts.google.com/ServiceLogin');
+    const corpMail = resolveWebmailLaunchConfig('gerencia@estudio.pe', portal17);
+    expect(corpMail.provider).toBe('CORPORATE');
+    expect(corpMail.launchUrl).toBe('https://webmail.estudio.pe/');
+
+    const healthSpy = vi.fn();
+    const rucScripts: string[] = [];
+    const rucRes = await executeBlindAutoLogin({
+      viewId: 'v-ruc-18',
+      webContents: {
+        mainFrame: {
+          url: 'https://e-consultaruc.sunat.gob.pe/cl-ti-itmrconsruc/FrameCriterioBusquedaWeb.jsp',
+          executeJavaScript: async (code) => {
+            rucScripts.push(code);
+            return code.includes('captchaSel')
+              ? { isLoggedIn: false, captchaSel: '#btnAceptar', errorText: null }
+              : true;
+          },
+        },
+      },
+      manifest,
+      serverIdentityPubPem: pubPem,
+      isPublicLookup: true,
+      payload: {
+        clientId: cAssigned,
+        ruc: '20100070970',
+        portalCode: 'PUB_CONSULTA_RUC',
+        vaultEntryId: null,
+        usernamePlain: null,
+        secretBuffer: null,
+      },
+      onHealthUpdate: healthSpy,
+    });
+    expect(rucRes.status).toBe('CAPTCHA_REQUIRED');
+    expect(rucScripts.some((s) => s.includes('20100070970'))).toBe(true);
+    expect(healthSpy).not.toHaveBeenCalled();
+
+    const probeCode = buildDomProbeScript({
+      captchaSelectors: [],
+      errorSelectors: ['.alert-danger'],
+      successUrlContains: [],
+      successDomSelectors: [],
+    });
+    expect(probeCode).toContain('aria-hidden');
+    expect(probeCode).toContain('rejRx');
   });
 });

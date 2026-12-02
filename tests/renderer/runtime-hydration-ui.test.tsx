@@ -8,6 +8,7 @@ import type { AuthUserProfile, StudioSettingsPublic } from '@contabcore/shared/c
 import type { BootstrapResponse, ContabCoreBridgeApi } from '@contabcore/shared/contracts/ipc';
 import { App } from '../../apps/desktop/src/renderer/App';
 import { WhiteLabelSettingsForm } from '../../apps/desktop/src/renderer/features/admin/WhiteLabelSettingsForm';
+import { LoginScreen } from '../../apps/desktop/src/renderer/features/auth/LoginScreen';
 import { ImportWizardCoordinator } from '../../apps/desktop/src/renderer/features/importer/ImportWizardCoordinator';
 import type { WorkbookInspectionResult } from '../../apps/desktop/src/renderer/features/importer/importer-ui-types';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
@@ -385,6 +386,64 @@ describe('UAT-01B Runtime Electron Hydration, LoginScreen y Guard Marca Blanca',
         path: '/api/v1/importer/commit',
         body: expect.objectContaining({ fileBase64: b64 }),
       }),
+    );
+  });
+
+  it('LoginScreen sanitiza errores IPC tecnicos, valida PIN numerico y traduce codigos conocidos', async () => {
+    const loginMock = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new Error("Error invoking remote method 'auth:login': Error: INVALID_CREDENTIALS"),
+      )
+      .mockRejectedValueOnce(
+        new Error("Error invoking remote method 'auth:login': Error: NO_PIN_CONFIGURED"),
+      )
+      .mockRejectedValueOnce(
+        new Error("Error invoking remote method 'auth:login': Error: PIN_LOCKED"),
+      );
+    setElectron({ login: loginMock });
+
+    const user = userEvent.setup();
+    render(
+      <LoginScreen
+        bridge={createDesktopBridge()}
+        bootstrap={mkBoot()}
+        onAuthenticated={vi.fn()}
+        onBootstrapRefreshed={vi.fn()}
+      />,
+    );
+
+    await user.type(screen.getByTestId('login-username-input'), 'admin');
+    await user.type(screen.getByTestId('login-secret-input'), 'wrongpass');
+    await user.click(screen.getByTestId('login-submit-btn'));
+
+    const err1 = await screen.findByTestId('login-error-alert');
+    expect(err1.textContent).toContain('Usuario, contraseña o PIN incorrecto');
+    expect(err1.textContent).not.toContain('Error invoking remote method');
+
+    await user.click(screen.getByTestId('login-mode-pin-btn'));
+    const pinInput = screen.getByTestId('login-secret-input') as HTMLInputElement;
+    await user.type(pinInput, '12ab34cd567');
+    expect(pinInput.value).toBe('123456');
+
+    await user.clear(pinInput);
+    await user.type(pinInput, '12');
+    await user.click(screen.getByTestId('login-submit-btn'));
+    expect(await screen.findByTestId('login-error-alert')).toHaveTextContent(
+      /PIN rápido debe contener entre 4 y 6 dígitos numéricos/i,
+    );
+    expect(loginMock).toHaveBeenCalledTimes(1);
+
+    await user.clear(pinInput);
+    await user.type(pinInput, '482012');
+    await user.click(screen.getByTestId('login-submit-btn'));
+    expect(await screen.findByTestId('login-error-alert')).toHaveTextContent(
+      /no tiene un PIN rápido configurado/i,
+    );
+
+    await user.click(screen.getByTestId('login-submit-btn'));
+    expect(await screen.findByTestId('login-error-alert')).toHaveTextContent(
+      /PIN bloqueado temporalmente/i,
     );
   });
 });
