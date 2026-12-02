@@ -68,9 +68,9 @@ export function RecoveryKeyCeremonyStep({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="cc-print-hide space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+    <div className="space-y-3">
+      <div className="cc-print-hide space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
           <span
             data-testid="onboarding-step-3-badge"
             className="rounded bg-brand px-2.5 py-1 text-xs font-semibold text-white"
@@ -83,36 +83,36 @@ export function RecoveryKeyCeremonyStep({
           </span>
         </div>
 
-        <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+        <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
           <div>
             <p className="font-semibold">
               Ceremonia Obligatoria de Llave de Recuperación Física (256 bits)
             </p>
             <p className="mt-0.5">
-              La llave maestra de la bóveda quedó protegida en este equipo Windows. Guarde esta
-              llave fuera del equipo para recuperar el estudio si el disco falla.
+              La llave maestra quedó protegida en este equipo Windows. Guárdela impresa o fuera del
+              equipo para recuperar el estudio si el disco falla o cambia de PC.
             </p>
           </div>
         </div>
 
         <div
           data-testid="onboarding-recovery-key-blocks"
-          className="tabular-fiscal grid grid-cols-2 gap-2 rounded-xl border border-slate-300 bg-slate-900 p-4 text-center text-sm font-semibold tracking-wider text-emerald-300 sm:grid-cols-4"
+          className="tabular-fiscal grid grid-cols-2 gap-1.5 rounded-xl border border-slate-300 bg-slate-900 p-3 text-center text-sm font-semibold tracking-wider text-emerald-300 sm:grid-cols-4"
         >
           {groups.map((group, idx) => (
-            <div key={`${group}-${idx}`} className="rounded bg-slate-800 px-2 py-2">
+            <div key={`${group}-${idx}`} className="rounded bg-slate-800 px-2 py-1.5">
               {group}
             </div>
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2.5">
           <button
             type="button"
             data-testid="onboarding-recovery-print-btn"
             onClick={() => (onPrint ? onPrint() : window.print())}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
             <Printer className="h-4 w-4" strokeWidth={1.75} />
             Imprimir Hoja de Resguardo
@@ -122,7 +122,7 @@ export function RecoveryKeyCeremonyStep({
             type="button"
             data-testid="onboarding-recovery-copy-btn"
             onClick={() => void handleCopy()}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
             {copied ? (
               <>
@@ -138,7 +138,7 @@ export function RecoveryKeyCeremonyStep({
           </button>
         </div>
 
-        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-slate-800">
             <input
               type="checkbox"

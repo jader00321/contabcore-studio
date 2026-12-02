@@ -68,6 +68,10 @@ export function TopBar(p: TopBarProps) {
   const unread = p.notifications.filter((n) => !n.read).length;
   const { cls: roleCls, Icon: RoleIcon } = ROLE_META[p.currentUser.role];
   const offline = isOfflineReadOnly(p.transportMode);
+  const isMainServerTransport =
+    !offline &&
+    p.transportMode !== 'TAILSCALE' &&
+    (p.transportMode === 'LOCAL_SERVER' || p.bootstrap.nodeRole === 'SERVER_MAIN');
   const badgeClass = offline
     ? 'border-amber-300 bg-amber-50 text-amber-800'
     : p.transportMode === 'TAILSCALE'
@@ -115,7 +119,13 @@ export function TopBar(p: TopBarProps) {
               <span>Remoto Tailscale ({p.latencyMs ?? 34} ms)</span>
             </>
           )}
-          {(p.transportMode === 'LAN' || p.transportMode === 'LOCAL_SERVER') && (
+          {isMainServerTransport && (
+            <>
+              <Server className="h-3.5 w-3.5" />
+              <span>Servidor Local Activo</span>
+            </>
+          )}
+          {!offline && p.transportMode === 'LAN' && !isMainServerTransport && (
             <>
               <Wifi className="h-3.5 w-3.5" />
               <span>LAN {p.latencyMs ?? 2} ms</span>

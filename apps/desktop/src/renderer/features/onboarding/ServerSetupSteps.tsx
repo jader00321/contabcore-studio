@@ -177,13 +177,23 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
   return (
     <form onSubmit={handleSubmitForm} className="space-y-4">
       <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+        <div
+          data-testid="onboarding-setup-stepper"
+          className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600"
+        >
           <span className={phase === 1 ? 'rounded bg-brand px-2 py-1 text-white' : 'px-2 py-1'}>
             1. Estudio
+          </span>
+          <span aria-hidden="true" className="text-slate-400">
+            ·
           </span>
           <span className={phase === 2 ? 'rounded bg-brand px-2 py-1 text-white' : 'px-2 py-1'}>
             2. Jefe del Estudio
           </span>
+          <span aria-hidden="true" className="text-slate-400">
+            ·
+          </span>
+          <span className="px-2 py-1 text-slate-400">3. Resguardo</span>
         </div>
         <button
           type="button"
@@ -252,6 +262,9 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
                   </button>
                 )}
               </div>
+              <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                Aquí se organizarán automáticamente las constancias PDF por empresa
+              </span>
             </label>
           </div>
           <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -274,16 +287,18 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
                   <span className="h-3 w-3 rounded-full" style={{ backgroundColor: hex }} /> {name}
                 </button>
               ))}
-              <label className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700">
-                <span>Código hex:</span>
-                <input
-                  type="color"
-                  data-testid="onboarding-brand-color-picker"
-                  aria-label="Selector visual de color"
-                  value={safePickerHex}
-                  onChange={(e) => set('brandAccentHex', e.target.value.toUpperCase())}
-                  className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
-                />
+              <div className="inline-flex items-center gap-2 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700">
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <span>Elegir color</span>
+                  <input
+                    type="color"
+                    data-testid="onboarding-brand-color-picker"
+                    aria-label="Selector visual de color"
+                    value={safePickerHex}
+                    onChange={(e) => set('brandAccentHex', e.target.value.toUpperCase())}
+                    className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                  />
+                </label>
                 <input
                   type="text"
                   data-testid="onboarding-brand-hex-input"
@@ -292,7 +307,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
                   onChange={(e) => set('brandAccentHex', e.target.value)}
                   className="tabular-fiscal w-20 rounded border border-slate-200 px-1.5 py-0.5 text-xs focus:border-brand focus:outline-none"
                 />
-              </label>
+              </div>
             </div>
           </div>
           <div className="flex justify-end">
@@ -407,6 +422,10 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
                   showLabel="Mostrar PIN rápido"
                   hideLabel="Ocultar PIN rápido"
                 />
+                <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                  Permite bloquear su pantalla en segundos con Ctrl+L o iniciar sesión diaria más
+                  rápido
+                </span>
               </label>
             </div>
           </div>

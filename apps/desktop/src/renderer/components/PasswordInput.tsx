@@ -1,9 +1,10 @@
-import { useState, type ChangeEventHandler } from 'react';
+import { useState, type ChangeEventHandler, type Ref } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
 export interface PasswordInputProps {
   value: string;
   onChange: ChangeEventHandler<HTMLInputElement>;
+  inputRef?: Ref<HTMLInputElement>;
   testId?: string;
   toggleTestId?: string;
   id?: string;
@@ -29,6 +30,7 @@ export interface PasswordInputProps {
 export function PasswordInput({
   value,
   onChange,
+  inputRef,
   testId,
   toggleTestId,
   id,
@@ -54,6 +56,7 @@ export function PasswordInput({
   return (
     <div className={containerClassName}>
       <input
+        ref={inputRef}
         id={id}
         name={name}
         type={visible ? 'text' : 'password'}

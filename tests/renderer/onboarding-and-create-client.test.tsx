@@ -164,6 +164,11 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     }));
 
     const user = userEvent.setup();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
     render(
       <App
         bridge={createDesktopBridge({ selectDirectory, bootstrapServerStudio })}
@@ -175,8 +180,16 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
         })}
       />,
     );
+    expect(screen.getByTestId('onboarding-primary-start-badge')).toHaveTextContent(
+      /primera computadora del estudio/i,
+    );
 
     await user.click(screen.getByTestId('onboarding-select-server-btn'));
+    expect(screen.getByTestId('onboarding-setup-stepper')).toHaveTextContent('1. Estudio');
+    expect(screen.getByTestId('onboarding-setup-stepper')).toHaveTextContent('2. Jefe del Estudio');
+    expect(screen.getByTestId('onboarding-setup-stepper')).toHaveTextContent('3. Resguardo');
+    expect(screen.getByText(/constancias PDF por empresa/i)).toBeInTheDocument();
+    expect(screen.getByText('Elegir color')).toBeInTheDocument();
     await user.click(screen.getByTestId('onboarding-server-step1-next-btn'));
     expect(screen.getByTestId('onboarding-server-error-alert')).toHaveTextContent(/Razón Social/i);
 
@@ -217,6 +230,7 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
       '1234',
     );
     expect(screen.getByTestId('onboarding-pin-counter')).toHaveTextContent('4/6 dígitos');
+    expect(screen.getByText(/bloquear su pantalla en segundos con Ctrl\+L/i)).toBeInTheDocument();
     expect(screen.getByText(/Clave de Soporte Técnico \(Opcional\)/i)).toBeInTheDocument();
 
     await user.click(screen.getByTestId('onboarding-server-submit-btn'));
@@ -243,6 +257,115 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     expect(summary).toHaveTextContent(validRuc);
     expect(summary).toHaveTextContent(pickedFolder);
     expect(summary).toHaveTextContent('192.168.1.42:4820');
+    const pathDd = summary.querySelector(`dd[title="${pickedFolder.replace(/\\/g, '\\\\')}"]`);
+    expect(pathDd).not.toBeNull();
+    expect(pathDd).not.toHaveClass('truncate');
+    expect(screen.getByTestId('onboarding-next-step-recommendation')).toHaveTextContent(
+      /importe ahora su libro Excel/i,
+    );
+    await user.click(screen.getByTestId('onboarding-copy-lan-ip-btn'));
+    expect(writeTextMock).toHaveBeenCalledWith('192.168.1.42:4820');
+    expect(screen.getByTestId('onboarding-copy-lan-ip-btn')).toHaveTextContent('Copiado');
+  });
+
+  it('opera RestoreCcbakStep (Examinar IPC, 16 bloques hex, visibilidad, errores) y autorrelleno de ClientPairingSteps', async () => {
+    const selectFile = vi.fn(async () => ({
+      canceled: false,
+      filePath: 'E:\\Respaldos\\estudio_2026.ccbak',
+      fileName: 'estudio_2026.ccbak',
+    }));
+    const restoreFromBackupFile = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new Error(
+          "Error invoking remote method 'backup:restore-ccbak': Error: INVALID_CREDENTIALS",
+        ),
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        message: 'Respaldo restaurado (42 clientes).',
+      });
+    const getBootstrap = vi.fn(async () =>
+      makeBootstrap({
+        isConfigured: true,
+        requiresLogin: true,
+        nodeRole: 'SERVER_MAIN',
+        serverState: 'RUNNING',
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(
+      <App
+        bridge={createDesktopBridge({
+          selectFile,
+          restoreFromBackupFile,
+          getBootstrap,
+          discoverMdnsServers: vi.fn(async () => [
+            {
+              serverName: 'PC-PRINCIPAL-OFICINA',
+              host: '10.46.84.180',
+              port: 4820,
+              transportHint: 'LAN' as const,
+              latencyMs: 3,
+            },
+          ]),
+        })}
+        initialBootstrap={makeBootstrap({
+          isConfigured: false,
+          nodeRole: 'UNCONFIGURED',
+          serverState: 'STOPPED',
+          studioSettingsPublic: null,
+        })}
+      />,
+    );
+
+    await user.click(screen.getByTestId('onboarding-select-client-btn'));
+    const hostInput = screen.getByTestId('onboarding-pairing-host-input') as HTMLInputElement;
+    expect(hostInput.value).toBe('');
+    await user.click(await screen.findByText('PC-PRINCIPAL-OFICINA'));
+    expect(hostInput.value).toBe('10.46.84.180');
+    await user.click(screen.getByRole('button', { name: /Volver/i }));
+
+    await user.click(screen.getByTestId('onboarding-restore-ccbak-btn'));
+    expect(screen.getByTestId('onboarding-restore-usage-note')).toHaveTextContent(
+      /formateó la PC o migró a un equipo nuevo/i,
+    );
+    await user.click(screen.getByTestId('onboarding-restore-browse-btn'));
+    expect(selectFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'PATH_ONLY',
+        filters: [{ name: 'Respaldos ContabCore', extensions: ['ccbak'] }],
+      }),
+    );
+    expect(screen.getByTestId('onboarding-restore-path-input')).toHaveValue(
+      'E:\\Respaldos\\estudio_2026.ccbak',
+    );
+
+    const keyInput = screen.getByTestId('onboarding-restore-key-input') as HTMLInputElement;
+    expect(keyInput.type).toBe('password');
+    expect(keyInput.placeholder.split('-')).toHaveLength(16);
+    await user.click(screen.getByTestId('onboarding-restore-key-toggle'));
+    expect(keyInput.type).toBe('text');
+
+    fireEvent.change(keyInput, { target: { value: 'abcd1234' } });
+    await user.click(screen.getByTestId('onboarding-restore-submit-btn'));
+    expect(screen.getByTestId('onboarding-restore-error')).toHaveTextContent(/64 caracteres/i);
+
+    const raw64 = 'a1b2 c3d4-e5f6 7890-1234-5678 9abc-def0-0f1e-2d3c-4b5a-6978-8796-a5b4-c3d2-e1f0';
+    fireEvent.change(keyInput, { target: { value: raw64 } });
+    expect(screen.getByTestId('onboarding-restore-key-counter')).toHaveTextContent(
+      '64/64 caracteres hex (16 bloques)',
+    );
+    expect(keyInput.value.split('-')).toHaveLength(16);
+
+    await user.click(screen.getByTestId('onboarding-restore-submit-btn'));
+    expect(await screen.findByTestId('onboarding-restore-error')).not.toHaveTextContent(
+      'Error invoking remote method',
+    );
+
+    await user.click(screen.getByTestId('onboarding-restore-submit-btn'));
+    expect(await screen.findByTestId('login-screen')).toBeInTheDocument();
   });
 
   it('crea contribuyentes desde Tablero 0-9 respetando RBAC, OverlayOcclusionProvider, Mod 11, En Trámite, 409 y Offline', async () => {

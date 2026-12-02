@@ -22,7 +22,7 @@ export function ClientPairingSteps({
 }: ClientPairingStepsProps) {
   const [servers, setServers] = useState<DiscoveredServerEntry[]>([]);
   const [scanning, setScanning] = useState(false);
-  const [host, setHost] = useState('192.168.1.50');
+  const [host, setHost] = useState('');
   const [port, setPort] = useState(4820);
   const [nodeRole, setNodeRole] = useState<ClientPairingSubmitInput['nodeRole']>('CLIENT_LAN');
   const [pairingCode, setPairingCode] = useState('');
@@ -46,6 +46,11 @@ export function ClientPairingSteps({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!host.trim()) {
+      return setErrorMessage(
+        'Ingrese la dirección IP de la PC Principal o seleccione un equipo detectado.',
+      );
+    }
     if (!/^\d{6}$/.test(pairingCode)) return setErrorMessage('Ingrese código de 6 dígitos.');
     if (attemptsRemaining <= 0) return setErrorMessage('Límite de 3 intentos alcanzado.');
     setSubmitting(true);
@@ -126,10 +131,14 @@ export function ClientPairingSteps({
           Dirección IP de oficina o acceso remoto
           <input
             type="text"
-            required
+            data-testid="onboarding-pairing-host-input"
             value={host}
-            onChange={(e) => setHost(e.target.value)}
-            className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            onChange={(e) => {
+              setErrorMessage(null);
+              setHost(e.target.value);
+            }}
+            placeholder="Ej.: 10.46.84.180"
+            className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
           />
         </label>
         <label className="block text-xs font-medium text-slate-700">
@@ -142,12 +151,16 @@ export function ClientPairingSteps({
             onChange={(e) => setPort(Number(e.target.value) || 4820)}
             className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
           />
+          <span className="mt-1 block text-[11px] font-normal text-slate-500">
+            No modifique el puerto salvo indicación técnica
+          </span>
         </label>
       </div>
 
       <label className="block text-xs font-medium text-slate-700">
         Perfil del Equipo
         <select
+          data-testid="onboarding-pairing-role-select"
           value={nodeRole}
           onChange={(e) => setNodeRole(e.target.value as ClientPairingSubmitInput['nodeRole'])}
           className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
@@ -156,6 +169,13 @@ export function ClientPairingSteps({
           <option value="CLIENT_REMOTE">Estación Remota</option>
           <option value="CLIENT_HYBRID_BOSS">Equipo Híbrido (Jefe del Estudio)</option>
         </select>
+        <span
+          data-testid="onboarding-pairing-role-help"
+          className="mt-1 block text-[11px] font-normal text-slate-500"
+        >
+          Estación de Oficina: red local dentro del estudio · Estación Remota: acceso externo vía
+          Tailscale · Equipo Híbrido: alterna oficina y remoto con caché offline ampliada.
+        </span>
       </label>
 
       <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -165,6 +185,10 @@ export function ClientPairingSteps({
             Intentos restantes: {attemptsRemaining} de 3
           </span>
         </div>
+        <p className="text-[11px] text-slate-600">
+          En la PC Principal, vaya a Administración → Red y Servidor y genere un código de 6
+          dígitos.
+        </p>
         <input
           type="text"
           inputMode="numeric"

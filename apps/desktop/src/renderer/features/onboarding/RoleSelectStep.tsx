@@ -23,6 +23,12 @@ export function RoleSelectStep({
       <div className="grid gap-5 md:grid-cols-2">
         <section className="flex flex-col justify-between rounded-xl border border-slate-300 bg-white p-6 shadow-sm">
           <div>
+            <span
+              data-testid="onboarding-primary-start-badge"
+              className="mb-3 inline-block rounded-full border border-brand-border bg-brand-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand-text"
+            >
+              Empiece aquí si esta es la primera computadora del estudio
+            </span>
             <div className="mb-3 flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand text-white">
                 <Server className="h-5 w-5" strokeWidth={1.75} />

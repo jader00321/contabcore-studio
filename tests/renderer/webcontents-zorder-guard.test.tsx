@@ -264,12 +264,25 @@ describe('F1-S6 WebContents Z-Order Guard, Onboarding 1-Clic y Roles Shell', () 
     );
 
     await user.click(screen.getByTestId('onboarding-select-client-btn'));
+    const hostInput = screen.getByTestId('onboarding-pairing-host-input') as HTMLInputElement;
+    expect(hostInput.value).toBe('');
+    expect(hostInput).toHaveAttribute('placeholder', 'Ej.: 10.46.84.180');
+    expect(
+      screen.getByText(/No modifique el puerto salvo indicación técnica/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Administración → Red y Servidor/i)).toBeInTheDocument();
+    await user.type(hostInput, '10.46.84.180');
     await user.type(screen.getByTestId('onboarding-pairing-code-input'), '654321');
     await user.click(screen.getByTestId('onboarding-pairing-submit-btn'));
 
     await waitFor(() => expect(screen.getByTestId('topbar-transport-badge')).toBeInTheDocument());
+    expect(screen.getByTestId('topbar-transport-badge')).toHaveTextContent('LAN 2 ms');
     expect(completeClientPairing).toHaveBeenCalledWith(
-      expect.objectContaining({ pairingCode: '654321', nodeRole: 'CLIENT_LAN' }),
+      expect.objectContaining({
+        host: '10.46.84.180',
+        pairingCode: '654321',
+        nodeRole: 'CLIENT_LAN',
+      }),
     );
     expect(screen.queryByTestId('topbar-server-1click-btn')).toBeNull();
   });

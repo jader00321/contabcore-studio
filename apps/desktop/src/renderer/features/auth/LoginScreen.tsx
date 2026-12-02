@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, Building2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { isBrandAccentWcagCompliant } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
@@ -31,9 +31,11 @@ export function LoginScreen({
   const [username, setUsername] = useState('');
   const [secret, setSecret] = useState('');
   const [authMode, setAuthMode] = useState<'password' | 'pin'>('password');
+  const [recoveryHelpOpen, setRecoveryHelpOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const secretInputRef = useRef<HTMLInputElement | null>(null);
 
   const settings = bootstrap.studioSettingsPublic;
   const brandName = settings?.commercialBrand || settings?.studioName || 'ContabCore Studio';
@@ -148,6 +150,7 @@ export function LoginScreen({
                   setAuthMode(m);
                   setSecret('');
                   setErrorMsg(null);
+                  queueMicrotask(() => secretInputRef.current?.focus());
                 }}
                 className={`rounded-md py-1.5 font-semibold ${authMode === m ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
               >
@@ -171,6 +174,7 @@ export function LoginScreen({
           <label className="block text-xs font-medium text-slate-700">
             {authMode === 'pin' ? 'PIN (4 a 6 dígitos)' : 'Contraseña'}
             <PasswordInput
+              inputRef={secretInputRef}
               testId="login-secret-input"
               toggleTestId="login-secret-toggle-visibility"
               autoComplete="current-password"
@@ -210,6 +214,33 @@ export function LoginScreen({
             <span>{submitting ? 'Validando sesión...' : 'Iniciar Sesión Segura'}</span>
           </button>
         </form>
+
+        <div className="border-t border-slate-200 pt-3 text-center">
+          <button
+            type="button"
+            data-testid="login-recovery-help-btn"
+            aria-expanded={recoveryHelpOpen}
+            onClick={() => setRecoveryHelpOpen((prev) => !prev)}
+            className="text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-brand"
+          >
+            ¿Olvidó su contraseña o PIN?
+          </button>
+          {recoveryHelpOpen && (
+            <div
+              data-testid="login-recovery-help-box"
+              className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-left text-[11px] text-slate-700"
+            >
+              <p>
+                <strong>Contadores y usuarios del estudio:</strong> solicite el restablecimiento al
+                Jefe del Estudio desde <strong>Administración → Usuarios y Roles</strong>.
+              </p>
+              <p>
+                <strong>Si es el único Jefe del Estudio:</strong> recupere el acceso restaurando su
+                respaldo cifrado <code>.ccbak</code> junto con su Hoja de Resguardo de 256 bits.
+              </p>
+            </div>
+          )}
+        </div>
       </div>
     </main>
   );

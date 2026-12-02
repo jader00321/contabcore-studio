@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Building2, CheckCircle2, FileSpreadsheet, LayoutGrid, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Building2, Check, CheckCircle2, Copy, FileSpreadsheet, LayoutGrid } from 'lucide-react';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type {
   DesktopBridge,
@@ -7,11 +7,12 @@ import type {
   ServerBootstrapResult,
 } from '../../services/desktop-bridge';
 import { useAuthSessionStore, type AppRouteId } from '../../hooks/useAuthSessionStore';
+import { applyBrandAccentTheme } from '../../styles/brand-theme';
 import { ClientPairingSteps } from './ClientPairingSteps';
 import { RecoveryKeyCeremonyStep } from './RecoveryKeyCeremonyStep';
+import { RestoreCcbakStep } from './RestoreCcbakStep';
 import { RoleSelectStep } from './RoleSelectStep';
 import { ServerSetupSteps } from './ServerSetupSteps';
-import { applyBrandAccentTheme } from '../../styles/brand-theme';
 
 type OnboardingStage =
   | 'role-select'
@@ -45,9 +46,15 @@ export function OnboardingWizardCoordinator({
   const [submittedServerInput, setSubmittedServerInput] = useState<ServerBootstrapInput | null>(
     null,
   );
-  const [restorePath, setRestorePath] = useState('');
-  const [restoreKey, setRestoreKey] = useState('');
-  const [restoreFeedback, setRestoreFeedback] = useState<string | null>(null);
+  const [copiedLanIp, setCopiedLanIp] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
 
   const handleServerSetupSubmit = async (input: ServerBootstrapInput) => {
     setSubmitting(true);
@@ -98,25 +105,42 @@ export function OnboardingWizardCoordinator({
     setActiveRoute(targetRoute);
   };
 
-  const handleRestoreSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const res = await bridge.restoreFromBackupFile(restorePath, restoreKey);
-    setRestoreFeedback(res.message);
+  const handleSelectBackupFile = async (): Promise<string | null> => {
+    const res = await bridge.selectFile({
+      title: 'Seleccionar respaldo cifrado .ccbak',
+      mode: 'PATH_ONLY',
+      filters: [{ name: 'Respaldos ContabCore', extensions: ['ccbak'] }],
+    });
+    if (res.error) throw new Error(res.error);
+    return !res.canceled && res.filePath ? res.filePath : null;
   };
 
-  const readyBootstrap = pendingServerResult?.bootstrap;
-  const readyStudioName =
-    readyBootstrap?.studioSettingsPublic?.studioName || submittedServerInput?.studioName || '';
+  const handleRestoreBackup = async (filePath: string, recoveryKey: string) => {
+    const res = await bridge.restoreFromBackupFile(filePath, recoveryKey);
+    if (res.ok) {
+      const refreshed = await bridge.getBootstrap().catch(() => null);
+      if (refreshed?.isConfigured) applyBootstrap(refreshed);
+    }
+    return res;
+  };
+
+  const b = pendingServerResult?.bootstrap;
+  const studioPub = b?.studioSettingsPublic;
+  const readyStudioName = studioPub?.studioName || submittedServerInput?.studioName || '';
   const readyCommercialBrand =
-    readyBootstrap?.studioSettingsPublic?.commercialBrand ||
-    submittedServerInput?.commercialBrand ||
-    readyStudioName;
-  const readyStudioRuc =
-    readyBootstrap?.studioSettingsPublic?.studioRuc ?? submittedServerInput?.studioRuc ?? null;
-  const readyDownloadsPath =
-    readyBootstrap?.downloadsRootPath ?? submittedServerInput?.downloadsRootPath ?? '';
-  const readyLanIp = readyBootstrap?.lanIp ?? null;
-  const readyPort = readyBootstrap?.serverPort ?? 4820;
+    studioPub?.commercialBrand || submittedServerInput?.commercialBrand || readyStudioName;
+  const readyStudioRuc = studioPub?.studioRuc ?? submittedServerInput?.studioRuc ?? null;
+  const readyDownloadsPath = b?.downloadsRootPath ?? submittedServerInput?.downloadsRootPath ?? '';
+  const readyLanIp = b?.lanIp ?? null;
+  const readyPort = b?.serverPort ?? 4820;
+
+  const handleCopyLanIp = () => {
+    if (!readyLanIp) return;
+    void navigator.clipboard?.writeText(`${readyLanIp}:${readyPort}`).catch(() => undefined);
+    setCopiedLanIp(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedLanIp(false), 2000);
+  };
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-slate-100 p-6 text-slate-900">
@@ -156,9 +180,7 @@ export function OnboardingWizardCoordinator({
             errorMessage={errorMessage}
             defaultDownloadsPath={initialBootstrap.downloadsRootPath ?? undefined}
             onSelectDirectory={handleSelectDirectory}
-            onClearError={() => {
-              if (errorMessage) setErrorMessage(null);
-            }}
+            onClearError={() => errorMessage && setErrorMessage(null)}
             onBack={() => {
               setErrorMessage(null);
               setStage('role-select');
@@ -178,7 +200,7 @@ export function OnboardingWizardCoordinator({
         )}
 
         {stage === 'server-ready' && pendingServerResult && (
-          <section data-testid="onboarding-server-ready" className="space-y-5 text-center">
+          <section data-testid="onboarding-server-ready" className="space-y-4 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <CheckCircle2 className="h-7 w-7" strokeWidth={1.75} />
             </div>
@@ -214,20 +236,43 @@ export function OnboardingWizardCoordinator({
                 <dt className="font-medium text-slate-500">Carpeta de Descargas</dt>
                 <dd
                   title={readyDownloadsPath}
-                  className="tabular-fiscal mt-0.5 truncate font-semibold text-slate-900"
+                  className="tabular-fiscal mt-0.5 break-all font-semibold text-slate-900"
                 >
                   {readyDownloadsPath || 'Predeterminada del sistema'}
                 </dd>
               </div>
               <div>
                 <dt className="font-medium text-slate-500">Dirección LAN para otras PCs</dt>
-                <dd className="tabular-fiscal mt-0.5 font-semibold text-brand-text">
-                  {readyLanIp
-                    ? `${readyLanIp}:${readyPort}`
-                    : `Solo local (127.0.0.1:${readyPort}) — sin red LAN activa`}
+                <dd className="tabular-fiscal mt-0.5 flex flex-wrap items-center gap-2 font-semibold text-brand-text">
+                  <span>
+                    {readyLanIp
+                      ? `${readyLanIp}:${readyPort}`
+                      : `Solo local (127.0.0.1:${readyPort}) — sin red LAN activa`}
+                  </span>
+                  {readyLanIp && (
+                    <button
+                      type="button"
+                      data-testid="onboarding-copy-lan-ip-btn"
+                      onClick={handleCopyLanIp}
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      {copiedLanIp ? (
+                        <Check className="h-3 w-3 text-emerald-700" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{copiedLanIp ? 'Copiado' : 'Copiar IP'}</span>
+                    </button>
+                  )}
                 </dd>
               </div>
             </dl>
+            <p
+              data-testid="onboarding-next-step-recommendation"
+              className="mx-auto max-w-xl text-xs font-medium text-slate-700"
+            >
+              Recomendado: importe ahora su libro Excel para cargar todas sus empresas en segundos.
+            </p>
             <div className="flex flex-wrap justify-center gap-3">
               <button
                 type="button"
@@ -268,52 +313,11 @@ export function OnboardingWizardCoordinator({
         )}
 
         {stage === 'restore-ccbak' && (
-          <form onSubmit={handleRestoreSubmit} className="space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <RotateCcw className="h-4 w-4" strokeWidth={1.75} />
-                Restaurar Estudio desde Respaldo Cifrado (.ccbak)
-              </h2>
-              <button
-                type="button"
-                onClick={() => setStage('role-select')}
-                className="text-xs text-slate-600"
-              >
-                Volver
-              </button>
-            </div>
-            <label className="block text-xs font-medium text-slate-700">
-              Ruta del Archivo .ccbak
-              <input
-                type="text"
-                required
-                value={restorePath}
-                onChange={(e) => setRestorePath(e.target.value)}
-                placeholder="D:\ContabCore_Respaldo\studio-backup.ccbak"
-                className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
-              />
-            </label>
-            <label className="block text-xs font-medium text-slate-700">
-              Llave de Recuperación Física (256 bits)
-              <input
-                type="text"
-                required
-                value={restoreKey}
-                onChange={(e) => setRestoreKey(e.target.value)}
-                placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-                className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
-              />
-            </label>
-            {restoreFeedback && (
-              <p className="text-xs font-medium text-slate-800">{restoreFeedback}</p>
-            )}
-            <button
-              type="submit"
-              className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white"
-            >
-              Validar y Restaurar Bóveda
-            </button>
-          </form>
+          <RestoreCcbakStep
+            onBack={() => setStage('role-select')}
+            onBrowseCcbak={handleSelectBackupFile}
+            onRestore={handleRestoreBackup}
+          />
         )}
       </div>
     </main>

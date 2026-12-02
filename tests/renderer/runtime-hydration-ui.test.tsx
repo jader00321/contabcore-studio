@@ -175,6 +175,8 @@ describe('UAT-01B Runtime Electron Hydration, LoginScreen y Guard Marca Blanca',
     await user.click(screen.getByTestId('login-submit-btn'));
     expect(mock.login).toHaveBeenCalledWith({ username: 'admin', password: 'PiuraFuerte2026#' });
     expect(await screen.findByTestId('topbar-server-1click-btn')).toHaveTextContent('2 PCs');
+    expect(screen.getByTestId('topbar-transport-badge')).toHaveTextContent('Servidor Local Activo');
+    expect(screen.getByTestId('topbar-transport-badge')).not.toHaveTextContent('LAN 2 ms');
     expect(document.documentElement.style.getPropertyValue('--cc-brand-primary')).toBe('#047857');
     expect(await screen.findByText('EMPRESA SOL REAL SAC')).toBeInTheDocument();
     await user.click(screen.getByTestId('sidebar-nav-admin'));
@@ -426,8 +428,22 @@ describe('UAT-01B Runtime Electron Hydration, LoginScreen y Guard Marca Blanca',
 
     await user.click(screen.getByTestId('login-mode-pin-btn'));
     const pinInput = screen.getByTestId('login-secret-input') as HTMLInputElement;
+    expect(pinInput).toHaveFocus();
     await user.type(pinInput, '12ab34cd567');
     expect(pinInput.value).toBe('123456');
+
+    await user.click(screen.getByTestId('login-mode-password-btn'));
+    expect(screen.getByTestId('login-secret-input')).toHaveFocus();
+    await user.click(screen.getByTestId('login-mode-pin-btn'));
+    expect(screen.getByTestId('login-secret-input')).toHaveFocus();
+
+    const helpBtn = screen.getByTestId('login-recovery-help-btn');
+    expect(helpBtn).toHaveAttribute('aria-expanded', 'false');
+    await user.click(helpBtn);
+    expect(helpBtn).toHaveAttribute('aria-expanded', 'true');
+    const helpBox = screen.getByTestId('login-recovery-help-box');
+    expect(helpBox).toHaveTextContent(/Usuarios y Roles/i);
+    expect(helpBox).toHaveTextContent(/Hoja de Resguardo de 256 bits/i);
 
     await user.clear(pinInput);
     await user.type(pinInput, '12');
