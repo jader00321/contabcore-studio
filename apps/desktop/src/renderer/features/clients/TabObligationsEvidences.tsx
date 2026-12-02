@@ -12,6 +12,7 @@ import {
 import type { SemaphoreStatus } from '@contabcore/shared';
 import type { ClientCampaignSummary, ClientDownloadEvidence } from '../../hooks/useWorkspaceStore';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { formatOfficialPortalLabel } from '../../services/ui-labels';
 
 export interface TabObligationsEvidencesProps {
   bridge: DesktopBridge;
@@ -94,8 +95,8 @@ export function TabObligationsEvidences({
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-            Evidencias en Carpeta_Estudio ({filteredDownloads.length})
+          <h3 className="text-xs font-bold tracking-wide text-slate-700">
+            Constancias Archivadas del Estudio ({filteredDownloads.length})
           </h3>
           <div className="flex items-center gap-2">
             <select
@@ -142,7 +143,7 @@ export function TabObligationsEvidences({
                 {filteredDownloads.map((d) => (
                   <tr key={d.id} className="border-t border-slate-200 bg-white">
                     <td className="tabular-fiscal px-2 py-1.5 font-medium">{d.periodYm}</td>
-                    <td className="px-2 py-1.5">{d.portalCode}</td>
+                    <td className="px-2 py-1.5">{formatOfficialPortalLabel(d.portalCode)}</td>
                     <td className="tabular-fiscal px-2 py-1.5 font-semibold text-slate-900">
                       {d.fileName}
                     </td>

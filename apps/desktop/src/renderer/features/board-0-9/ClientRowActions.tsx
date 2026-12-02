@@ -60,6 +60,24 @@ function resolveSolHealthMeta(client: BoardClientItem): { colorCls: string; titl
   return { colorCls: 'bg-amber-400', title: 'Sin Clave SOL registrada en bóveda' };
 }
 
+const PORTAL_MENU_SECTIONS: ReadonlyArray<{
+  key: string;
+  label: string;
+  match: (category: (typeof OFFICIAL_PORTALS_CATALOG)[number]['category']) => boolean;
+}> = [
+  { key: 'SOL', label: 'SUNAT SOL', match: (cat) => cat === 'SUNAT_SOL' },
+  {
+    key: 'NP',
+    label: 'Nueva Plataforma SUNAT',
+    match: (cat) => cat === 'SUNAT_NUEVA_PLATAFORMA',
+  },
+  {
+    key: 'EXT',
+    label: 'Portales Externos',
+    match: (cat) => cat === 'EXTERNO' || cat === 'CONSULTA_PUBLICA',
+  },
+];
+
 /** Acciones rapidas por fila: presencia, salud SOL, alerta RECHAZADA, Asignar RUC, menu 18 portales y Ficha 360. */
 export function ClientRowActions({
   client,
@@ -199,55 +217,71 @@ export function ClientRowActions({
           aria-label={`Portales para ${client.razonSocial}`}
           className="absolute right-0 top-7 z-30 max-h-72 w-72 overflow-y-auto rounded-lg border border-slate-300 bg-white p-1.5 text-left shadow-xl"
         >
-          {OFFICIAL_PORTALS_CATALOG.map((portal) =>
-            portal.portalCode === 'EXT_RNP_OSCE_SENCICO' ? (
+          {PORTAL_MENU_SECTIONS.map((section) => {
+            const sectionPortals = OFFICIAL_PORTALS_CATALOG.filter((portal) =>
+              section.match(portal.category),
+            );
+            if (sectionPortals.length === 0) return null;
+            return (
               <div
-                key={portal.portalCode}
-                className="flex items-center justify-between rounded px-2 py-1 text-[11px] text-slate-800 hover:bg-slate-50"
+                key={section.key}
+                className="border-t border-slate-100 pt-1 first:border-t-0 first:pt-0"
               >
-                <span className="truncate font-medium">
-                  [{String(portal.sortOrder).padStart(2, '0')}] RNP / SENCICO
-                </span>
-                <span className="flex gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onLaunchPortal(client, portal.portalCode, 'RNP_OSCE');
-                    }}
-                    className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-soft"
-                  >
-                    RNP / OSCE
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onLaunchPortal(client, portal.portalCode, 'SENCICO');
-                    }}
-                    className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 hover:bg-teal-50"
-                  >
-                    SENCICO
-                  </button>
-                </span>
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {section.label}
+                </div>
+                {sectionPortals.map((portal) =>
+                  portal.portalCode === 'EXT_RNP_OSCE_SENCICO' ? (
+                    <div
+                      key={portal.portalCode}
+                      className="flex items-center justify-between rounded px-2 py-1 text-[11px] text-slate-800 hover:bg-slate-50"
+                    >
+                      <span className="truncate font-medium">
+                        [{String(portal.sortOrder).padStart(2, '0')}] RNP / SENCICO
+                      </span>
+                      <span className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onLaunchPortal(client, portal.portalCode, 'RNP_OSCE');
+                          }}
+                          className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-soft"
+                        >
+                          RNP / OSCE
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onLaunchPortal(client, portal.portalCode, 'SENCICO');
+                          }}
+                          className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 hover:bg-teal-50"
+                        >
+                          SENCICO
+                        </button>
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      key={portal.portalCode}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onLaunchPortal(client, portal.portalCode);
+                      }}
+                      className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] text-slate-800 hover:bg-brand-soft"
+                    >
+                      <span className="truncate">
+                        [{String(portal.sortOrder).padStart(2, '0')}] {portal.displayName}
+                      </span>
+                    </button>
+                  ),
+                )}
               </div>
-            ) : (
-              <button
-                key={portal.portalCode}
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onLaunchPortal(client, portal.portalCode);
-                }}
-                className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] text-slate-800 hover:bg-brand-soft"
-              >
-                <span className="truncate">
-                  [{String(portal.sortOrder).padStart(2, '0')}] {portal.displayName}
-                </span>
-              </button>
-            ),
-          )}
+            );
+          })}
         </div>
       )}
     </div>

@@ -32,15 +32,63 @@ export function toExcelColumnLetter(columnIndex: number): string {
   return out;
 }
 
-export const STATIC_MAPPING_OPTIONS: Array<[string, string]> = [
-  ...'ruc:RUC|razon_social:Razón Social|nombre_comercial:Nombre Comercial|dni_titular:DNI Titular|regimen:Régimen|plame_mode:PLAME|sire_afecto:SIRE Afecto / Fecha|acreditacion_mype_fecha:Acreditación MYPE|pdt_710_estado:PDT 710|renta_anual_monto:Renta Anual (S/)|beneficiario_final:Beneficiario Final|fraccionamiento_info:Fraccionamiento|es_prico:PRICO|estado_raw:Estado|observations_overloaded:Observaciones / Etiquetas|telefono:Teléfono|direccion:Dirección|fecha_inicio:Fecha Inicio|cuentas_bancarias:Cuentas Bancarias|ultimo_digito_ignored:Último Dígito SUNAT|ignore:Ignorar'
-    .split('|')
-    .map((s) => s.split(':') as [string, string]),
-  ...VAULT_PORTAL_CODES.flatMap((v): Array<[string, string]> => [
-    [`vault:${v}:username`, `${formatVaultPortalLabel(v)} — Usuario`],
-    [`vault:${v}:secret`, `${formatVaultPortalLabel(v)} — Clave`],
-  ]),
+export interface MappingOptionGroup {
+  readonly label: string;
+  readonly options: ReadonlyArray<[string, string]>;
+}
+
+export const MAPPING_OPTION_GROUPS: ReadonlyArray<MappingOptionGroup> = [
+  {
+    label: 'Identificación del Contribuyente',
+    options: [
+      ['ruc', 'RUC'],
+      ['razon_social', 'Razón Social'],
+      ['nombre_comercial', 'Nombre Comercial'],
+      ['dni_titular', 'DNI Titular'],
+      ['ultimo_digito_ignored', 'Último Dígito SUNAT'],
+    ],
+  },
+  {
+    label: 'Datos Tributarios y Resumen',
+    options: [
+      ['regimen', 'Régimen'],
+      ['plame_mode', 'PLAME'],
+      ['sire_afecto', 'SIRE Afecto / Fecha'],
+      ['acreditacion_mype_fecha', 'Acreditación MYPE'],
+      ['pdt_710_estado', 'PDT 710'],
+      ['renta_anual_monto', 'Renta Anual (S/)'],
+      ['beneficiario_final', 'Beneficiario Final'],
+      ['fraccionamiento_info', 'Fraccionamiento'],
+      ['es_prico', 'PRICO'],
+      ['estado_raw', 'Estado'],
+      ['fecha_inicio', 'Fecha Inicio'],
+    ],
+  },
+  {
+    label: 'Bóveda de Claves (Cifrado)',
+    options: VAULT_PORTAL_CODES.flatMap((v): Array<[string, string]> => [
+      [`vault:${v}:username`, `${formatVaultPortalLabel(v)} — Usuario`],
+      [`vault:${v}:secret`, `${formatVaultPortalLabel(v)} — Clave`],
+    ]),
+  },
+  {
+    label: 'Contacto y Datos Adicionales',
+    options: [
+      ['telefono', 'Teléfono'],
+      ['direccion', 'Dirección'],
+      ['cuentas_bancarias', 'Cuentas Bancarias'],
+      ['observations_overloaded', 'Observaciones / Etiquetas'],
+    ],
+  },
+  {
+    label: 'Acciones Especiales',
+    options: [['ignore', 'Ignorar']],
+  },
 ];
+
+export const STATIC_MAPPING_OPTIONS: Array<[string, string]> = MAPPING_OPTION_GROUPS.flatMap(
+  (g) => [...g.options],
+);
 
 const SIMPLE_HEADER_RULES: ReadonlyArray<[RegExp, ImpliedTargetField, number]> = [
   [/^COL_\d+$/, 'ignore', 0],

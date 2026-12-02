@@ -12,7 +12,7 @@ import type {
 import {
   getMaskedColumnSample,
   isEmptyAutoColumn,
-  STATIC_MAPPING_OPTIONS,
+  MAPPING_OPTION_GROUPS,
   toExcelColumnLetter,
 } from './importer-column-helpers';
 import { detectWorkbookColumnCollisions } from './importer-wizard-helpers';
@@ -84,13 +84,6 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
   const fbCls = p.tplStatus.error
     ? 'border-red-300 bg-red-50 text-red-900'
     : 'border-emerald-300 bg-emerald-50 text-emerald-900';
-  const allOpts: Array<[string, string]> = [
-    ...STATIC_MAPPING_OPTIONS,
-    ...p.customFields.map((f): [string, string] => [
-      `custom:${f.fieldKey}`,
-      `${f.label} (Campo personalizado)`,
-    ]),
-  ];
   const actDis = isCustom ? !label.trim() : p.isOffline || p.tplStatus.saving || !tplName.trim();
   const actClick = isCustom ? submitCustom : () => p.onSaveTemplate(tplName.trim(), isDefault);
   const tabCls = (n: string) =>
@@ -282,11 +275,24 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
                           }
                           className={`w-full ${INP} ${isConflict ? 'border-red-400' : ''}`}
                         >
-                          {allOpts.map(([v, l]) => (
-                            <option key={v} value={v}>
-                              {l}
-                            </option>
+                          {MAPPING_OPTION_GROUPS.map((grp) => (
+                            <optgroup key={grp.label} label={grp.label}>
+                              {grp.options.map(([v, l]) => (
+                                <option key={v} value={v}>
+                                  {l}
+                                </option>
+                              ))}
+                            </optgroup>
                           ))}
+                          {p.customFields.length > 0 && (
+                            <optgroup label="Campos Personalizados">
+                              {p.customFields.map((f) => (
+                                <option key={`custom:${f.fieldKey}`} value={`custom:${f.fieldKey}`}>
+                                  {f.label} (Campo personalizado)
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
                         </select>
                       </td>
                     </tr>

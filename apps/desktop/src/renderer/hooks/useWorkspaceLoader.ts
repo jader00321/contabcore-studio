@@ -20,6 +20,19 @@ const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const b = (v: unknown) => v === 1 || v === true;
 
+const parseOptionsJson = (raw: unknown): string[] | undefined => {
+  if (Array.isArray(raw)) {
+    return raw.map((x) => String(x).trim()).filter(Boolean);
+  }
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map((x) => String(x).trim()).filter(Boolean) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** Mapea fila SQLite `/api/v1/clients` al DTO del Tablero 0-9. */
 export function mapClientRowToBoardItem(r: Record<string, unknown>): BoardClientItem {
   const ruc = s(r.ruc);
@@ -154,6 +167,8 @@ export function mapClientDetailToBundle(p: ClientDetailApiPayload): {
         label: String(cv.label ?? ''),
         fieldType: (cv.field_type ??
           'TEXT') as Client360DetailBundle['dynamicFields'][number]['fieldType'],
+        options: parseOptionsJson(cv.options_json ?? cv.options),
+        isRequired: b(cv.is_required ?? cv.isRequired),
         valueText: s(cv.value_text),
       })),
     },

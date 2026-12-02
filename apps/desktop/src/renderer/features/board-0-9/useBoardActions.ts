@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
+import type { CreateClientRequest } from '@contabcore/shared/contracts/api';
+import { mapClientRowToBoardItem } from '../../hooks/useWorkspaceLoader';
 import {
   deriveUltimoDigito,
   useWorkspaceStore,
   type BoardClientItem,
+  type BoardTabId,
 } from '../../hooks/useWorkspaceStore';
 import { createDesktopBridge, type DesktopBridge } from '../../services/desktop-bridge';
 import { formatUiErrorMessage } from '../../services/error-messages';
@@ -31,6 +34,62 @@ export function useBoardActions(opts: {
   const [assignRucError, setAssignRucError] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
+  const [partialVaultWarning, setPartialVaultWarning] = useState<string | null>(null);
+  const clearPartialVaultWarning = useCallback(() => setPartialVaultWarning(null), []);
+
+  const submitCreateClient = useCallback(
+    async (
+      payload: CreateClientRequest,
+      initialSol?: { usernamePlain: string | null; plaintextSecret: string },
+    ): Promise<void> => {
+      setPartialVaultWarning(null);
+      const created = await activeBridge.createClient(payload);
+      let item = mapClientRowToBoardItem(created);
+      if (initialSol?.plaintextSecret && payload.ruc) {
+        try {
+          await activeBridge.saveVaultEntry({
+            clientId: item.id,
+            portalCode: 'SUNAT_SOL',
+            label: 'SUNAT SOL',
+            usernamePlain: initialSol.usernamePlain,
+            plaintextSecret: initialSol.plaintextSecret,
+          });
+          item = {
+            ...item,
+            hasSunatSol: true,
+            sunatSolHealth: 'SIN_VERIFICAR',
+            availableVaultCodes: ['SUNAT_SOL'],
+            vaultHealthStatus: 'SIN_VERIFICAR',
+          };
+        } catch (vaultErr) {
+          const reason = formatUiErrorMessage(
+            vaultErr,
+            'No se pudo cifrar la credencial SOL en bóveda.',
+          );
+          setPartialVaultWarning(
+            `Contribuyente ${item.razonSocial} registrado correctamente, pero la Clave SOL inicial no pudo guardarse (${reason}). Cárguela desde Ficha 360° -> Bóveda.`,
+          );
+        }
+      }
+      const latest = useWorkspaceStore.getState().clients;
+      if (!latest.some((c) => c.id === item.id)) {
+        useWorkspaceStore.getState().setClients([...latest, item]);
+      } else {
+        useWorkspaceStore.getState().updateClientRecord(item.id, item);
+      }
+      const nextTab: BoardTabId =
+        item.lifecycleStatus === 'EN_TRAMITE'
+          ? 'EN_TRAMITE'
+          : item.regimen === '4TA' && item.lifecycleStatus === 'ACTIVO'
+            ? 'RENTA_4TA'
+            : item.lifecycleStatus !== 'ACTIVO'
+              ? 'SUSPENDIDOS'
+              : 'ACTIVOS';
+      useWorkspaceStore.getState().patchFilters({ activeTab: nextTab });
+      await onClientsMutated?.();
+    },
+    [activeBridge, onClientsMutated],
+  );
 
   useEffect(() => {
     if (!operationsBridge || userRole === 'TECH_SUPPORT') {
@@ -261,6 +320,9 @@ export function useBoardActions(opts: {
     assignRucError,
     bulkBusy,
     bulkError,
+    partialVaultWarning,
+    clearPartialVaultWarning,
+    submitCreateClient,
     openAssignRuc,
     closeAssignRuc,
     submitAssignRuc,

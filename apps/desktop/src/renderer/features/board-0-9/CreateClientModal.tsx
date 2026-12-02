@@ -1,5 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, Building2, CheckCircle2, Plus, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  KeyRound,
+  Plus,
+  X,
+} from 'lucide-react';
 import {
   CLIENT_LIFECYCLE_STATUSES,
   PLAME_MODES,
@@ -11,23 +20,29 @@ import {
   type TaxRegime,
 } from '@contabcore/shared';
 import type { CreateClientRequest } from '@contabcore/shared/contracts/api';
+import { PasswordInput } from '../../components/PasswordInput';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
-import { formatClientStatusLabel, formatTaxRegimeLabel } from '../../services/ui-labels';
+import {
+  formatClientStatusLabel,
+  formatPlameModeLabel,
+  formatTaxRegimeOptionLabel,
+} from '../../services/ui-labels';
+
+export interface InitialSolCredentials {
+  usernamePlain: string | null;
+  plaintextSecret: string;
+}
 
 export interface CreateClientModalProps {
   isOffline: boolean;
   busy: boolean;
   errorMessage: string | null;
-  onSubmit: (payload: CreateClientRequest) => Promise<void>;
+  onSubmit: (
+    payload: CreateClientRequest,
+    initialSolCredentials?: InitialSolCredentials,
+  ) => Promise<void>;
   onCancel: () => void;
 }
-
-const PLAME_LABELS: Readonly<Record<PlameMode, string>> = {
-  NO: 'No afecto',
-  PLAME: 'PLAME',
-  PLAME_AFP: 'PLAME + AFP',
-  PLAME_RXH: 'PLAME (RxH 4ta)',
-};
 
 /** Modal de alta manual de contribuyente conectado a POST /api/v1/clients bajo OverlayOcclusionProvider. */
 export function CreateClientModal({
@@ -50,6 +65,9 @@ export function CreateClientModal({
   const [esPrico, setEsPrico] = useState(false);
   const [telefono, setTelefono] = useState('');
   const [direccion, setDireccion] = useState('');
+  const [solOpen, setSolOpen] = useState(false);
+  const [solUsername, setSolUsername] = useState('');
+  const [solSecret, setSolSecret] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
   const rucValid = enTramite ? true : isValidRucMod11(ruc);
@@ -67,6 +85,9 @@ export function CreateClientModal({
       setRuc('');
       setLifecycleStatus('EN_TRAMITE');
       setPosibleRetorno(false);
+      setSolOpen(false);
+      setSolUsername('');
+      setSolSecret('');
     } else if (lifecycleStatus === 'EN_TRAMITE') {
       setLifecycleStatus('ACTIVO');
     }
@@ -84,22 +105,36 @@ export function CreateClientModal({
     if (dniTitular.trim() && !/^\d{8}$/.test(dniTitular.trim())) {
       return setLocalError('El DNI del titular debe tener exactamente 8 dígitos.');
     }
+    const cleanSolUser = solUsername.trim();
+    const cleanSolSecret = solSecret.trim();
+    if (!enTramite && (cleanSolUser.length > 0 || cleanSolSecret.length > 0) && !cleanSolSecret) {
+      return setLocalError(
+        'Ingrese la Clave SOL inicial o limpie el Usuario SOL antes de guardar.',
+      );
+    }
     setLocalError(null);
     const effectiveStatus: ClientLifecycleStatus = enTramite ? 'EN_TRAMITE' : lifecycleStatus;
-    await onSubmit({
-      ruc: enTramite ? null : ruc.trim(),
-      razonSocial: razonSocial.trim(),
-      nombreComercial: nombreComercial.trim() || null,
-      dniTitular: dniTitular.trim() || null,
-      lifecycleStatus: effectiveStatus,
-      posibleRetorno: effectiveStatus === 'SUSPENDIDO_TEMPORAL' ? posibleRetorno : false,
-      regimen,
-      plameMode,
-      sireAfecto,
-      esPrico,
-      telefono: telefono.trim() || null,
-      direccion: direccion.trim() || null,
-    });
+    const initialSol: InitialSolCredentials | undefined =
+      !enTramite && cleanSolSecret
+        ? { usernamePlain: cleanSolUser || null, plaintextSecret: cleanSolSecret }
+        : undefined;
+    await onSubmit(
+      {
+        ruc: enTramite ? null : ruc.trim(),
+        razonSocial: razonSocial.trim(),
+        nombreComercial: nombreComercial.trim() || null,
+        dniTitular: dniTitular.trim() || null,
+        lifecycleStatus: effectiveStatus,
+        posibleRetorno: effectiveStatus === 'SUSPENDIDO_TEMPORAL' ? posibleRetorno : false,
+        regimen,
+        plameMode,
+        sireAfecto,
+        esPrico,
+        telefono: telefono.trim() || null,
+        direccion: direccion.trim() || null,
+      },
+      initialSol,
+    );
   };
 
   const displayError = localError ?? errorMessage;
@@ -247,7 +282,7 @@ export function CreateClientModal({
             >
               {TAX_REGIMES.map((r) => (
                 <option key={r} value={r}>
-                  {formatTaxRegimeLabel(r)}
+                  {formatTaxRegimeOptionLabel(r)}
                 </option>
               ))}
             </select>
@@ -284,7 +319,7 @@ export function CreateClientModal({
             >
               {PLAME_MODES.map((m) => (
                 <option key={m} value={m}>
-                  {PLAME_LABELS[m]}
+                  {formatPlameModeLabel(m)}
                 </option>
               ))}
             </select>
@@ -348,6 +383,62 @@ export function CreateClientModal({
             </label>
           )}
         </div>
+
+        {!enTramite && (
+          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-2.5">
+            <button
+              type="button"
+              data-testid="create-client-sol-toggle"
+              aria-expanded={solOpen}
+              onClick={() => setSolOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between text-left font-semibold text-slate-800 hover:text-brand"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <KeyRound className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
+                Credenciales SUNAT SOL iniciales (opcional)
+              </span>
+              {solOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+              )}
+            </button>
+            {solOpen && (
+              <div className="mt-2.5 grid gap-3 border-t border-slate-200 pt-2.5 sm:grid-cols-2">
+                <label className="block font-medium text-slate-700">
+                  Usuario SOL (opcional)
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    data-testid="create-client-sol-username"
+                    value={solUsername}
+                    onChange={(e) => {
+                      setLocalError(null);
+                      setSolUsername(e.target.value);
+                    }}
+                    placeholder="Ej. MODDATOS o USUARIO1"
+                    className={`tabular-fiscal ${clsField}`}
+                  />
+                </label>
+                <label className="block font-medium text-slate-700">
+                  Clave SOL inicial
+                  <PasswordInput
+                    testId="create-client-sol-secret"
+                    toggleTestId="create-client-sol-secret-toggle"
+                    autoComplete="new-password"
+                    value={solSecret}
+                    onChange={(e) => {
+                      setLocalError(null);
+                      setSolSecret(e.target.value);
+                    }}
+                    placeholder="Se cifrará al guardar"
+                    inputClassName="tabular-fiscal w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 pr-9 text-xs text-slate-900 focus:border-brand focus:outline-none"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
           <button

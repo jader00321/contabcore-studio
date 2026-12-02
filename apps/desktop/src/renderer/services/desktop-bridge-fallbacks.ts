@@ -1,4 +1,10 @@
-import type { ClientLifecycleStatus, TempPassDuration, VaultPortalCode } from '@contabcore/shared';
+import type {
+  ClientLifecycleStatus,
+  PlameMode,
+  TaxRegime,
+  TempPassDuration,
+  VaultPortalCode,
+} from '@contabcore/shared';
 import type {
   AuthUserProfile,
   ClientTagDto,
@@ -460,7 +466,7 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   loadClientDetailRaw: (clientId: string) => Promise<ClientDetailPayloadDto | null>;
   updateClientSummary: (
     id: string,
-    patch: { telefono: string | null; direccion: string | null },
+    patch: UpdateClientSummaryPatch,
   ) => Promise<Record<string, unknown> | null>;
   addClientNote: (
     id: string,
@@ -481,6 +487,24 @@ export interface VaultEntryDto {
   usernamePlain?: string | null;
   healthStatus: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
   lastLoginAt: string | null;
+}
+
+export interface UpdateClientSummaryPatch {
+  regimen?: TaxRegime;
+  plameMode?: PlameMode;
+  esPrico?: boolean;
+  sireAfecto?: boolean;
+  sireAfectoDesde?: string | null;
+  acreditacionMypeFecha?: string | null;
+  pdt710Estado?: 'NO_APLICA' | 'PENDIENTE' | 'PRESENTADO' | 'EXONERADO';
+  rentaAnualMonto?: number | null;
+  beneficiarioFinal?: boolean;
+  fraccionamientoInfo?: string | null;
+  dniTitular?: string | null;
+  fechaInicio?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
+  cuentasBancarias?: string | null;
 }
 
 export interface ClientDetailPayloadDto {

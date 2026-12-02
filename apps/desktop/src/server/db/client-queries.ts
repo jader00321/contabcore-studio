@@ -31,9 +31,17 @@ export const PatchClientSchema = z.object({
   regimen: z.enum(TAX_REGIMES).optional(),
   plameMode: z.enum(PLAME_MODES).optional(),
   sireAfecto: z.boolean().optional(),
+  sireAfectoDesde: optStr,
+  acreditacionMypeFecha: optStr,
+  pdt710Estado: z.enum(['NO_APLICA', 'PENDIENTE', 'PRESENTADO', 'EXONERADO']).optional(),
+  rentaAnualMonto: z.number().finite().min(0).max(1_000_000_000).nullable().optional(),
+  beneficiarioFinal: z.boolean().optional(),
+  fraccionamientoInfo: optStr,
   esPrico: z.boolean().optional(),
   direccion: optStr,
   telefono: optStr,
+  fechaInicio: optStr,
+  cuentasBancarias: optStr,
   activateFromTramite: z.boolean().optional(),
 });
 
@@ -79,13 +87,13 @@ export const CLIENT_SQL = {
   INSERT:
     "INSERT INTO clients (id, ruc, razon_social, nombre_comercial, dni_titular, lifecycle_status, posible_retorno, regimen, plame_mode, sire_afecto, es_prico, direccion, telefono, source_sheet, is_deleted, created_at, updated_at, sync_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', 0, ?, ?, ?)",
   UPDATE:
-    'UPDATE clients SET ruc=?, razon_social=?, nombre_comercial=?, dni_titular=?, regimen=?, plame_mode=?, sire_afecto=?, es_prico=?, direccion=?, telefono=?, updated_at=?, sync_seq=? WHERE id=?',
+    'UPDATE clients SET ruc=?, razon_social=?, nombre_comercial=?, dni_titular=?, regimen=?, plame_mode=?, sire_afecto=?, sire_afecto_desde=?, acreditacion_mype_fecha=?, pdt_710_estado=?, renta_anual_monto=?, beneficiario_final=?, fraccionamiento_info=?, es_prico=?, direccion=?, telefono=?, fecha_inicio=?, cuentas_bancarias=?, updated_at=?, sync_seq=? WHERE id=?',
   INSERT_HISTORY:
     'INSERT INTO client_lifecycle_history (id, client_id, previous_status, new_status, posible_retorno_snapshot, reason, changed_by, changed_at, sync_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   TAGS_BY_CLIENT:
     'SELECT t.* FROM client_tags t JOIN client_tag_links tl ON tl.tag_id=t.id WHERE tl.client_id=? ORDER BY t.name',
   CUSTOM_VALS_BY_CLIENT:
-    'SELECT d.id AS field_def_id, d.field_key, d.label, d.field_type, v.value_text FROM client_custom_values v JOIN custom_field_defs d ON d.id=v.field_def_id WHERE v.client_id=?',
+    'SELECT d.id AS field_def_id, d.field_key, d.label, d.field_type, d.options_json, d.is_required, v.value_text FROM custom_field_defs d LEFT JOIN client_custom_values v ON v.field_def_id=d.id AND v.client_id=? WHERE d.is_active=1 ORDER BY d.display_order ASC, d.label ASC',
 } as const;
 
 export function sanitizeBodyRuc(body: unknown): Record<string, unknown> {
@@ -243,17 +251,27 @@ export function applyClientPatchTx(
   nowIso: string,
 ): void {
   const pick = <T>(v: T | undefined, fb: unknown) => (v !== undefined ? v : fb);
+  const norm = (v: string | null | undefined): string | null | undefined =>
+    v === undefined ? undefined : v === null ? null : v.trim() || null;
   db.prepare(CLIENT_SQL.UPDATE).run(
     nextRuc,
     d.razonSocial ?? ex.razon_social,
-    pick(d.nombreComercial, ex.nombre_comercial),
-    pick(d.dniTitular, ex.dni_titular),
+    pick(norm(d.nombreComercial), ex.nombre_comercial),
+    pick(norm(d.dniTitular), ex.dni_titular),
     d.regimen ?? ex.regimen,
     d.plameMode ?? ex.plame_mode,
     d.sireAfecto !== undefined ? (d.sireAfecto ? 1 : 0) : ex.sire_afecto,
+    pick(norm(d.sireAfectoDesde), ex.sire_afecto_desde),
+    pick(norm(d.acreditacionMypeFecha), ex.acreditacion_mype_fecha),
+    d.pdt710Estado ?? ex.pdt_710_estado,
+    d.rentaAnualMonto !== undefined ? d.rentaAnualMonto : ex.renta_anual_monto,
+    d.beneficiarioFinal !== undefined ? (d.beneficiarioFinal ? 1 : 0) : ex.beneficiario_final,
+    pick(norm(d.fraccionamientoInfo), ex.fraccionamiento_info),
     d.esPrico !== undefined ? (d.esPrico ? 1 : 0) : ex.es_prico,
-    pick(d.direccion, ex.direccion),
-    pick(d.telefono, ex.telefono),
+    pick(norm(d.direccion), ex.direccion),
+    pick(norm(d.telefono), ex.telefono),
+    pick(norm(d.fechaInicio), ex.fecha_inicio),
+    pick(norm(d.cuentasBancarias), ex.cuentas_bancarias),
     nowIso,
     nextSyncSeq(db),
     id,

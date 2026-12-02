@@ -3,6 +3,7 @@ import { FileSpreadsheet, History, MessageSquarePlus } from 'lucide-react';
 import type { UserRole } from '@contabcore/shared';
 import type { ClientLifecycleHistoryEntry, ClientNoteEntry } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import { formatClientStatusLabel, formatNoteTypeLabel } from '../../services/ui-labels';
 
 export interface TabNotesTimelineProps {
   clientId: string;
@@ -102,7 +103,7 @@ export function TabNotesTimeline({
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-800">
-                      {n.noteType}
+                      {formatNoteTypeLabel(n.noteType)}
                     </span>
                     {n.originSheet && n.originCell && (
                       <span
@@ -138,7 +139,8 @@ export function TabNotesTimeline({
               <li key={h.id} className="rounded border border-slate-200 bg-white p-2">
                 <div className="flex items-center justify-between gap-2 font-semibold text-slate-900">
                   <span>
-                    {h.previousStatus ?? 'INICIO'} -&gt; {h.newStatus}
+                    {h.previousStatus ? formatClientStatusLabel(h.previousStatus) : 'Inicio'} -&gt;{' '}
+                    {formatClientStatusLabel(h.newStatus)}
                   </span>
                   <span className="tabular-fiscal text-[10px] text-slate-500">{h.changedAt}</span>
                 </div>

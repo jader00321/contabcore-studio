@@ -291,6 +291,16 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     const user = userEvent.setup();
     await user.click(screen.getByTestId('board-register-first-client-btn'));
     expect(await screen.findByTestId('board-create-client-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('create-client-sol-toggle')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByTestId('create-client-sol-secret')).toBeNull();
+    expect(screen.getByTestId('create-client-sol-toggle')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByTestId('create-client-sol-secret')).toBeNull();
     expect(occlusionTimeline[0]).toEqual({ occluded: true, modalMounted: false });
 
     await user.type(screen.getByTestId('create-client-ruc-input'), '20100070979');

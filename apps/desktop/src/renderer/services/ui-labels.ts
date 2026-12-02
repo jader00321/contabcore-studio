@@ -1,5 +1,6 @@
 import {
   OFFLINE_POLICY_GUIDANCE,
+  OFFICIAL_PORTALS_CATALOG,
   SECRET_SCOPE_GUIDANCE,
   type ClientLifecycleStatus,
   type OfflineCachePolicy,
@@ -79,11 +80,39 @@ export const TAX_REGIME_LABELS: Readonly<Record<TaxRegime | 'RENTA_4TA', string>
   SIN_REGIMEN: 'Sin Régimen',
 };
 
+export const TAX_REGIME_OPTION_LABELS: Readonly<Record<TaxRegime, string>> = {
+  RUS: 'RUS — Nuevo RUS',
+  RE: 'RE — Régimen Especial',
+  RMT: 'RMT — Régimen MYPE Tributario',
+  RG: 'RG — Régimen General',
+  '4TA': 'Renta 4ta Categoría',
+  '1RA': '1ra Categoría',
+  SIN_REGIMEN: 'Sin Régimen',
+};
+
 export const PLAME_MODE_LABELS: Readonly<Record<PlameMode, string>> = {
   NO: 'No afecto',
   PLAME: 'PLAME',
   PLAME_AFP: 'PLAME + AFP',
   PLAME_RXH: 'PLAME (RxH 4ta)',
+};
+
+export const PDT_710_LABELS: Readonly<
+  Record<'NO_APLICA' | 'PENDIENTE' | 'PRESENTADO' | 'EXONERADO', string>
+> = {
+  NO_APLICA: 'No aplica',
+  PENDIENTE: 'Pendiente',
+  PRESENTADO: 'Presentado',
+  EXONERADO: 'Exonerado',
+};
+
+export const NOTE_TYPE_LABELS: Readonly<
+  Record<'EXCEL_COMMENT' | 'OPERATIONAL' | 'LIFECYCLE' | 'TAX_ALERT', string>
+> = {
+  EXCEL_COMMENT: 'Comentario Excel',
+  OPERATIONAL: 'Nota Operativa',
+  LIFECYCLE: 'Movimiento de Estado',
+  TAX_ALERT: 'Alerta Tributaria',
 };
 
 export const FINDING_STATUS_LABELS: Readonly<Record<FindingStatus, string>> = {
@@ -184,9 +213,32 @@ export function formatTaxRegimeLabel(regime: string): string {
   return (TAX_REGIME_LABELS as Readonly<Record<string, string>>)[regime] ?? regime;
 }
 
+/** Traduce el régimen tributario con nombre descriptivo completo para desplegables (<select>). */
+export function formatTaxRegimeOptionLabel(regime: string): string {
+  return (TAX_REGIME_OPTION_LABELS as Readonly<Record<string, string>>)[regime] ?? regime;
+}
+
 /** Traduce la modalidad PLAME interna a etiqueta legible en español contable. */
 export function formatPlameModeLabel(mode: string): string {
   return (PLAME_MODE_LABELS as Readonly<Record<string, string>>)[mode] ?? mode;
+}
+
+/** Traduce el estado de PDT 710 Renta Anual a español contable claro. */
+export function formatPdt710Label(state: string | null | undefined): string {
+  if (!state) return PDT_710_LABELS.NO_APLICA;
+  return (PDT_710_LABELS as Readonly<Record<string, string>>)[state] ?? state;
+}
+
+/** Traduce el tipo técnico de nota en Ficha 360° a etiqueta clara en español. */
+export function formatNoteTypeLabel(noteType: string): string {
+  return (NOTE_TYPE_LABELS as Readonly<Record<string, string>>)[noteType] ?? noteType;
+}
+
+/** Traduce códigos de portal oficiales (SUNAT/externos) o bóveda a nombre legible. */
+export function formatOfficialPortalLabel(portalCode: string): string {
+  const official = OFFICIAL_PORTALS_CATALOG.find((p) => p.portalCode === portalCode);
+  if (official) return official.displayName;
+  return formatVaultPortalLabel(portalCode);
 }
 
 /** Traduce el estado de triaje de hallazgos tributarios. */

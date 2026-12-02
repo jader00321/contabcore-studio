@@ -6,7 +6,7 @@ import type {
   SuspendedSubStatusFilter,
 } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
-import { formatPlameModeLabel } from '../../services/ui-labels';
+import { formatPlameModeLabel, formatTaxRegimeOptionLabel } from '../../services/ui-labels';
 
 export interface ResponsibleOption {
   id: string;
@@ -183,7 +183,7 @@ export function BoardFiltersBar({
           <option value="ALL">Régimen: Todos</option>
           {TAX_REGIMES.filter((r) => r !== 'SIN_REGIMEN').map((r) => (
             <option key={r} value={r}>
-              {r}
+              {formatTaxRegimeOptionLabel(r)}
             </option>
           ))}
         </select>

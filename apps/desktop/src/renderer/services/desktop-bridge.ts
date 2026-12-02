@@ -46,6 +46,7 @@ export type DiscoveredServerEntry = Awaited<
 export type LaunchBlindPortalResult = Awaited<ReturnType<DesktopBridge['launchBlindPortal']>>;
 export type ReinjectPortalResult = Awaited<ReturnType<DesktopBridge['reinjectPortalCredentials']>>;
 export type ClientDetailApiPayload = fb.ClientDetailPayloadDto;
+export type UpdateClientSummaryPatch = fb.UpdateClientSummaryPatch;
 export type DesktopBridge = fb.DesktopBridgeContract;
 
 export interface DesktopBridgeOptions {

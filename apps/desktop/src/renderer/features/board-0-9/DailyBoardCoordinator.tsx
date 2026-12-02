@@ -6,24 +6,20 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
+  X,
 } from 'lucide-react';
 import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
 import type { AuthUserProfile, CreateClientRequest } from '@contabcore/shared/contracts/api';
-import { mapClientRowToBoardItem } from '../../hooks/useWorkspaceLoader';
-import {
-  useWorkspaceStore,
-  type BoardClientItem,
-  type BoardTabId,
-} from '../../hooks/useWorkspaceStore';
+import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
-import { createDesktopBridge, type DesktopBridge } from '../../services/desktop-bridge';
+import type { DesktopBridge } from '../../services/desktop-bridge';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { AssignRucModal } from './AssignRucModal';
 import { BoardFiltersBar } from './BoardFiltersBar';
 import { countClientsByTab, filterBoardClients } from './board-filters';
 import { CollisionWarningDialog, type ConflictingPresenceEntry } from './CollisionWarningDialog';
-import { CreateClientModal } from './CreateClientModal';
+import { CreateClientModal, type InitialSolCredentials } from './CreateClientModal';
 import { DigitGroupedList } from './DigitGroupedList';
 import { DynamicClientsTable } from './DynamicClientsTable';
 import { useBoardActions } from './useBoardActions';
@@ -75,7 +71,6 @@ export function DailyBoardCoordinator({
   const clientsLoading = useWorkspaceStore((s) => s.clientsLoading);
   const clientsError = useWorkspaceStore((s) => s.clientsError);
   const filters = useWorkspaceStore((s) => s.filters);
-  const setClients = useWorkspaceStore((s) => s.setClients);
   const patchFilters = useWorkspaceStore((s) => s.patchFilters);
   const resetFilters = useWorkspaceStore((s) => s.resetFilters);
 
@@ -145,27 +140,15 @@ export function DailyBoardCoordinator({
     });
   };
 
-  const handleSubmitNewClient = async (payload: CreateClientRequest) => {
+  const handleSubmitNewClient = async (
+    payload: CreateClientRequest,
+    initialSol?: InitialSolCredentials,
+  ) => {
     setCreatingClient(true);
     setCreateClientError(null);
     try {
-      const created = await (bridge ?? createDesktopBridge()).createClient(payload);
-      const item = mapClientRowToBoardItem(created);
-      const latest = useWorkspaceStore.getState().clients;
-      if (!latest.some((c) => c.id === item.id)) {
-        setClients([...latest, item]);
-      }
-      const nextTab: BoardTabId =
-        item.lifecycleStatus === 'EN_TRAMITE'
-          ? 'EN_TRAMITE'
-          : item.regimen === '4TA' && item.lifecycleStatus === 'ACTIVO'
-            ? 'RENTA_4TA'
-            : item.lifecycleStatus !== 'ACTIVO'
-              ? 'SUSPENDIDOS'
-              : 'ACTIVOS';
-      patchFilters({ activeTab: nextTab });
+      await actions.submitCreateClient(payload, initialSol);
       closeCreateModal();
-      await onClientCreated?.();
     } catch (err) {
       const code = (err as { code?: string; status?: number } | undefined)?.code;
       const status = (err as { status?: number } | undefined)?.status;
@@ -317,6 +300,27 @@ export function DailyBoardCoordinator({
               <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} /> Reintentar
             </button>
           )}
+        </div>
+      )}
+
+      {actions.partialVaultWarning && (
+        <div
+          role="status"
+          data-testid="board-partial-vault-warning"
+          className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
+            {actions.partialVaultWarning}
+          </span>
+          <button
+            type="button"
+            aria-label="Cerrar aviso"
+            onClick={actions.clearPartialVaultWarning}
+            className="rounded p-1 text-amber-800 hover:bg-amber-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 

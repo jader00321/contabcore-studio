@@ -308,4 +308,60 @@ describe('UAT-08A API Cartera Enriquecida, Asignar RUC, Batch Acciones y RBAC', 
     expect(res.status).toBe(200);
     expect(elapsedMs).toBeLessThan(50);
   });
+
+  it('persiste campos tributarios ampliados en PATCH /clients/:id y retorna custom_field_defs LEFT JOIN con options_json', async () => {
+    const { req } = await bootStudio('cc-uat08b-patch-');
+    const created = await req('POST', '/api/v1/clients', {
+      ruc: mkRuc(55),
+      razonSocial: 'COMERCIAL ESTUDIO SQL SAC',
+      lifecycleStatus: 'ACTIVO',
+      regimen: 'RMT',
+    });
+    expect(created.status).toBe(201);
+    const clientId = String(created.data.id);
+
+    const defRes = await req('POST', '/api/v1/custom-fields', {
+      fieldKey: 'riesgo_tributario',
+      label: 'Nivel de Riesgo',
+      fieldType: 'SELECT',
+      optionsJson: '["Bajo","Medio","Alto"]',
+      displayOrder: 1,
+    });
+    expect(defRes.status).toBe(201);
+
+    const patched = await req('PATCH', `/api/v1/clients/${clientId}`, {
+      regimen: 'RG',
+      plameMode: 'PLAME_AFP',
+      esPrico: true,
+      sireAfecto: true,
+      sireAfectoDesde: '2025-01-01',
+      acreditacionMypeFecha: '2024-08-20',
+      pdt710Estado: 'PRESENTADO',
+      rentaAnualMonto: 45800.25,
+      beneficiarioFinal: true,
+      fraccionamientoInfo: 'Art. 36 vigente',
+      cuentasBancarias: 'BN 00-101-777',
+      dniTitular: '41234567',
+      fechaInicio: '2020-02-15',
+    });
+    expect(patched.status).toBe(200);
+
+    const det = await req('GET', `/api/v1/clients/${clientId}`);
+    expect(det.status).toBe(200);
+    const cli = det.data.client as Record<string, unknown>;
+    expect(cli.regimen).toBe('RG');
+    expect(cli.plame_mode).toBe('PLAME_AFP');
+    expect(cli.pdt_710_estado).toBe('PRESENTADO');
+    expect(cli.renta_anual_monto).toBe(45800.25);
+    expect(cli.acreditacion_mype_fecha).toBe('2024-08-20');
+    expect(cli.beneficiario_final).toBe(1);
+    expect(cli.fraccionamiento_info).toBe('Art. 36 vigente');
+    expect(cli.cuentas_bancarias).toBe('BN 00-101-777');
+    expect(cli.fecha_inicio).toBe('2020-02-15');
+    const customVals = det.data.customValues as Array<Record<string, unknown>>;
+    expect(customVals).toHaveLength(1);
+    expect(customVals[0]!.field_key).toBe('riesgo_tributario');
+    expect(customVals[0]!.options_json).toBe('["Bajo","Medio","Alto"]');
+    expect(customVals[0]!.value_text).toBeNull();
+  });
 });
