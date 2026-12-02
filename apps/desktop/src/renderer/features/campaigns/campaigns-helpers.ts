@@ -1,13 +1,18 @@
 import {
   isValidIsoCalendarDate,
   type CampaignItemDto,
+  type CampaignType,
   type SemaphoreStatus,
   type SemaphoreSummaryDto,
   type SunatScheduleDto,
   type SunatScheduleType,
   type UpsertSunatScheduleEntry,
 } from '@contabcore/shared';
-import { OperationsBridgeError } from '../../services/operations-bridge';
+import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
+import {
+  OperationsBridgeError,
+  type CampaignUniversePreviewDto,
+} from '../../services/operations-bridge';
 
 export const SCHEDULE_MONTHS = [
   '01',
@@ -139,4 +144,27 @@ export function formatScheduleError(err: unknown, fallback: string): string {
     return list ? `${baseMsg} (${list})` : baseMsg;
   }
   return baseMsg;
+}
+
+/** Calcula localmente el conteo estimado de empresas activas elegibles como respaldo offline. */
+export function computeLocalCampaignUniversePreview(
+  clients: readonly BoardClientItem[],
+  campaignType: CampaignType,
+): CampaignUniversePreviewDto {
+  const active = clients.filter((c) => c.lifecycleStatus === 'ACTIVO');
+  const eligible = active.filter((c) => {
+    if (campaignType === 'PDT_621_SIRE') {
+      return c.regimen === 'RMT' || c.regimen === 'RE' || c.regimen === 'RG' || c.sireAfecto;
+    }
+    if (campaignType === 'PLAME_AFP_ONP') return c.plameMode !== 'NO';
+    if (campaignType === 'RENTA_ANUAL') {
+      return c.regimen === 'RMT' || c.regimen === 'RG' || c.regimen === '4TA';
+    }
+    return true;
+  });
+  return {
+    campaignType,
+    eligibleCount: eligible.length,
+    totalActiveClients: active.length,
+  };
 }

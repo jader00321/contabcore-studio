@@ -18,6 +18,7 @@ import { requireLicenseWriteAccess } from '../middleware/license-guards';
 import {
   createCampaignWithUniverse,
   getCampaignMatrix,
+  getCampaignUniversePreview,
   getDailyBoard09Summary,
   linkEvidenceAndPresent,
   listCampaigns,
@@ -39,6 +40,10 @@ const CampaignsQuerySchema = z.object({
   periodYm: z.string().trim().refine(isValidPeriodYm, 'Periodo invalido.').optional(),
   campaignType: CampaignTypeSchema.optional(),
   status: CampaignStatusSchema.optional(),
+});
+
+const CampaignUniversePreviewQuerySchema = z.object({
+  campaignType: CampaignTypeSchema,
 });
 
 function parseYearOr400(rawYear: string, reply: FastifyReply): number | null {
@@ -180,6 +185,18 @@ export async function registerOperationsCampaignsRoutes(
     if (!query) return;
     try {
       return { items: listCampaigns(ctx.db, actor, query, ctx.now()) };
+    } catch (err) {
+      return handleOperationsError(err, reply);
+    }
+  });
+
+  app.get('/api/v1/campaigns/universe-preview', async (req, reply) => {
+    const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
+    if (!actor) return;
+    const query = await parseOr400(CampaignUniversePreviewQuerySchema, req.query ?? {}, reply);
+    if (!query) return;
+    try {
+      return getCampaignUniversePreview(ctx.db, actor, query.campaignType);
     } catch (err) {
       return handleOperationsError(err, reply);
     }

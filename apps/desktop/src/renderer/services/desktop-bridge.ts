@@ -193,6 +193,17 @@ export function createDesktopBridge(
       ipc()?.selectDirectory
         ? ipc()!.selectDirectory!(opts)
         : { canceled: true, directoryPath: null },
+    selectFile: async (opts) =>
+      ipc()?.selectFile
+        ? ipc()!.selectFile!(opts)
+        : { canceled: true, filePath: null, fileName: null },
+    readImagePreview: async (payload) =>
+      ipc()?.readImagePreview ? ipc()!.readImagePreview!(payload) : { ok: false, dataUrl: null },
+    listUsbDrives: async () => (ipc()?.listUsbDrives ? ipc()!.listUsbDrives!() : []),
+    stageLanUpdateArtifact: async (payload) =>
+      ipc()?.stageLanUpdateArtifact
+        ? ipc()!.stageLanUpdateArtifact!(payload)
+        : { ok: false, error: 'Staging LAN disponible solo en Electron desktop.' },
     createClient: async (input: CreateClientRequest) =>
       live()
         ? tr.request<Record<string, unknown>>('POST', '/api/v1/clients', input)

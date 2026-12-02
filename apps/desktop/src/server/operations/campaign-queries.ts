@@ -116,6 +116,33 @@ export function buildUniverseQuery(campaignType: CampaignType, filter?: Campaign
   return { whereSql: clauses.join(' AND '), params };
 }
 
+export interface CampaignUniversePreviewRow {
+  campaignType: CampaignType;
+  eligibleCount: number;
+  totalActiveClients: number;
+}
+
+/** Calcula de forma segura cuantas empresas activas cumplen el universo de un tipo de campana. */
+export function previewCampaignUniverseCounts(
+  db: Database.Database,
+  campaignType: CampaignType,
+): CampaignUniversePreviewRow {
+  const { whereSql, params } = buildUniverseQuery(campaignType);
+  const eligibleRow = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM clients c WHERE ${whereSql}`)
+    .get(...params) as { cnt: number };
+  const totalRow = db
+    .prepare(
+      "SELECT COUNT(*) AS cnt FROM clients c WHERE c.lifecycle_status = 'ACTIVO' AND c.is_deleted = 0",
+    )
+    .get() as { cnt: number };
+  return {
+    campaignType,
+    eligibleCount: Number(eligibleRow?.cnt ?? 0),
+    totalActiveClients: Number(totalRow?.cnt ?? 0),
+  };
+}
+
 export function loadPrimaryAccountantMap(db: Database.Database): Map<string, string> {
   const sql =
     "SELECT client_id, user_id FROM client_assignments WHERE is_active = 1 ORDER BY CASE assignment_role WHEN 'PRIMARY_ACCOUNTANT' THEN 0 ELSE 1 END, assigned_at ASC";

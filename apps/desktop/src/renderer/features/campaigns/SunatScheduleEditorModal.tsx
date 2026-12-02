@@ -7,6 +7,7 @@ import {
   type UpsertSunatScheduleEntry,
 } from '@contabcore/shared';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatSunatScheduleTypeLabel } from '../../services/ui-labels';
 import {
   buildScheduleGridMap,
   SCHEDULE_DIGITS,
@@ -99,7 +100,7 @@ export function SunatScheduleEditorModal({
             >
               {SUNAT_SCHEDULE_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {formatSunatScheduleTypeLabel(t)}
                 </option>
               ))}
             </select>

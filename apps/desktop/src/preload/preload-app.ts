@@ -15,8 +15,11 @@ import {
   PortalSetOverlayStateRequestSchema,
   PortalSwitchTabRequestSchema,
   PortalViewActionRequestSchema,
+  ReadImagePreviewIpcRequestSchema,
   SelectDirectoryIpcRequestSchema,
+  SelectFileIpcRequestSchema,
   ServerBootstrapIpcRequestSchema,
+  StageLanUpdateArtifactRequestSchema,
   VaultCopySecretIpcRequestSchema,
   type BootstrapResponse,
   type ContabCoreBridgeApi,
@@ -81,6 +84,23 @@ const bridgeApi: ContabCoreBridgeApi = {
     ipcRenderer.invoke(
       IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY,
       SelectDirectoryIpcRequestSchema.parse(payload),
+    ),
+
+  selectFile: (payload) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_FILE, SelectFileIpcRequestSchema.parse(payload)),
+
+  readImagePreview: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.SYSTEM_READ_IMAGE_PREVIEW,
+      ReadImagePreviewIpcRequestSchema.parse(payload),
+    ),
+
+  listUsbDrives: () => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_LIST_USB_DRIVES),
+
+  stageLanUpdateArtifact: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.UPDATES_STAGE_LAN_ARTIFACT,
+      StageLanUpdateArtifactRequestSchema.parse(payload),
     ),
 
   restoreFromBackupFile: (filePath, recoveryKey) =>

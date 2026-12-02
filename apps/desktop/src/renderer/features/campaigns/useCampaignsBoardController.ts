@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getLimaDateParts,
   type CampaignDto,
@@ -11,13 +11,19 @@ import {
   type UpsertSunatScheduleEntry,
 } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
+import { useWorkspaceStore } from '../../hooks/useWorkspaceStore';
 import {
   createOperationsBridge,
+  type CampaignUniversePreviewDto,
   type ClientDownloadListItemDto,
   type OperationsBridgeApi,
 } from '../../services/operations-bridge';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
-import { formatScheduleError, summarizeCampaignItems } from './campaigns-helpers';
+import {
+  computeLocalCampaignUniversePreview,
+  formatScheduleError,
+  summarizeCampaignItems,
+} from './campaigns-helpers';
 
 /** Hook controlador de estado y acciones REST de Pantalla 5 (Campanas y Cronograma SUNAT). */
 export function useCampaignsBoardController(opts: {
@@ -55,6 +61,9 @@ export function useCampaignsBoardController(opts: {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [creatingCampaign, setCreatingCampaign] = useState(false);
+  const [universePreview, setUniversePreview] = useState<CampaignUniversePreviewDto | null>(null);
+  const [loadingUniversePreview, setLoadingUniversePreview] = useState(false);
+  const [yearScheduleCount, setYearScheduleCount] = useState<number | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleYear, setScheduleYear] = useState(Number(defaultPeriod.slice(0, 4)) || 2026);
   const [scheduleType, setScheduleType] = useState<SunatScheduleType>('GENERAL');
@@ -62,6 +71,18 @@ export function useCampaignsBoardController(opts: {
   const [loadingSchedules, setLoadingSchedules] = useState(false);
   const [savingSchedules, setSavingSchedules] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
+
+  const releaseRef = useRef(occlusion?.releaseOcclusion);
+  useEffect(() => {
+    releaseRef.current = occlusion?.releaseOcclusion;
+  }, [occlusion]);
+  useEffect(() => {
+    return () => {
+      void releaseRef.current?.('campaign-link-evidence');
+      void releaseRef.current?.('campaign-create-modal');
+      void releaseRef.current?.('sunat-schedule-editor');
+    };
+  }, []);
 
   const loadPeriodData = useCallback(
     async (targetPeriod: string, preferredId?: string | null) => {
@@ -81,9 +102,17 @@ export function useCampaignsBoardController(opts: {
           const matrix = await bridge.getCampaignItems(nextId);
           setItems(matrix.items);
           setSummary(matrix.summary);
+          setYearScheduleCount(null);
         } else {
           setItems([]);
           setSummary(null);
+          if (isAdmin) {
+            const fy = Number(targetPeriod.slice(0, 4)) || 2026;
+            void bridge
+              .getSchedulesByYear(fy)
+              .then((rows) => setYearScheduleCount(rows.length))
+              .catch(() => setYearScheduleCount(null));
+          }
         }
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Error cargando campañas.');
@@ -92,7 +121,7 @@ export function useCampaignsBoardController(opts: {
         setLoadingItems(false);
       }
     },
-    [bridge, currentUser.role],
+    [bridge, currentUser.role, isAdmin],
   );
 
   useEffect(() => {
@@ -191,6 +220,30 @@ export function useCampaignsBoardController(opts: {
     }
   };
 
+  const loadUniversePreview = useCallback(
+    async (campaignType: CampaignType) => {
+      setLoadingUniversePreview(true);
+      try {
+        const storeClients = useWorkspaceStore.getState().clients;
+        if (bridge.getCampaignUniversePreview) {
+          const remote = await bridge.getCampaignUniversePreview(campaignType);
+          if (remote.totalActiveClients > 0 || storeClients.length === 0) {
+            setUniversePreview(remote);
+            return;
+          }
+        }
+        setUniversePreview(computeLocalCampaignUniversePreview(storeClients, campaignType));
+      } catch {
+        setUniversePreview(
+          computeLocalCampaignUniversePreview(useWorkspaceStore.getState().clients, campaignType),
+        );
+      } finally {
+        setLoadingUniversePreview(false);
+      }
+    },
+    [bridge],
+  );
+
   const closeCreateModal = useCallback(() => {
     setCreateOpen(false);
     void occlusion?.releaseOcclusion('campaign-create-modal');
@@ -205,6 +258,7 @@ export function useCampaignsBoardController(opts: {
       closeOnEsc: true,
       onEscClose: closeCreateModal,
     });
+    void loadUniversePreview('PDT_621_SIRE');
   };
 
   const createCampaignConfirm = async (input: {
@@ -270,6 +324,9 @@ export function useCampaignsBoardController(opts: {
     try {
       const res = await bridge.saveSchedulesBulk(scheduleYear, entries);
       setSchedules(res.items);
+      if (scheduleYear === (Number(periodYm.slice(0, 4)) || 2026)) {
+        setYearScheduleCount((prev) => Math.max(prev ?? 0, res.items.length));
+      }
     } catch (err) {
       setScheduleError(formatScheduleError(err, 'Error guardando cronograma.'));
       throw err;
@@ -284,6 +341,9 @@ export function useCampaignsBoardController(opts: {
     try {
       const res = await bridge.importSchedulesCsv(fy, csvText);
       setSchedules(res.items);
+      if (fy === (Number(periodYm.slice(0, 4)) || 2026)) {
+        setYearScheduleCount((prev) => Math.max(prev ?? 0, res.items.length));
+      }
     } catch (err) {
       setScheduleError(formatScheduleError(err, 'Error importando CSV.'));
       throw err;
@@ -319,6 +379,9 @@ export function useCampaignsBoardController(opts: {
     evidenceError,
     createOpen,
     creatingCampaign,
+    universePreview,
+    loadingUniversePreview,
+    yearScheduleCount,
     scheduleOpen,
     scheduleYear,
     setScheduleYear,
@@ -336,6 +399,7 @@ export function useCampaignsBoardController(opts: {
     markNoAplica,
     openCreateModal,
     closeCreateModal,
+    loadUniversePreview,
     createCampaignConfirm,
     fetchSchedules,
     openScheduleModal,

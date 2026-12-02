@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CompleteDirectOrderRequest,
   CreateDirectOrderRequest,
@@ -49,6 +49,17 @@ export function useHierarchyHubController(opts: {
 
   const [bulkOpen, setBulkOpen] = useState(false);
   const [emitOpen, setEmitOpen] = useState(false);
+
+  const releaseRef = useRef(occlusion?.releaseOcclusion);
+  useEffect(() => {
+    releaseRef.current = occlusion?.releaseOcclusion;
+  }, [occlusion]);
+  useEffect(() => {
+    return () => {
+      void releaseRef.current?.('hierarchy-bulk-assign');
+      void releaseRef.current?.('hierarchy-emit-order');
+    };
+  }, []);
 
   const loadAll = useCallback(async () => {
     if (currentUser.role === 'TECH_SUPPORT') return;

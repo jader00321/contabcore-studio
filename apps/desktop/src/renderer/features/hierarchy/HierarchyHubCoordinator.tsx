@@ -1,8 +1,16 @@
-import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Megaphone,
+  RefreshCw,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import { useWorkspaceStore } from '../../hooks/useWorkspaceStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { HierarchyBridgeApi } from '../../services/hierarchy-bridge';
+import { formatPeruDateTime } from '../../services/ui-labels';
 import { BossExecutiveDashboard } from './BossExecutiveDashboard';
 import { BulkPortfolioAssignModal } from './BulkPortfolioAssignModal';
 import { EmitDirectOrderModal } from './EmitDirectOrderModal';
@@ -109,17 +117,32 @@ export function HierarchyHubCoordinator({
             )}
           </div>
 
-          <button
-            type="button"
-            data-testid="hierarchy-open-bulk-assign-btn"
-            disabled={guard.disabled}
-            title={guard.title}
-            onClick={c.openBulk}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
-          >
-            <Users className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
-            <span>Asignación Masiva de Carteras</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {c.isBoss && (
+              <button
+                type="button"
+                data-testid="hierarchy-boss-emit-order-btn"
+                disabled={guard.disabled}
+                title={guard.title}
+                onClick={c.openEmit}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              >
+                <Megaphone className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Emitir Orden Directa</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="hierarchy-open-bulk-assign-btn"
+              disabled={guard.disabled}
+              title={guard.title}
+              onClick={c.openBulk}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <Users className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
+              <span>Asignación Masiva de Carteras</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -171,7 +194,6 @@ export function HierarchyHubCoordinator({
           busyFindingId={c.busyKey}
           isContingencyOffline={isContingencyOffline}
           onDecideFinding={c.decideFinding}
-          onOpenEmitOrderModal={c.openEmit}
         />
       )}
 
@@ -220,9 +242,34 @@ export function HierarchyHubCoordinator({
       )}
 
       {c.isBoss && c.activeTab === 'orders' && (
-        <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-xs">
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <h2 className="text-sm font-bold text-slate-900">Órdenes Directas Emitidas</h2>
+            <button
+              type="button"
+              data-testid="hierarchy-orders-emit-btn"
+              disabled={guard.disabled}
+              title={guard.title}
+              onClick={c.openEmit}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+            >
+              <Megaphone className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>+ Emitir Nueva Orden Directa</span>
+            </button>
+          </div>
           {c.orders.length === 0 ? (
-            <p className="text-slate-600">Sin órdenes emitidas.</p>
+            <div
+              data-testid="hierarchy-orders-empty-state"
+              className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-6 text-center"
+            >
+              <p className="font-semibold text-slate-800">
+                Aún no ha emitido órdenes directas al equipo.
+              </p>
+              <p className="mt-1 text-slate-600">
+                Use el botón superior &quot;+ Emitir Nueva Orden Directa&quot; para asignar tareas
+                prioritarias con plazo en hora Perú.
+              </p>
+            </div>
           ) : (
             c.orders.map((o) => {
               const pri = ORDER_PRIORITY_STYLE[o.priority];
@@ -231,14 +278,22 @@ export function HierarchyHubCoordinator({
                   key={o.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3"
                 >
-                  <div>
-                    <span
-                      style={{ color: pri.text, backgroundColor: pri.bg }}
-                      className="mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold"
-                    >
-                      {pri.label}
-                    </span>
-                    <strong>{o.title}</strong> · Para: {o.assigneeFullName}
+                  <div className="space-y-0.5">
+                    <div>
+                      <span
+                        style={{ color: pri.text, backgroundColor: pri.bg }}
+                        className="mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold"
+                      >
+                        {pri.label}
+                      </span>
+                      <strong>{o.title}</strong> · Para: {o.assigneeFullName}
+                      {o.clientRazonSocial ? ` · ${o.clientRazonSocial}` : ''}
+                    </div>
+                    {o.dueAt && (
+                      <p className="text-[11px] text-slate-600">
+                        Vencimiento: {formatPeruDateTime(o.dueAt)}
+                      </p>
+                    )}
                   </div>
                   <span className="font-semibold text-slate-600">{o.status}</span>
                 </div>
@@ -263,6 +318,7 @@ export function HierarchyHubCoordinator({
         <EmitDirectOrderModal
           clients={clients}
           users={c.teamUsers}
+          currentUserId={currentUser.id}
           busy={c.busyKey === 'emit-order'}
           isContingencyOffline={isContingencyOffline}
           onConfirm={c.confirmEmitOrder}

@@ -195,3 +195,43 @@ export function formatVaultPortalLabel(portalCode: string): string {
 export function formatRowCount(count: number): string {
   return count === 1 ? '1 fila' : `${count} filas`;
 }
+
+const SPANISH_MONTH_LABELS = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+] as const;
+
+export const SUNAT_SCHEDULE_TYPE_LABELS = {
+  GENERAL: 'Cronograma General Mensual SUNAT',
+  BUENOS_CONTRIBUYENTES: 'Buenos Contribuyentes',
+  PLAME: 'PLAME',
+  SIRE: 'SIRE',
+  RENTA_ANUAL: 'Renta Anual',
+} as const;
+
+/** Formatea períodos YYYY-MM en español claro para contadores (ej. 'Diciembre 2026 (2026-12)'). */
+export function formatPeriodYmLabel(periodYm: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(periodYm.trim());
+  if (!match) return periodYm || '—';
+  const year = match[1]!;
+  const monthIdx = Number(match[2]) - 1;
+  const monthName = SPANISH_MONTH_LABELS[monthIdx];
+  return monthName ? `${monthName} ${year} (${year}-${match[2]})` : periodYm;
+}
+
+/** Traduce códigos técnicos de cronogramas SUNAT a etiquetas claras en español. */
+export function formatSunatScheduleTypeLabel(scheduleType: string): string {
+  return (
+    (SUNAT_SCHEDULE_TYPE_LABELS as Readonly<Record<string, string>>)[scheduleType] ?? scheduleType
+  );
+}

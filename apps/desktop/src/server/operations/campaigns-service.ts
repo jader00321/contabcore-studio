@@ -26,6 +26,8 @@ import {
   isOperationalAdmin,
   loadPrimaryAccountantMap,
   mapCampaignDto,
+  previewCampaignUniverseCounts,
+  type CampaignUniversePreviewRow,
   type RawCampaignRow,
 } from './campaign-queries';
 import { sortBySemaphoreRisk, summarizeSemaphoreStatuses } from './semaphore-calculator';
@@ -334,4 +336,21 @@ export function updateCampaignItemStatus(
     createdAt: nowIso,
   });
   return fetchSingleItemDto(db, input.itemId, nowUtc);
+}
+
+/** Devuelve conteo de empresas activas elegibles vs total activo para vista previa UI. */
+export function getCampaignUniversePreview(
+  db: Database.Database,
+  actor: AuthenticatedActor,
+  campaignType: CampaignType,
+): CampaignUniversePreviewRow {
+  assertNotTechSupport(actor);
+  if (!isOperationalAdmin(actor)) {
+    throw new OperationsServiceError(
+      403,
+      'FORBIDDEN_ROLE',
+      'Solo Jefes pueden consultar universo.',
+    );
+  }
+  return previewCampaignUniverseCounts(db, campaignType);
 }

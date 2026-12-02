@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Crown, Megaphone } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Crown } from 'lucide-react';
 import type {
   ExecutiveReportDto,
   FindingDetailDto,
@@ -14,7 +14,6 @@ export interface BossExecutiveDashboardProps {
   busyFindingId: string | null;
   isContingencyOffline: boolean;
   onDecideFinding: (findingId: string, input: ResolveFindingRequest) => Promise<void>;
-  onOpenEmitOrderModal: () => void;
 }
 
 /** Vista 6C exclusiva SUPERADMIN: KPIs ejecutivos, Centro de Decisiones Finales y Alertas EN_TRAMITE. */
@@ -24,7 +23,6 @@ export function BossExecutiveDashboard({
   busyFindingId,
   isContingencyOffline,
   onDecideFinding,
-  onOpenEmitOrderModal,
 }: BossExecutiveDashboardProps) {
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const guard = getMutationGuardProps(isContingencyOffline);
@@ -37,10 +35,12 @@ export function BossExecutiveDashboard({
     setSummaries((prev) => ({ ...prev, [findingId]: '' }));
   };
 
+  const hasDigitData = report.byDigit.length > 0 && report.byDigit.some((d) => d.summary.total > 0);
+
   return (
     <div data-testid="hierarchy-boss-dashboard" className="space-y-4 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
             <p className="text-[11px] text-slate-600">Avance Global Mes</p>
             <p className="tabular-fiscal text-base font-bold text-slate-900">
@@ -68,17 +68,6 @@ export function BossExecutiveDashboard({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          data-testid="hierarchy-boss-emit-order-btn"
-          disabled={guard.disabled}
-          title={guard.title}
-          onClick={onOpenEmitOrderModal}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
-        >
-          <Megaphone className="h-4 w-4" strokeWidth={1.75} />
-          <span>Emitir Orden Directa</span>
-        </button>
       </div>
 
       <section
@@ -181,17 +170,35 @@ export function BossExecutiveDashboard({
           <h3 className="text-sm font-bold text-slate-900">
             Avance por Dígito 0-9 y Alertas En Trámite
           </h3>
-          <div className="flex flex-wrap gap-1.5">
-            {report.byDigit.map((d) => (
-              <span
-                key={d.digit}
-                className="tabular-fiscal rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold"
-              >
-                D{d.digit}: {Math.round(d.summary.completionPercent)}%
-              </span>
-            ))}
-          </div>
-          {report.enTramiteAlerts.length > 0 && (
+          {!hasDigitData ? (
+            <p
+              data-testid="boss-digit-empty-state"
+              className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-600"
+            >
+              Aún no hay campañas ni empresas activas asignadas para calcular el avance por dígito
+              0–9.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {report.byDigit.map((d) => (
+                <span
+                  key={d.digit}
+                  className="tabular-fiscal rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold"
+                >
+                  D{d.digit}: {Math.round(d.summary.completionPercent)}% · {d.summary.presentado}/
+                  {d.summary.total}
+                </span>
+              ))}
+            </div>
+          )}
+          {report.enTramiteAlerts.length === 0 ? (
+            <p
+              data-testid="boss-tramite-empty-state"
+              className="rounded-lg bg-emerald-50/70 px-3 py-2 text-[11px] font-medium text-emerald-900"
+            >
+              Sin empresas En Trámite que superen el umbral de {report.enTramiteThresholdDays} días.
+            </p>
+          ) : (
             <div className="space-y-1 border-t border-slate-100 pt-2">
               {report.enTramiteAlerts.map((al) => (
                 <p

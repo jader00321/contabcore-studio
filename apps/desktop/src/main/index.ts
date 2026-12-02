@@ -15,6 +15,7 @@ import {
   registerOnboardingAuthIpcHandlers,
 } from './ipc/onboarding-auth-ipc';
 import { buildPortalProxyCallbacks, registerPortalIpcHandlers } from './ipc/portal-ipc';
+import { registerSystemFilesUsbIpcHandlers } from './ipc/system-files-usb-ipc';
 import { createNodeConfigStore } from './runtime/node-config-store';
 import { buildDefaultLicenseSnapshot, ServerRuntimeHost } from './runtime/server-lifecycle';
 import { ClipboardGuard } from './security/clipboard-guard';
@@ -177,6 +178,15 @@ if (!hasSingleInstanceLock) {
 
     registerApiProxyIpcHandlers(ipcMain, apiProxy);
     registerOnboardingAuthIpcHandlers(runtimeDeps);
+    registerSystemFilesUsbIpcHandlers({
+      ipcMain,
+      getNodeRole: () => nodeConfigStore.load().nodeRole,
+      getUpdatesDir: () => serverRuntimeHost.getPaths().updatesDir,
+      getAuthorizedLogoPath: () =>
+        serverRuntimeHost.readStudioPublicSnapshot()?.logoPath ??
+        nodeConfigStore.load().studioSettingsPublic?.logoPath ??
+        null,
+    });
     registerLocalExcelIpcHandlers(ipcMain, {
       inspectWorkbookViaApi: async (payload) => {
         const res = await apiProxy.request<{ message?: string; error?: string }>({

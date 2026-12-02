@@ -1,8 +1,9 @@
-import type {
-  DirectOrderDto,
-  DirectOrderPriority,
-  FindingCategory,
-  FindingSeverity,
+import {
+  isValidIsoCalendarDate,
+  type DirectOrderDto,
+  type DirectOrderPriority,
+  type FindingCategory,
+  type FindingSeverity,
 } from '@contabcore/shared';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { HierarchyBridgeError } from '../../services/hierarchy-types';
@@ -70,4 +71,34 @@ export function selectClientsForBulkAssign(
     return clients.filter((c) => c.tags.some((t) => t.toLowerCase() === q));
   }
   return clients.filter((c) => manualIds.has(c.id));
+}
+
+const LOCAL_DT_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+/** Convierte valor nativo datetime-local (America/Lima) a ISO-8601 con offset fijo -05:00. */
+export function localDateTimeToPeruIso(localValue: string): string | null {
+  const trimmed = localValue.trim();
+  if (!trimmed) return null;
+  const match = LOCAL_DT_REGEX.exec(trimmed);
+  if (!match) return null;
+  const [, y, m, d, hh, mm, ss = '00'] = match;
+  if (!isValidIsoCalendarDate(`${y}-${m}-${d}`)) return null;
+  const hour = Number(hh);
+  const minute = Number(mm);
+  const second = Number(ss);
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  return `${y}-${m}-${d}T${hh}:${mm}:${ss}-05:00`;
+}
+
+/** Convierte una fecha ISO-8601 al formato editable datetime-local en hora Perú (-05:00). */
+export function peruIsoToLocalDateTime(isoValue: string | null | undefined): string {
+  if (!isoValue) return '';
+  const clean = isoValue.trim();
+  const limaMatch = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2})?-05:00$/.exec(clean);
+  if (limaMatch) return limaMatch[1]!;
+  const utcMs = Date.parse(clean);
+  if (!Number.isFinite(utcMs)) return '';
+  const shifted = new Date(utcMs - 5 * 3600_000);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${shifted.getUTCFullYear()}-${p2(shifted.getUTCMonth() + 1)}-${p2(shifted.getUTCDate())}T${p2(shifted.getUTCHours())}:${p2(shifted.getUTCMinutes())}`;
 }

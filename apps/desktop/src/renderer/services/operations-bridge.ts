@@ -9,6 +9,7 @@ import {
   mapDownloadRow,
   OperationsBridgeError,
   parseCsvSchedulesFallback,
+  type CampaignUniversePreviewDto,
   type OperationsBridgeApi,
   type OperationsBridgeOptions,
   type SaveSchedulesResultDto,
@@ -72,6 +73,12 @@ export function createOperationsBridge(
         ? ((await send<{ items: CampaignDto[] }>('GET', '/api/v1/campaigns', undefined, filters))
             .items ?? [])
         : [],
+    getCampaignUniversePreview: async (campaignType) =>
+      transport.isLiveMode
+        ? send<CampaignUniversePreviewDto>('GET', '/api/v1/campaigns/universe-preview', undefined, {
+            campaignType,
+          })
+        : { campaignType, eligibleCount: 0, totalActiveClients: 0 },
     createCampaign: async (input) => {
       if (transport.isLiveMode) return send('POST', '/api/v1/campaigns', input);
       const now = new Date().toISOString();

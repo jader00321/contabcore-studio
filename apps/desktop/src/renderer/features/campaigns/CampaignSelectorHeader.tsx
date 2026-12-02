@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { CalendarDays, Plus, SlidersHorizontal } from 'lucide-react';
 import type { CampaignDto, CampaignType, SemaphoreSummaryDto, UserRole } from '@contabcore/shared';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatPeriodYmLabel } from '../../services/ui-labels';
 
 export const CAMPAIGN_TYPE_LABELS: Record<CampaignType, string> = {
   PDT_621_SIRE: 'PDT 621 / SIRE',
@@ -77,14 +78,14 @@ export function CampaignSelectorHeader({
             >
               {periods.map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {formatPeriodYmLabel(p)}
                 </option>
               ))}
             </select>
           </label>
         </div>
 
-        {isAdmin && (
+        {isAdmin && campaigns.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

@@ -328,4 +328,91 @@ describe('F3-S4 Pantalla 6 Centro Jerarquico Adaptativo (6A/6B/6C), RBAC y Occlu
     );
     expect(await screen.findByTestId('hierarchy-access-denied')).toBeInTheDocument();
   });
+
+  it('muestra estados vacios 0-9/En Tramite, boton en Ordenes Emitidas, aviso sin equipo y datetime-local Peru -05:00 (UAT-05A)', async () => {
+    const user = userEvent.setup();
+    const emptyBossReport = {
+      ...EMPTY_EXECUTIVE_REPORT,
+      byDigit: [],
+      enTramiteAlerts: [],
+    };
+    const issueDirectOrder = vi.fn().mockResolvedValue({
+      ...ORDER_CRITICA,
+      id: 'ord-lima',
+      title: 'Presentar SIRE',
+    });
+
+    // Escenario A: estudio sin trabajadores/supervisores activos (solo Jefe)
+    const hNoTeam = createHierarchyBridge({
+      listFindings: vi.fn().mockResolvedValue([]),
+      listDirectOrders: vi.fn().mockResolvedValue([]),
+      listTempPasses: vi.fn().mockResolvedValue([]),
+      getExecutiveReport: vi.fn().mockResolvedValue(emptyBossReport),
+      listTeamUsers: vi.fn().mockResolvedValue([TEAM_USERS[2]!]),
+    });
+
+    useAuthSessionStore.getState().setSessionUser(mkUser('u-boss', 'jefe', 'SUPERADMIN'));
+    useAuthSessionStore.getState().setActiveRoute('hierarchy');
+
+    render(
+      <AppShellCoordinator
+        bridge={createDesktopBridge()}
+        bootstrap={mkBootstrap()}
+        hierarchyBridge={hNoTeam}
+      />,
+    );
+
+    expect(await screen.findByTestId('boss-digit-empty-state')).toHaveTextContent(
+      'Aún no hay campañas ni empresas activas asignadas',
+    );
+    expect(screen.getByTestId('boss-tramite-empty-state')).toHaveTextContent(
+      'Sin empresas En Trámite',
+    );
+
+    await user.click(screen.getByRole('tab', { name: /Órdenes Emitidas/i }));
+    expect(await screen.findByTestId('hierarchy-orders-empty-state')).toBeInTheDocument();
+    await user.click(screen.getByTestId('hierarchy-orders-emit-btn'));
+    const noTeamModal = await screen.findByTestId('hierarchy-emit-order-modal');
+    expect(within(noTeamModal).getByTestId('emit-order-no-recipients-alert')).toHaveTextContent(
+      'Administración → Usuarios y Roles',
+    );
+    expect(within(noTeamModal).getByTestId('hierarchy-emit-order-submit-btn')).toBeDisabled();
+    cleanup();
+
+    // Escenario B: equipo registrado + conversion deterministica datetime-local -> -05:00
+    const hWithTeam = createHierarchyBridge({
+      listFindings: vi.fn().mockResolvedValue([]),
+      listDirectOrders: vi.fn().mockResolvedValue([]),
+      listTempPasses: vi.fn().mockResolvedValue([]),
+      getExecutiveReport: vi.fn().mockResolvedValue(emptyBossReport),
+      listTeamUsers: vi.fn().mockResolvedValue(TEAM_USERS),
+      issueDirectOrder,
+    });
+    render(
+      <AppShellCoordinator
+        bridge={createDesktopBridge()}
+        bootstrap={mkBootstrap()}
+        hierarchyBridge={hWithTeam}
+      />,
+    );
+    await screen.findByTestId('hierarchy-boss-dashboard');
+    await user.click(screen.getByTestId('hierarchy-boss-emit-order-btn'));
+    const modal = await screen.findByTestId('hierarchy-emit-order-modal');
+    fireEvent.change(within(modal).getByTestId('emit-order-due-input'), {
+      target: { value: '2026-12-05T18:00' },
+    });
+    await user.type(within(modal).getByTestId('emit-order-title-input'), 'Presentar SIRE');
+    await user.type(
+      within(modal).getByTestId('emit-order-instructions-input'),
+      'Validar propuesta de compras y ventas',
+    );
+    await user.click(within(modal).getByTestId('hierarchy-emit-order-submit-btn'));
+    expect(issueDirectOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assignedTo: 'u-worker',
+        dueAt: '2026-12-05T18:00:00-05:00',
+        title: 'Presentar SIRE',
+      }),
+    );
+  });
 });

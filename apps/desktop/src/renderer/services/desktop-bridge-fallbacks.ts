@@ -9,9 +9,16 @@ import type {
   ApiProxyResponse,
   BootstrapResponse,
   ContabCoreBridgeApi,
+  DetectedUsbDriveDto,
   PortalLaunchBlindRequest,
+  ReadImagePreviewIpcRequest,
+  ReadImagePreviewIpcResult,
   SelectDirectoryIpcRequest,
   SelectDirectoryIpcResult,
+  SelectFileIpcRequest,
+  SelectFileIpcResult,
+  StageLanUpdateArtifactRequest,
+  StageLanUpdateArtifactResult,
 } from '@contabcore/shared/contracts/ipc';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
 import type {
@@ -384,6 +391,12 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
     headerOverrides: Record<string, HeaderOverrideSpec>;
   }) => Promise<WorkbookInspectionResult>;
   selectDirectory: (payload?: SelectDirectoryIpcRequest) => Promise<SelectDirectoryIpcResult>;
+  selectFile: (payload?: SelectFileIpcRequest) => Promise<SelectFileIpcResult>;
+  readImagePreview: (payload: ReadImagePreviewIpcRequest) => Promise<ReadImagePreviewIpcResult>;
+  listUsbDrives: () => Promise<DetectedUsbDriveDto[]>;
+  stageLanUpdateArtifact: (
+    payload: StageLanUpdateArtifactRequest,
+  ) => Promise<StageLanUpdateArtifactResult>;
   createClient: (input: CreateClientRequest) => Promise<Record<string, unknown>>;
   runImportDryRun: (i: ImportDryRunInput) => Promise<DryRunReport>;
   commitImportBatch: (i: ImportDryRunInput) => Promise<CommitImportReceipt>;

@@ -27,6 +27,10 @@ export const IPC_CHANNELS = {
   VAULT_WIPE_CLIPBOARD: 'vault:wipe-clipboard',
   DOWNLOADS_CONFIGURE_ROOT: 'downloads:configure-root',
   SYSTEM_SELECT_DIRECTORY: 'system:select-directory',
+  SYSTEM_SELECT_FILE: 'system:select-file',
+  SYSTEM_READ_IMAGE_PREVIEW: 'system:read-image-preview',
+  SYSTEM_LIST_USB_DRIVES: 'system:list-usb-drives',
+  UPDATES_STAGE_LAN_ARTIFACT: 'updates:stage-lan-artifact',
   IMPORTER_PARSE_XLSX: 'importer:parse-xlsx',
   IMPORTER_SELECT_AND_INSPECT: 'importer:select-and-inspect',
   BACKUP_MANAGE: 'backup:manage',
@@ -165,6 +169,91 @@ export interface SelectDirectoryIpcResult {
   directoryPath: string | null;
 }
 
+export const SelectFileFilterSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  extensions: z.array(z.string().trim().min(1).max(16)).min(1).max(16),
+});
+
+export const SelectFileModeSchema = z.enum([
+  'PATH_ONLY',
+  'IMAGE_DATA_URL',
+  'UTF8_TEXT',
+  'UPDATE_ARTIFACT',
+]);
+export type SelectFileMode = z.infer<typeof SelectFileModeSchema>;
+
+export const SelectFileIpcRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120).optional(),
+    defaultPath: z.string().trim().min(1).optional(),
+    filters: z.array(SelectFileFilterSchema).min(1).max(8).optional(),
+    mode: SelectFileModeSchema.optional(),
+    maxBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(20 * 1024 * 1024)
+      .optional(),
+  })
+  .optional();
+export type SelectFileIpcRequest = z.infer<typeof SelectFileIpcRequestSchema>;
+
+export interface SelectFileIpcResult {
+  canceled: boolean;
+  filePath: string | null;
+  fileName: string | null;
+  sizeBytes?: number;
+  dataUrl?: string;
+  textContent?: string;
+  sha512Base64?: string;
+  detectedVersion?: string;
+  installerFileName?: string;
+  resolvedInstallerPath?: string;
+  error?: string;
+}
+
+export const ReadImagePreviewIpcRequestSchema = z.object({
+  filePath: z.string().trim().min(1).max(520),
+});
+export type ReadImagePreviewIpcRequest = z.infer<typeof ReadImagePreviewIpcRequestSchema>;
+
+export interface ReadImagePreviewIpcResult {
+  ok: boolean;
+  dataUrl: string | null;
+  error?: string;
+}
+
+export interface DetectedUsbDriveDto {
+  mountPath: string;
+  hardwareSerial: string;
+  volumeSerial: string;
+  hasHardwareSerial: boolean;
+  volumeLabel: string;
+  freeSpaceBytes: number | null;
+  suggestedLabel: string;
+}
+
+export const StageLanUpdateArtifactRequestSchema = z.object({
+  version: z.string().trim().min(1).max(40),
+  sourcePath: z.string().trim().min(1).max(520),
+  sha512: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9+/]{86}==$/),
+  releaseNotes: z.string().trim().max(2000).optional(),
+});
+export type StageLanUpdateArtifactRequest = z.infer<typeof StageLanUpdateArtifactRequestSchema>;
+
+export interface StageLanUpdateArtifactResult {
+  ok: boolean;
+  version?: string;
+  fileName?: string;
+  sha512?: string;
+  stagedInstallerPath?: string;
+  stagedManifestPath?: string;
+  error?: string;
+}
+
 export const PortalResizeBoundsRequestSchema = z.object({
   viewId: z.string().min(1),
   x: z.number().int().min(0),
@@ -296,6 +385,12 @@ export interface ContabCoreBridgeApi {
   ) => Promise<unknown>;
   selectAndInspectExcel?: (payload?: ImporterSelectInspectIpcRequest) => Promise<unknown>;
   selectDirectory?: (payload?: SelectDirectoryIpcRequest) => Promise<SelectDirectoryIpcResult>;
+  selectFile?: (payload?: SelectFileIpcRequest) => Promise<SelectFileIpcResult>;
+  readImagePreview?: (payload: ReadImagePreviewIpcRequest) => Promise<ReadImagePreviewIpcResult>;
+  listUsbDrives?: () => Promise<DetectedUsbDriveDto[]>;
+  stageLanUpdateArtifact?: (
+    payload: StageLanUpdateArtifactRequest,
+  ) => Promise<StageLanUpdateArtifactResult>;
   restoreFromBackupFile?: (
     filePath: string,
     recoveryKey: string,

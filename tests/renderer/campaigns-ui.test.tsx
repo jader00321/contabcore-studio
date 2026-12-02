@@ -348,4 +348,60 @@ describe('F3-S3 Pantalla 5 (Campanas, Semaforo Daltonico, Editor SUNAT) y Anti-C
     await user.click(screen.getByTestId(`client-launch-btn-${rucAsync}`));
     expect(await screen.findByTestId('portal-collision-dialog')).toHaveTextContent('Ana Live');
   });
+
+  it('muestra estado vacio guiado en 2 pasos sin duplicidad, periodos en espanol y vista previa de universo (UAT-05A)', async () => {
+    const user = userEvent.setup();
+    const getCampaignUniversePreview = vi.fn(async (campaignType: string) => ({
+      campaignType: campaignType as 'PDT_621_SIRE' | 'PLAME_AFP_ONP',
+      eligibleCount: campaignType === 'PLAME_AFP_ONP' ? 2 : 5,
+      totalActiveClients: 6,
+    }));
+    const opsEmpty = createOperationsBridge({
+      listCampaigns: vi.fn().mockResolvedValue([]),
+      getSchedulesByYear: vi.fn().mockResolvedValue([]),
+      getCampaignUniversePreview,
+    });
+
+    useAuthSessionStore.getState().setSessionUser(mkUser('u-boss', 'gerente', 'SUPERADMIN'));
+    useAuthSessionStore.getState().setActiveRoute('campaigns');
+
+    render(
+      <AppShellCoordinator
+        bridge={createDesktopBridge()}
+        bootstrap={mkBootstrap()}
+        operationsBridge={opsEmpty}
+      />,
+    );
+
+    const empty = await screen.findByTestId('campaigns-empty-state');
+    expect(empty).toHaveTextContent('Diciembre 2026 (2026-12)');
+    expect(screen.queryByTestId('campaigns-create-open-btn')).toBeNull();
+    expect(screen.queryByTestId('schedule-editor-open-btn')).toBeNull();
+    expect(screen.getByTestId('campaigns-empty-step1-schedule-btn')).toBeInTheDocument();
+    const step2Btn = screen.getByTestId('campaigns-empty-step2-create-btn');
+
+    const periodSel = screen.getByTestId('campaigns-period-select');
+    expect(
+      within(periodSel).getByRole('option', { name: 'Diciembre 2026 (2026-12)' }),
+    ).toBeTruthy();
+
+    await user.click(step2Btn);
+    const createModal = await screen.findByTestId('campaigns-create-modal');
+    expect(within(createModal).getByTestId('create-campaign-schedule-select')).toHaveTextContent(
+      'Cronograma General Mensual SUNAT',
+    );
+    expect(within(createModal).getByTestId('create-campaign-universe-preview')).toHaveTextContent(
+      'Ingresarán 5 empresa(s) activa(s) de 6 activas del estudio.',
+    );
+
+    await user.selectOptions(
+      within(createModal).getByTestId('create-campaign-type-select'),
+      'PLAME_AFP_ONP',
+    );
+    await waitFor(() =>
+      expect(within(createModal).getByTestId('create-campaign-universe-preview')).toHaveTextContent(
+        'Ingresarán 2 empresa(s) activa(s) de 6 activas del estudio.',
+      ),
+    );
+  });
 });

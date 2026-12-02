@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Megaphone, X } from 'lucide-react';
+import { AlertTriangle, Megaphone, X } from 'lucide-react';
 import {
   DIRECT_ORDER_PRIORITIES,
   type CreateDirectOrderRequest,
@@ -9,6 +9,7 @@ import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { HierarchyUserSummaryDto } from '../../services/hierarchy-types';
 import { formatUserRoleLabel } from '../../services/ui-labels';
+import { localDateTimeToPeruIso } from './hierarchy-helpers';
 
 const PRIORITY_LABELS: Record<DirectOrderPriority, string> = {
   CRITICA: 'Crítica',
@@ -19,6 +20,7 @@ const PRIORITY_LABELS: Record<DirectOrderPriority, string> = {
 export interface EmitDirectOrderModalProps {
   clients: readonly BoardClientItem[];
   users: readonly HierarchyUserSummaryDto[];
+  currentUserId?: string;
   busy: boolean;
   isContingencyOffline: boolean;
   onConfirm: (input: CreateDirectOrderRequest) => Promise<void>;
@@ -29,19 +31,21 @@ export interface EmitDirectOrderModalProps {
 export function EmitDirectOrderModal({
   clients,
   users,
+  currentUserId,
   busy,
   isContingencyOffline,
   onConfirm,
   onCancel,
 }: EmitDirectOrderModalProps) {
   const recipients = useMemo(
-    () => users.filter((u) => u.isActive && u.role !== 'TECH_SUPPORT'),
-    [users],
+    () => users.filter((u) => u.isActive && u.role !== 'TECH_SUPPORT' && u.id !== currentUserId),
+    [users, currentUserId],
   );
   const [assignedTo, setAssignedTo] = useState(recipients[0]?.id ?? '');
   const [clientId, setClientId] = useState(clients[0]?.id ?? '');
   const [priority, setPriority] = useState<DirectOrderPriority>('URGENTE');
   const [dueAt, setDueAt] = useState('');
+  const [dueAtError, setDueAtError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
   const guard = getMutationGuardProps(isContingencyOffline);
@@ -50,11 +54,20 @@ export function EmitDirectOrderModal({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!activeAssignee || title.trim().length < 3 || instructions.trim().length < 5) return;
+    let convertedDueAt: string | null = null;
+    if (dueAt.trim().length > 0) {
+      convertedDueAt = localDateTimeToPeruIso(dueAt);
+      if (!convertedDueAt) {
+        setDueAtError('Ingrese fecha y hora válidas para América/Lima.');
+        return;
+      }
+    }
+    setDueAtError(null);
     void onConfirm({
       assignedTo: activeAssignee,
       clientId: clientId || null,
       priority,
-      dueAt: dueAt.trim() || null,
+      dueAt: convertedDueAt,
       title: title.trim(),
       instructions: instructions.trim(),
     });
@@ -84,20 +97,42 @@ export function EmitDirectOrderModal({
           </button>
         </div>
 
+        {recipients.length === 0 && (
+          <div
+            role="alert"
+            data-testid="emit-order-no-recipients-alert"
+            className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-amber-950"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
+            <div>
+              <p className="font-bold">No hay destinatarios disponibles para asignar esta orden.</p>
+              <p className="mt-0.5 text-[11px]">
+                Registre primero a sus contadores o supervisores activos en{' '}
+                <strong>Administración → Usuarios y Roles</strong>.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <label className="block font-medium text-slate-700">
             Destinatario
             <select
               data-testid="emit-order-assignee-select"
               value={activeAssignee}
+              disabled={recipients.length === 0}
               onChange={(e) => setAssignedTo(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 disabled:bg-slate-100 disabled:text-slate-500"
             >
-              {recipients.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.fullName} ({formatUserRoleLabel(u.role)})
-                </option>
-              ))}
+              {recipients.length === 0 ? (
+                <option value="">-- Sin equipo registrado --</option>
+              ) : (
+                recipients.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName} ({formatUserRoleLabel(u.role)})
+                  </option>
+                ))
+              )}
             </select>
           </label>
 
@@ -135,15 +170,25 @@ export function EmitDirectOrderModal({
           </label>
 
           <label className="block font-medium text-slate-700">
-            Fecha / Hora límite (opcional)
+            Fecha / Hora límite (Hora Perú, opcional)
             <input
-              type="text"
+              type="datetime-local"
               data-testid="emit-order-due-input"
               value={dueAt}
-              onChange={(e) => setDueAt(e.target.value)}
-              placeholder="2026-12-05T18:00:00-05:00"
+              onChange={(e) => {
+                setDueAt(e.target.value);
+                if (dueAtError) setDueAtError(null);
+              }}
               className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5"
             />
+            <span className="mt-0.5 block text-[10px] font-normal text-slate-500">
+              Zona horaria fija: America/Lima (UTC-5)
+            </span>
+            {dueAtError && (
+              <span className="mt-0.5 block text-[10px] font-semibold text-red-700">
+                {dueAtError}
+              </span>
+            )}
           </label>
         </div>
 

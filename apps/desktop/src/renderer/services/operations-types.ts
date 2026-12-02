@@ -43,12 +43,19 @@ export interface ActivePresenceResultDto {
   collision?: CollisionCheckResponse;
 }
 
+export interface CampaignUniversePreviewDto {
+  campaignType: CampaignType;
+  eligibleCount: number;
+  totalActiveClients: number;
+}
+
 export interface OperationsBridgeApi {
   listCampaigns: (filters?: {
     periodYm?: string;
     campaignType?: CampaignType;
     status?: CampaignStatus;
   }) => Promise<CampaignDto[]>;
+  getCampaignUniversePreview?: (campaignType: CampaignType) => Promise<CampaignUniversePreviewDto>;
   createCampaign: (input: CreateCampaignRequest) => Promise<{
     campaign: CampaignDto;
     items: CampaignItemDto[];

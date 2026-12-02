@@ -226,6 +226,43 @@ describe('F3-S1 Cronogramas SUNAT, Semaforo 6 Estados (America/Lima) y Campanas'
       expect(d.status).toBe(403);
     }
 
+    const prevPdt = await req(
+      'GET',
+      '/api/v1/campaigns/universe-preview?campaignType=PDT_621_SIRE',
+      undefined,
+      tokens.OPERATIONAL_ADMIN,
+    );
+    const prevPlame = await req(
+      'GET',
+      '/api/v1/campaigns/universe-preview?campaignType=PLAME_AFP_ONP',
+    );
+    const prevWorker = await req(
+      'GET',
+      '/api/v1/campaigns/universe-preview?campaignType=PDT_621_SIRE',
+      undefined,
+      tokens.ACCOUNTANT_WORKER,
+    );
+    const prevTech = await req(
+      'GET',
+      '/api/v1/campaigns/universe-preview?campaignType=PDT_621_SIRE',
+      undefined,
+      tokens.TECH_SUPPORT,
+    );
+    expect(prevPdt.status).toBe(200);
+    expect(prevPdt.data).toEqual({
+      campaignType: 'PDT_621_SIRE',
+      eligibleCount: 2,
+      totalActiveClients: 4,
+    });
+    expect(prevPlame.status).toBe(200);
+    expect(prevPlame.data).toEqual({
+      campaignType: 'PLAME_AFP_ONP',
+      eligibleCount: 1,
+      totalActiveClients: 4,
+    });
+    expect(prevWorker.status).toBe(403);
+    expect(prevTech.status).toBe(403);
+
     const pdtRes = await req(
       'POST',
       '/api/v1/campaigns',
