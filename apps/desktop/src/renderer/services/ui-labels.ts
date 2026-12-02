@@ -102,7 +102,7 @@ export const VAULT_PORTAL_LABELS: Readonly<Record<VaultPortalCode, string>> = {
   SUNAT_DNI: 'SUNAT DNI',
   AFPNET: 'AFPnet',
   ONP: 'ONP',
-  DETRACCIONES_BN: 'Detracciones BN',
+  DETRACCIONES_BN: 'Banco de la Nación Detracciones',
   SUNAFIL: 'SUNAFIL',
   RNP_OSCE: 'RNP / OSCE',
   SENCICO: 'SENCICO',
@@ -234,4 +234,33 @@ export function formatSunatScheduleTypeLabel(scheduleType: string): string {
   return (
     (SUNAT_SCHEDULE_TYPE_LABELS as Readonly<Record<string, string>>)[scheduleType] ?? scheduleType
   );
+}
+
+/** Formatea en singular/plural correcto el botón de columnas vacías del Paso 3. */
+export function formatEmptyColumnsToggleLabel(count: number, expanded: boolean): string {
+  const noun = count === 1 ? '1 columna vacía' : `${count} columnas vacías`;
+  return expanded ? `Ocultar ${noun} sin datos` : `Mostrar ${noun} sin datos (COL_XX)`;
+}
+
+/** Resuelve un nombre legible en español para un color hexadecimal de Excel. */
+export function resolveHexColorLabel(
+  hex: string | null | undefined,
+  family?: string | null,
+): string {
+  if (family && family !== 'OTHER' && COLOR_FAMILY_LABELS[family]) {
+    if (family !== 'NONE' || !hex) return COLOR_FAMILY_LABELS[family]!;
+  }
+  const clean = (hex ?? '').replace(/^#/, '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 'Otro tono';
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  if (r >= 245 && g >= 245 && b >= 245) return 'Sin relleno';
+  if (Math.max(r, g, b) - Math.min(r, g, b) <= 18) return 'Gris';
+  if (r > 180 && g < 110 && b < 110) return 'Rojo';
+  if (r > 200 && g > 185 && b < 145) return 'Amarillo';
+  if (r > 200 && g >= 110 && g <= 185 && b < 110) return 'Naranja';
+  if (g >= r && g >= b && g > 120) return 'Verde';
+  if (b > r + 20 && b > 130) return 'Azul';
+  return 'Otro tono';
 }

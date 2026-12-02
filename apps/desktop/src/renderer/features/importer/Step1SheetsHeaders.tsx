@@ -1,17 +1,16 @@
-import { FileSpreadsheet, Layers, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { FileSpreadsheet, HelpCircle, Layers, Upload } from 'lucide-react';
 import { formatRowCount } from '../../services/ui-labels';
 import type {
   ColumnMappingRule,
   ImportTemplateRecord,
   SheetProfile,
+  SheetStep1Config,
   WorkbookInspectionResult,
 } from './importer-ui-types';
+import { isEmptyAutoColumn, isSecretColumnRule } from './importer-column-helpers';
 
-export interface SheetStep1Config {
-  profile: SheetProfile;
-  headerRowIndex: number;
-  subHeaderRowIndex: number | null;
-}
+export type { SheetStep1Config } from './importer-ui-types';
 
 export interface Step1SheetsHeadersProps {
   inspection: WorkbookInspectionResult;
@@ -34,9 +33,10 @@ const PROFILES: ReadonlyArray<[SheetProfile, string]> =
     .map((s) => s.split(':') as [SheetProfile, string]);
 const SEL = 'rounded border border-slate-300 bg-white px-2 py-1 text-xs';
 
-/** Paso 1: pestanas detectadas, perfil base, plantilla y cabeceras desplazadas/fusionadas. */
+/** Paso 1: pestañas detectadas, perfil base, plantilla y cabeceras desplazadas/fusionadas. */
 export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
   const { inspection, templates, selectedTemplateId, sheetConfigs, activeSheetName } = p;
+  const [showTwoLevelHelp, setShowTwoLevelHelp] = useState(false);
   const active = inspection.sheets.find((s) => s.name === activeSheetName) ?? inspection.sheets[0];
   const cfg = active ? sheetConfigs[active.name] : undefined;
   const hasActive = inspection.sheets.some(
@@ -44,12 +44,28 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
   );
   const maxRow = active ? Math.min(15, Math.max(active.totalRows, 3)) : 3;
   const rowOpts = Array.from({ length: maxRow }, (_, i) => i + 1);
-  const cols = active ? (p.columnsBySheet?.[active.name] ?? active.columns).slice(0, 8) : [];
+
+  const allCols = active ? (p.columnsBySheet?.[active.name] ?? active.columns) : [];
+  let relevantLen = allCols.length;
+  if (active) {
+    while (relevantLen > 1 && isEmptyAutoColumn(active, allCols[relevantLen - 1]!)) {
+      relevantLen--;
+    }
+  }
+  const cols = allCols.slice(0, Math.min(25, relevantLen));
   const up = (patch: Partial<SheetStep1Config>) =>
     active && p.onChangeSheetConfig(active.name, patch);
 
   return (
     <div data-testid="importer-step-1" className="space-y-4">
+      <p
+        data-testid="importer-step-guide"
+        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+      >
+        Paso 1 de 4: Selecciona las hojas a importar y verifica en qué fila están los títulos de las
+        columnas.
+      </p>
+
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
         <div className="flex items-center gap-2">
           <FileSpreadsheet className="h-4 w-4 text-emerald-700" strokeWidth={1.75} />
@@ -104,7 +120,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                     {s.name}
                   </button>
                   <span className="tabular-fiscal shrink-0 text-[11px] text-slate-600">
-                    {formatRowCount(s.totalRows)}
+                    {formatRowCount(s.dataRowCount ?? s.totalRows)} con datos
                     {s.visibility !== 'visible' ? ` (${s.visibility})` : ''}
                   </span>
                 </div>
@@ -131,73 +147,110 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
         <div className="space-y-3 lg:col-span-7">
           {active && cfg && (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs">
-                <label className="flex items-center gap-1.5 font-medium text-slate-700">
-                  Cabecera:
-                  <select
-                    aria-label="Fila cabecera"
-                    data-testid="importer-header-row-select"
-                    value={cfg.headerRowIndex}
-                    onChange={(e) => {
-                      const nextHeader = Number(e.target.value);
-                      up({
-                        headerRowIndex: nextHeader,
-                        subHeaderRowIndex:
-                          cfg.subHeaderRowIndex !== null && nextHeader + 1 <= active.totalRows
-                            ? nextHeader + 1
-                            : null,
-                      });
-                    }}
-                    className={SEL}
-                  >
-                    {rowOpts.map((r) => (
-                      <option key={r} value={r}>
-                        Fila {r}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    data-testid="importer-two-level-header-checkbox"
-                    checked={cfg.subHeaderRowIndex !== null}
-                    disabled={cfg.headerRowIndex + 1 > active.totalRows}
-                    onChange={(e) =>
-                      up({
-                        subHeaderRowIndex:
-                          e.target.checked && cfg.headerRowIndex + 1 <= active.totalRows
-                            ? cfg.headerRowIndex + 1
-                            : null,
-                      })
-                    }
-                  />
-                  Fusión 2 niveles (fila {cfg.headerRowIndex + 1})
-                </label>
-                <div className="flex items-center gap-2">
-                  {p.isReinspecting && (
-                    <span className="text-[11px] font-medium text-slate-500">
-                      Recalculando columnas...
-                    </span>
-                  )}
-                  {cfg.subHeaderRowIndex !== null && (
-                    <span
-                      data-testid="importer-header-span-badge"
-                      className="rounded bg-brand-soft-hover px-2 py-0.5 text-[11px] font-semibold text-brand-text"
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                    Cabecera:
+                    <select
+                      aria-label="Fila cabecera"
+                      data-testid="importer-header-row-select"
+                      value={cfg.headerRowIndex}
+                      onChange={(e) => {
+                        const nextHeader = Number(e.target.value);
+                        up({
+                          headerRowIndex: nextHeader,
+                          subHeaderRowIndex:
+                            cfg.subHeaderRowIndex !== null && nextHeader + 1 <= active.totalRows
+                              ? nextHeader + 1
+                              : null,
+                        });
+                      }}
+                      className={SEL}
                     >
-                      Filas {cfg.headerRowIndex}-{cfg.subHeaderRowIndex}
-                    </span>
-                  )}
+                      {rowOpts.map((r) => (
+                        <option key={r} value={r}>
+                          Fila {r}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        data-testid="importer-two-level-header-checkbox"
+                        checked={cfg.subHeaderRowIndex !== null}
+                        disabled={cfg.headerRowIndex + 1 > active.totalRows}
+                        onChange={(e) =>
+                          up({
+                            subHeaderRowIndex:
+                              e.target.checked && cfg.headerRowIndex + 1 <= active.totalRows
+                                ? cfg.headerRowIndex + 1
+                                : null,
+                          })
+                        }
+                      />
+                      Títulos en 2 filas combinadas
+                    </label>
+                    <button
+                      type="button"
+                      data-testid="importer-two-level-help-btn"
+                      aria-label="Ayuda sobre títulos en 2 filas combinadas"
+                      title="¿Cuándo usar títulos en 2 filas combinadas?"
+                      onClick={() => setShowTwoLevelHelp((v) => !v)}
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {p.isReinspecting && (
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Recalculando columnas...
+                      </span>
+                    )}
+                    {cfg.subHeaderRowIndex !== null && (
+                      <span
+                        data-testid="importer-header-span-badge"
+                        className="rounded bg-brand-soft-hover px-2 py-0.5 text-[11px] font-semibold text-brand-text"
+                      >
+                        Filas {cfg.headerRowIndex}-{cfg.subHeaderRowIndex}
+                      </span>
+                    )}
+                    {cfg.subHeaderRowIndex !== null &&
+                      active.subHeaderRowIndex === cfg.subHeaderRowIndex && (
+                        <span
+                          data-testid="importer-auto-subhead-badge"
+                          className="rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900"
+                        >
+                          Detectado automáticamente
+                        </span>
+                      )}
+                  </div>
                 </div>
+                {showTwoLevelHelp && (
+                  <p
+                    data-testid="importer-two-level-help-box"
+                    className="rounded border border-brand-border bg-brand-soft px-2.5 py-1.5 text-[11px] text-brand-text"
+                  >
+                    Déjelo marcado si su Excel agrupa columnas con un título arriba y sub-títulos
+                    abajo, como AFP NET -&gt; Usuario / Clave.
+                  </p>
+                )}
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
                 <table className="w-full text-left text-[11px]">
                   <thead className="bg-slate-100 text-slate-700">
                     <tr>
-                      <th className="px-2 py-1.5">Fila</th>
+                      <th className="sticky left-0 z-10 border-r border-slate-200 bg-slate-100 px-2 py-1.5">
+                        Fila
+                      </th>
                       {cols.map((c) => (
-                        <th key={c.columnIndex} className="px-2 py-1.5 font-semibold">
+                        <th
+                          key={c.columnIndex}
+                          className="whitespace-nowrap px-2 py-1.5 font-semibold"
+                        >
                           {c.rawHeader}
                         </th>
                       ))}
@@ -214,14 +267,25 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
                           data-header-active={isHdr ? 'true' : 'false'}
                           className={`border-t border-slate-100 ${isHdr ? 'bg-brand-soft font-semibold text-brand-text' : ''}`}
                         >
-                          <td className="tabular-fiscal px-2 py-1 text-slate-600">
+                          <td
+                            className={`tabular-fiscal sticky left-0 z-10 border-r border-slate-200 px-2 py-1 ${
+                              isHdr
+                                ? 'bg-brand-soft font-semibold text-brand-text'
+                                : 'bg-white text-slate-600'
+                            }`}
+                          >
                             {row.rowNumber}
                           </td>
-                          {cols.map((c) => (
-                            <td key={c.columnIndex} className="max-w-[140px] truncate px-2 py-1">
-                              {row.values[c.columnIndex - 1] ?? ''}
-                            </td>
-                          ))}
+                          {cols.map((c) => {
+                            const rawCell = row.values[c.columnIndex - 1] ?? '';
+                            const cellDisplay =
+                              !isHdr && rawCell && isSecretColumnRule(c) ? '••••••' : rawCell;
+                            return (
+                              <td key={c.columnIndex} className="max-w-[140px] truncate px-2 py-1">
+                                {cellDisplay}
+                              </td>
+                            );
+                          })}
                         </tr>
                       );
                     })}

@@ -7,11 +7,23 @@ import type {
 
 export type SheetProfile =
   'PRINCIPAL_ACTIVOS_BAJA' | 'EN_TRAMITE' | 'RTA_4TA' | 'ESTUDIO_EXTERNO' | 'IGNORAR';
-type FillColorFamily = 'YELLOW' | 'RED' | 'GREEN' | 'BLUE' | 'ORANGE' | 'GRAY' | 'NONE' | 'OTHER';
+export type FillColorFamily =
+  'YELLOW' | 'RED' | 'GREEN' | 'BLUE' | 'ORANGE' | 'GRAY' | 'NONE' | 'OTHER';
 export type CustomFieldType = 'TEXT' | 'NUMBER' | 'DATE' | 'BOOLEAN' | 'SELECT';
 export type ColorRuleAction =
   'ACTIVO' | 'EN_TRAMITE' | 'SUSPENDIDO_TEMPORAL' | 'IGNORAR_SEPARADOR' | 'NONE';
 export type DividerTargetStatus = 'SUSPENDIDO_TEMPORAL' | 'BAJA_DEFINITIVA' | 'BAJA_OFICIO';
+export interface SheetStep1Config {
+  profile: SheetProfile;
+  headerRowIndex: number;
+  subHeaderRowIndex: number | null;
+}
+export interface SheetStep2Config {
+  useColorRules: boolean;
+  colorActions: Record<string, ColorRuleAction>;
+  dividerText: string;
+  dividerTargetStatus: DividerTargetStatus;
+}
 export type ImpliedTargetField =
   | 'ruc'
   | 'ultimo_digito_ignored'
@@ -20,6 +32,13 @@ export type ImpliedTargetField =
   | 'dni_titular'
   | 'regimen'
   | 'plame_mode'
+  | 'sire_afecto'
+  | 'acreditacion_mype_fecha'
+  | 'pdt_710_estado'
+  | 'renta_anual_monto'
+  | 'beneficiario_final'
+  | 'fraccionamiento_info'
+  | 'es_prico'
   | 'estado_raw'
   | 'observations_overloaded'
   | 'telefono'
@@ -37,6 +56,7 @@ export type DuplicateAction =
   | 'OMITIR_AMBAS';
 export interface ColumnMappingRule {
   columnIndex: number;
+  columnLetter?: string;
   rawHeader: string;
   normalizedHeader: string;
   target: ImpliedTargetField;
@@ -54,6 +74,7 @@ export interface SheetInspectionReport {
   subHeaderRowIndex: number | null;
   dataStartRow: number;
   totalRows: number;
+  dataRowCount?: number;
   previewRows: Array<{
     rowNumber: number;
     values: string[];
@@ -70,6 +91,8 @@ export interface SheetInspectionReport {
   }>;
   redSeparatorRows: number[];
   digitSeparatorRows: number[];
+  repeatedHeaderRows?: number[];
+  titleOnlySeparatorRows?: number[];
   dividerMarkers: Array<{ rowNumber: number; text: string; targetStatus: DividerTargetStatus }>;
 }
 export interface WorkbookInspectionResult {
@@ -131,6 +154,8 @@ export type RucPendingResolution =
   { action: 'FIX_RUC'; fixedRuc: string } | { action: 'IMPORT_AS_EN_TRAMITE' } | { action: 'SKIP' };
 export interface DuplicateSideBySideRecord {
   originLabel: string;
+  fillHex?: string | null;
+  fillFamily?: FillColorFamily | null;
   razonSocial: string;
   lifecycleStatus: ClientLifecycleStatus;
   posibleRetorno: boolean;
@@ -163,7 +188,13 @@ export interface PendingRucRowReport {
   razonSocial: string;
   sourceSheet: 'PRINCIPAL' | 'EN_TRAMITE' | 'RTA_4TA' | 'OTRO_ESTUDIO';
   reason: 'MISSING' | 'INVALID_MOD11';
+  rawRucValue?: string | null;
   resolution: RucPendingResolution | null;
+}
+export interface OmittedTitleSeparatorItem {
+  sheetName: string;
+  rowNumber: number;
+  text: string;
 }
 export interface ImportSanitizerCounters {
   commentsRescued: number;
@@ -188,6 +219,7 @@ export interface DryRunReport {
   duplicateGroups: DuplicateGroupReport[];
   pendingRucRows: PendingRucRowReport[];
   warnings: SanitizerWarning[];
+  omittedTitleSeparators?: OmittedTitleSeparatorItem[];
 }
 export interface ImportDryRunInput {
   fileName: string;

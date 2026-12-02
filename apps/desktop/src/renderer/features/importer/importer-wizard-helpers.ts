@@ -1,5 +1,4 @@
-import { VAULT_PORTAL_CODES, isValidRucMod11 } from '@contabcore/shared';
-import { formatVaultPortalLabel } from '../../services/ui-labels';
+import { isValidRucMod11 } from '@contabcore/shared';
 import type {
   ColumnMappingRule,
   CommitImportReceipt,
@@ -12,10 +11,27 @@ import type {
   ImportTemplateRecord,
   RucPendingResolution,
   SheetInspectionReport,
+  SheetStep1Config,
+  SheetStep2Config,
   WorkbookInspectionResult,
 } from './importer-ui-types';
-import type { SheetStep1Config } from './Step1SheetsHeaders';
-import type { SheetStep2Config } from './Step2ColorsDividers';
+import {
+  containsSensitiveSecretSample,
+  inferLocalTargetFromHeader,
+  normalizeUiHeader,
+  STATIC_MAPPING_OPTIONS,
+  toExcelColumnLetter,
+} from './importer-column-helpers';
+
+export {
+  containsSensitiveSecretSample,
+  getMaskedColumnSample,
+  inferLocalTargetFromHeader,
+  isEmptyAutoColumn,
+  isSecretColumnRule,
+  STATIC_MAPPING_OPTIONS,
+  toExcelColumnLetter,
+} from './importer-column-helpers';
 
 export interface WizardWorkState {
   inspection: WorkbookInspectionResult | null;
@@ -34,89 +50,21 @@ export interface WizardWorkState {
 
 export const MAX_EXCEL_DROP_BYTES = 25 * 1024 * 1024;
 const ALLOWED_EXCEL_EXTENSIONS = ['.xlsx', '.xlsm', '.xls'] as const;
-const EMPTY_COL_HEADER_RE = /^COL_\d+$/i;
 
-/** Valida extension y tamano antes de leer bytes en Drag & Drop seguro bajo sandbox: true. */
+/** Valida extensión y tamaño antes de leer bytes en Drag & Drop seguro bajo sandbox: true. */
 export function validateExcelDropFile(file: Pick<File, 'name' | 'size'>): string | null {
   const lower = file.name.trim().toLowerCase();
   if (!ALLOWED_EXCEL_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
     return 'Formato no compatible. Arrastra o selecciona un libro Excel (.xlsx, .xlsm o .xls).';
   }
-  if (file.size <= 0) {
-    return 'El archivo seleccionado está vacío (0 bytes).';
-  }
+  if (file.size <= 0) return 'El archivo seleccionado está vacío (0 bytes).';
   if (file.size > MAX_EXCEL_DROP_BYTES) {
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-    return `El archivo "${file.name}" (${sizeMb} MB) excede el límite permitido de 25 MB.`;
+    return `El archivo "${file.name}" (${(file.size / (1024 * 1024)).toFixed(1)} MB) excede el límite permitido de 25 MB.`;
   }
   return null;
 }
 
-const normalizeUiHeader = (s: string): string =>
-  s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toUpperCase();
-
-function inferLocalTargetFromHeader(normHeader: string): {
-  target: ImpliedTargetField;
-  confidence: number;
-} {
-  if (/^COL_\d+$/.test(normHeader)) return { target: 'ignore', confidence: 0 };
-  if (/(^|\b)RUC(\b|$)/.test(normHeader) && !/TRAMITE/.test(normHeader)) {
-    return { target: 'ruc', confidence: 0.99 };
-  }
-  if (/DIGITO/.test(normHeader)) return { target: 'ultimo_digito_ignored', confidence: 0.95 };
-  if (/RAZON SOCIAL|EMPRESA|CONTRIBUYENTE|APELLIDOS Y NOMBRES/.test(normHeader)) {
-    return { target: 'razon_social', confidence: 0.96 };
-  }
-  if (/NOMBRE COMERCIAL/.test(normHeader)) return { target: 'nombre_comercial', confidence: 0.95 };
-  if (/DNI/.test(normHeader)) return { target: 'dni_titular', confidence: 0.9 };
-  if (/REGIMEN|RMT|RER|NRUS|RG/.test(normHeader)) return { target: 'regimen', confidence: 0.92 };
-  if (/PLAME|T-?REGISTRO/.test(normHeader)) return { target: 'plame_mode', confidence: 0.92 };
-  if (/SEN[SC]ICO/.test(normHeader)) {
-    return {
-      target: /USU|USER/.test(normHeader) ? 'vault:SENCICO:username' : 'vault:SENCICO:secret',
-      confidence: 0.95,
-    };
-  }
-  if (/SOL/.test(normHeader) && /CLAVE|CONTRASE|PASS|USU|USER/.test(normHeader)) {
-    return {
-      target: /USU|USER/.test(normHeader) ? 'vault:SUNAT_SOL:username' : 'vault:SUNAT_SOL:secret',
-      confidence: 0.97,
-    };
-  }
-  if (!normHeader.includes('>') && /CLAVE/.test(normHeader)) {
-    return { target: 'vault:SUNAT_SOL:secret', confidence: 0.9 };
-  }
-  if (!normHeader.includes('>') && /USUARIO/.test(normHeader)) {
-    return { target: 'vault:SUNAT_SOL:username', confidence: 0.9 };
-  }
-  if (/DETRACC|BN/.test(normHeader)) {
-    return {
-      target: /USU|USER|CTA/.test(normHeader)
-        ? 'vault:DETRACCIONES_BN:username'
-        : 'vault:DETRACCIONES_BN:secret',
-      confidence: 0.9,
-    };
-  }
-  if (/AFP/.test(normHeader)) {
-    return {
-      target: /USU|USER/.test(normHeader) ? 'vault:AFPNET:username' : 'vault:AFPNET:secret',
-      confidence: 0.95,
-    };
-  }
-  if (/OBSERVA|NOTA|COMENT|DETALLE/.test(normHeader)) {
-    return { target: 'observations_overloaded', confidence: 0.88 };
-  }
-  if (/CEL|TEL/.test(normHeader)) return { target: 'telefono', confidence: 0.88 };
-  if (/DIR/.test(normHeader)) return { target: 'direccion', confidence: 0.85 };
-  return { target: 'ignore', confidence: 0.25 };
-}
-
-/** Recalcula al instante cabeceras y muestras desde previewRows al mover Cabecera / Fusión 2 niveles. */
+/** Recalcula al instante cabeceras y muestras desde previewRows al mover Cabecera / Títulos combinados. */
 export function recomputeSheetHeadersFromPreview(
   sheet: SheetInspectionReport,
   currentCols: readonly ColumnMappingRule[],
@@ -148,23 +96,22 @@ export function recomputeSheetHeadersFromPreview(
       sheet.previewRows
         .find((r) => r.rowNumber >= dataStart && r.values[c - 1]?.trim())
         ?.values[c - 1]?.trim() ?? null;
-    const rule: ColumnMappingRule = {
+    const mask =
+      inferred.target.endsWith(':secret') ||
+      containsSensitiveSecretSample(normalizedHeader) ||
+      (rawSample !== null && containsSensitiveSecretSample(rawSample));
+    result.push({
       columnIndex: c,
+      columnLetter: toExcelColumnLetter(c),
       rawHeader,
       normalizedHeader,
       target: inferred.target,
       confidence: inferred.confidence,
-      sampleValue: rawSample
-        ? inferred.target.endsWith(':secret') ||
-          /(CLAVE|PASS|CONTRASE[NÑ]A|SECRETO)/i.test(normalizedHeader)
-          ? '••••••'
-          : rawSample
-        : null,
+      sampleValue: rawSample ? (mask ? '••••••' : rawSample) : null,
       ...(prev?.target === inferred.target && prev.customFieldLabel
         ? { customFieldLabel: prev.customFieldLabel, customFieldType: prev.customFieldType }
         : {}),
-    };
-    result.push(rule);
+    });
   }
   return result;
 }
@@ -178,17 +125,24 @@ export function applyStep1ConfigChange(
   if (!prevCfg) return prev;
   const nextCfg = { ...prevCfg, ...patch };
   const nextS1 = { ...prev.s1, [sheetName]: nextCfg };
-  const headerChanged = patch.headerRowIndex !== undefined || patch.subHeaderRowIndex !== undefined;
-  if (!headerChanged) return { ...prev, s1: nextS1 };
+  if (patch.headerRowIndex === undefined && patch.subHeaderRowIndex === undefined) {
+    return { ...prev, s1: nextS1 };
+  }
   const sh = prev.inspection?.sheets.find((s) => s.name === sheetName);
   if (!sh) return { ...prev, s1: nextS1 };
-  const recomputedCols = recomputeSheetHeadersFromPreview(
-    sh,
-    prev.cols[sheetName] ?? sh.columns,
-    nextCfg.headerRowIndex,
-    nextCfg.subHeaderRowIndex,
-  );
-  return { ...prev, s1: nextS1, cols: { ...prev.cols, [sheetName]: recomputedCols } };
+  return {
+    ...prev,
+    s1: nextS1,
+    cols: {
+      ...prev.cols,
+      [sheetName]: recomputeSheetHeadersFromPreview(
+        sh,
+        prev.cols[sheetName] ?? sh.columns,
+        nextCfg.headerRowIndex,
+        nextCfg.subHeaderRowIndex,
+      ),
+    },
+  };
 }
 
 export function buildWorkbookHeaderOverrides(
@@ -222,7 +176,7 @@ export function mergeFreshReinspection(
   };
 }
 
-/** Construye el estado inicial del Wizard a partir de una inspeccion de libro Excel. */
+/** Construye el estado inicial del Wizard a partir de una inspección de libro Excel. */
 export function makeWizardWorkState(
   insp: WorkbookInspectionResult | null = null,
   fileBase64?: string,
@@ -280,9 +234,8 @@ export function applyTemplateToWork(
   const s2 = { ...prev.s2 };
   for (const [k, r] of Object.entries(tpl.sheetRules)) {
     if (s1[k]) s1[k] = { ...s1[k], profile: r.profile };
-    if (s2[k] && r.useColorRules !== undefined) {
+    if (s2[k] && r.useColorRules !== undefined)
       s2[k] = { ...s2[k], useColorRules: r.useColorRules };
-    }
   }
   return { ...prev, s1, s2, cols: { ...prev.cols, ...tpl.columnMappings } };
 }
@@ -321,7 +274,7 @@ export function buildImportRunPayload(
   };
 }
 
-/** Actualiza el destino de una columna adjuntando metadata de campo dinamico si aplica. */
+/** Actualiza el destino de una columna adjuntando metadata de campo dinámico si aplica. */
 export function updateSheetColumnTarget(
   w: WizardWorkState,
   sheet: string,
@@ -346,7 +299,7 @@ export function updateSheetColumnTarget(
   };
 }
 
-/** Registra un nuevo campo dinamico (custom_field_defs) sin duplicar clave. */
+/** Registra un nuevo campo dinámico (custom_field_defs) sin duplicar clave. */
 export function appendCustomFieldDraft(
   w: WizardWorkState,
   label: string,
@@ -406,45 +359,10 @@ export function buildSaveTemplateInput(w: WizardWorkState, name: string, isDefau
   };
 }
 
-export const STATIC_MAPPING_OPTIONS: Array<[string, string]> = [
-  ...'ruc:RUC|razon_social:Razón Social|nombre_comercial:Nombre Comercial|dni_titular:DNI Titular|regimen:Régimen|plame_mode:PLAME|estado_raw:Estado|observations_overloaded:Observaciones / Etiquetas|telefono:Teléfono|direccion:Dirección|fecha_inicio:Fecha Inicio|cuentas_bancarias:Cuentas Bancarias|ultimo_digito_ignored:Último Dígito SUNAT|ignore:Ignorar'
-    .split('|')
-    .map((s) => s.split(':') as [string, string]),
-  ...VAULT_PORTAL_CODES.flatMap((v): Array<[string, string]> => [
-    [`vault:${v}:username`, `${formatVaultPortalLabel(v)} — Usuario`],
-    [`vault:${v}:secret`, `${formatVaultPortalLabel(v)} — Clave`],
-  ]),
-];
-
 export interface ColumnCollisionGroup {
   target: ImpliedTargetField;
   targetLabel: string;
   columns: ColumnMappingRule[];
-}
-
-export function isSecretColumnRule(c: ColumnMappingRule): boolean {
-  if (c.target.endsWith(':secret')) return true;
-  if (c.target !== 'ignore' && !c.target.startsWith('custom:')) return false;
-  return /(CLAVE|PASS|CONTRASE[NÑ]A|SECRETO)/i.test(c.normalizedHeader);
-}
-
-export function getMaskedColumnSample(s: SheetInspectionReport, c: ColumnMappingRule): string {
-  const raw =
-    c.sampleValue !== undefined
-      ? (c.sampleValue?.trim() ?? '')
-      : (s.previewRows
-          .find((r) => r.rowNumber >= s.dataStartRow && r.values[c.columnIndex - 1]?.trim())
-          ?.values[c.columnIndex - 1]?.trim() ?? '');
-  if (!raw) return '(Sin muestra)';
-  return isSecretColumnRule(c) || raw === '******' || raw === '••••••' ? '••••••' : raw;
-}
-
-export function isEmptyAutoColumn(s: SheetInspectionReport, c: ColumnMappingRule): boolean {
-  return (
-    c.target === 'ignore' &&
-    EMPTY_COL_HEADER_RE.test(c.rawHeader.trim()) &&
-    getMaskedColumnSample(s, c) === '(Sin muestra)'
-  );
 }
 
 function getTargetDisplayLabel(
@@ -457,7 +375,7 @@ function getTargetDisplayLabel(
   return customHit ? customHit.label : target;
 }
 
-/** Detecta colisiones de mapeo en pestanas activas excluyendo ignore y observations_overloaded. */
+/** Detecta colisiones de mapeo en una hoja excluyendo ignore y observations_overloaded. */
 export function detectColumnTargetCollisions(
   columns: readonly ColumnMappingRule[],
   customFields?: readonly CustomFieldDefDraft[],
@@ -499,3 +417,43 @@ export function detectWorkbookColumnCollisions(
   }
   return { bySheet, totalCollisions };
 }
+
+/** Lee y valida un archivo Excel arrastrado o elegido desde input local. */
+export async function readDroppedExcelBase64(
+  file: File,
+): Promise<{ fileName: string; fileBase64: string } | { error: string }> {
+  const validationErr = validateExcelDropFile(file);
+  if (validationErr) return { error: validationErr };
+  return { fileName: file.name, fileBase64: arrayBufferToBase64(await file.arrayBuffer()) };
+}
+
+export function hasPendingWizardDraftChanges(work: WizardWorkState, step: number): boolean {
+  return (
+    step >= 2 ||
+    Boolean(work.dryRun) ||
+    Object.keys(work.dupDecisions).length > 0 ||
+    Object.keys(work.rucResolutions).length > 0
+  );
+}
+
+export async function reinspectWorkbookHeader(
+  reInspectFn: (arg: {
+    fileName: string;
+    fileBase64: string;
+    headerOverrides: Record<string, { headerRowIndex: number; subHeaderRowIndex: number | null }>;
+  }) => Promise<WorkbookInspectionResult>,
+  work: WizardWorkState,
+  sheetName: string,
+  nextCfg: SheetStep1Config,
+): Promise<WorkbookInspectionResult | null> {
+  if (!work.inspection || !work.fileBase64) return null;
+  const fresh = await reInspectFn({
+    fileName: work.inspection.fileName,
+    fileBase64: work.fileBase64,
+    headerOverrides: buildWorkbookHeaderOverrides(work.inspection, work.s1, sheetName, nextCfg),
+  });
+  return fresh.sheets.length > 0 ? fresh : null;
+}
+
+export const wizardErrText = (err: unknown, fallback: string) =>
+  err instanceof Error ? err.message : fallback;

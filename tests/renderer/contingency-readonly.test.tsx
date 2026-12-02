@@ -12,6 +12,7 @@ import type {
   WorkbookInspectionResult,
 } from '../../apps/desktop/src/renderer/features/importer/importer-ui-types';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useImportWizardStore } from '../../apps/desktop/src/renderer/hooks/useImportWizardStore';
 import { useWorkspaceStore } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../apps/desktop/src/renderer/services/contingency-guard';
 import { createDesktopBridge } from '../../apps/desktop/src/renderer/services/desktop-bridge';
@@ -104,11 +105,13 @@ function seedClient(lifecycleStatus: 'ACTIVO' | 'SUSPENDIDO_TEMPORAL') {
 
 describe('F2-S2 Modo Contingencia Offline Read-Only UI y Banner', () => {
   beforeEach(() => {
+    useImportWizardStore.getState().resetWizard();
     useAuthSessionStore.getState().resetSessionState();
     useWorkspaceStore.getState().resetWorkspaceState();
     useAuthSessionStore.setState({ bootstrap: null, transportMode: 'LAN' });
   });
   afterEach(() => {
+    useImportWizardStore.getState().resetWizard();
     cleanup();
     vi.restoreAllMocks();
   });

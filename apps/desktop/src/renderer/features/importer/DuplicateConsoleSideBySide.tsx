@@ -4,6 +4,7 @@ import {
   formatClientStatusLabel,
   formatTaxRegimeLabel,
   formatVaultPortalLabel,
+  resolveHexColorLabel,
 } from '../../services/ui-labels';
 import type {
   DuplicateAction,
@@ -41,20 +42,58 @@ const ACTION_LABELS: Record<DuplicateAction, string> = {
   UPSERT_ACTUALIZAR_EXISTENTE: 'Actualizar Existente',
   OMITIR_AMBAS: 'Omitido',
 };
-const BTNS: ReadonlyArray<[DuplicateAction, string, string]> = [
-  ['CONSERVAR_A', 'Conservar A', 'importer-dup-btn-keep-a'],
-  ['CONSERVAR_B', 'Conservar B', 'importer-dup-btn-keep-b'],
-  ['FUSIONAR_INTELIGENTE', 'Fusionar Inteligente (Recomendado)', 'importer-dup-btn-merge'],
-  ['UPSERT_ACTUALIZAR_EXISTENTE', 'Actualizar Existente', 'importer-dup-btn-upsert'],
-  ['OMITIR_AMBAS', 'Omitir Ambas', 'importer-dup-btn-omit'],
+const BTNS: ReadonlyArray<[DuplicateAction, string, string, string]> = [
+  [
+    'CONSERVAR_A',
+    'Conservar A',
+    'importer-dup-btn-keep-a',
+    'Mantiene únicamente los datos y credenciales del Registro A y descarta el Registro B.',
+  ],
+  [
+    'CONSERVAR_B',
+    'Conservar B',
+    'importer-dup-btn-keep-b',
+    'Mantiene únicamente los datos y credenciales del Registro B y descarta el Registro A.',
+  ],
+  [
+    'FUSIONAR_INTELIGENTE',
+    'Fusionar Inteligente (Recomendado)',
+    'importer-dup-btn-merge',
+    'Combina campo por campo ambos registros dando prioridad al estado activo, conservando usuarios, claves y notas de ambos.',
+  ],
+  [
+    'UPSERT_ACTUALIZAR_EXISTENTE',
+    'Actualizar Existente',
+    'importer-dup-btn-upsert',
+    'Actualiza el cliente existente en el estudio completando datos y credenciales sin borrar valores válidos previos.',
+  ],
+  [
+    'OMITIR_AMBAS',
+    'Omitir Ambas',
+    'importer-dup-btn-omit',
+    'Descarta ambos registros duplicados sin crear ni modificar empresas en la base de datos.',
+  ],
 ];
+
+const SIDE_STATUS_PRIORITY: Record<string, number> = {
+  ACTIVO: 5,
+  SUSPENDIDO_TEMPORAL: 4,
+  EN_TRAMITE: 3,
+  BAJA_OFICIO: 2,
+  BAJA_DEFINITIVA: 1,
+};
 
 const fmtVault = (list: string[]) =>
   list.length === 0
     ? '(Sin credenciales)'
     : list
         .map((item) => {
-          const [portal = 'PORTAL', user = '-', state = 'EMPTY'] = item.split(':');
+          const firstColon = item.indexOf(':');
+          const lastColon = item.lastIndexOf(':');
+          const portal = firstColon > 0 ? item.slice(0, firstColon) : 'PORTAL';
+          const user =
+            firstColon > 0 && lastColon > firstColon ? item.slice(firstColon + 1, lastColon) : '-';
+          const state = lastColon >= 0 ? item.slice(lastColon + 1) : 'EMPTY';
           return `${formatVaultPortalLabel(portal)} (${user}): ${state === 'SET' ? '(Presente — Cifrada al grabar)' : '(Vacía)'}`;
         })
         .join(' | ');
@@ -68,6 +107,59 @@ const fmtField = (rec: DuplicateSideBySideRecord, key: keyof DuplicateSideBySide
   return rec[key] === null ? '(Vacío)' : String(rec[key]);
 };
 
+function parseVaultSummaryToken(token: string) {
+  const firstColon = token.indexOf(':');
+  const lastColon = token.lastIndexOf(':');
+  if (firstColon <= 0 || lastColon <= firstColon) return null;
+  const portalCode = token.slice(0, firstColon);
+  const rawUser = token.slice(firstColon + 1, lastColon).trim();
+  const state = token.slice(lastColon + 1).trim();
+  return {
+    portalCode,
+    user: rawUser && rawUser !== '-' ? rawUser : null,
+    isSet: state === 'SET',
+  };
+}
+
+function mergeVaultSummaryFieldByField(
+  sideA: DuplicateSideBySideRecord,
+  sideB: DuplicateSideBySideRecord,
+): string[] {
+  const rankedSides = [sideA, sideB].sort((a, b) => {
+    const pA = a.lifecycleStatus === 'ACTIVO' ? 10 : (SIDE_STATUS_PRIORITY[a.lifecycleStatus] ?? 0);
+    const pB = b.lifecycleStatus === 'ACTIVO' ? 10 : (SIDE_STATUS_PRIORITY[b.lifecycleStatus] ?? 0);
+    return pB - pA;
+  });
+  const byPortal = new Map<string, Array<{ user: string | null; isSet: boolean; prio: number }>>();
+  rankedSides.forEach((side, idx) => {
+    const activeBase =
+      (side.lifecycleStatus === 'ACTIVO' ? 10 : (SIDE_STATUS_PRIORITY[side.lifecycleStatus] ?? 0)) *
+        10 -
+      idx;
+    for (const token of side.vaultSummary) {
+      const parsed = parseVaultSummaryToken(token);
+      if (!parsed) continue;
+      const list = byPortal.get(parsed.portalCode) ?? [];
+      list.push({
+        user: parsed.user,
+        isSet: parsed.isSet,
+        prio: activeBase + (parsed.user ? 2 : 0) + (parsed.isSet ? 2 : 0),
+      });
+      byPortal.set(parsed.portalCode, list);
+    }
+  });
+  const out: string[] = [];
+  for (const [portalCode, items] of byPortal.entries()) {
+    const ordered = [...items].sort((a, b) => b.prio - a.prio);
+    const mergedUser = ordered.find((i) => i.user !== null)?.user ?? null;
+    const mergedSet = ordered.some((i) => i.isSet);
+    if (mergedUser !== null || mergedSet) {
+      out.push(`${portalCode}:${mergedUser ?? '-'}:${mergedSet ? 'SET' : 'EMPTY'}`);
+    }
+  }
+  return out;
+}
+
 const mergePreview = (g: DuplicateGroupReport) => {
   const status =
     g.sideA.lifecycleStatus === 'ACTIVO'
@@ -75,9 +167,7 @@ const mergePreview = (g: DuplicateGroupReport) => {
       : g.sideB.lifecycleStatus === 'ACTIVO'
         ? 'ACTIVO'
         : g.sideA.lifecycleStatus;
-  const vaults = Array.from(
-    new Set([...g.sideA.vaultSummary, ...g.sideB.vaultSummary].filter((v) => v.endsWith(':SET'))),
-  );
+  const vaults = mergeVaultSummaryFieldByField(g.sideA, g.sideB);
   const tags = Array.from(new Set([...g.sideA.tags, ...g.sideB.tags]));
   return {
     status,
@@ -86,6 +176,22 @@ const mergePreview = (g: DuplicateGroupReport) => {
     notes: g.sideA.notesCount + g.sideB.notesCount,
   };
 };
+
+const HEX_BRACKET_RE = /\s*\[(#[0-9A-Fa-f]{6})\]/g;
+
+function extractOriginAndColor(side: DuplicateSideBySideRecord) {
+  let extractedHex: string | null = null;
+  const cleanOrigin = side.originLabel
+    .replace(HEX_BRACKET_RE, (_, hex: string) => {
+      if (!extractedHex) extractedHex = hex.toUpperCase();
+      return '';
+    })
+    .trim();
+  const hex = side.fillHex ?? extractedHex;
+  const label = hex || side.fillFamily ? resolveHexColorLabel(hex, side.fillFamily) : null;
+  const showChip = Boolean(hex && label && label !== 'Sin relleno');
+  return { cleanOrigin, hex, label, showChip };
+}
 
 /** Consola interactiva Lado a Lado de RUCs duplicados (DOC-05 §6.2, DOC-04 §9.1). */
 export function DuplicateConsoleSideBySide({
@@ -126,6 +232,8 @@ export function DuplicateConsoleSideBySide({
     : null;
   const diffSet = new Set(active?.diffFields.map((d) => d.field) ?? []);
   const preview = active ? mergePreview(active) : null;
+  const originA = active ? extractOriginAndColor(active.sideA) : null;
+  const originB = active ? extractOriginAndColor(active.sideB) : null;
 
   return (
     <div data-testid="importer-dup-console" className="grid gap-4 lg:grid-cols-12">
@@ -158,7 +266,7 @@ export function DuplicateConsoleSideBySide({
         </div>
       </div>
 
-      {active && (
+      {active && originA && originB && (
         <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 text-xs">
             <div>
@@ -221,7 +329,7 @@ export function DuplicateConsoleSideBySide({
             data-testid="importer-dup-sticky-actions"
             className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-slate-200 bg-white pb-2 pt-1"
           >
-            {BTNS.map(([act, label, testId]) => {
+            {BTNS.map(([act, label, testId, tooltip]) => {
               const sel = activeAction === act;
               const cls = sel
                 ? 'bg-brand text-white border-brand'
@@ -233,6 +341,7 @@ export function DuplicateConsoleSideBySide({
                   key={act}
                   type="button"
                   data-testid={testId}
+                  title={tooltip}
                   onClick={() => onDecide(active.groupKey, { action: act })}
                   className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold ${cls}`}
                 >
@@ -244,12 +353,40 @@ export function DuplicateConsoleSideBySide({
 
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded border border-slate-200 bg-slate-50 p-2">
-              <p className="font-bold text-slate-900">REGISTRO A</p>
-              <p className="text-[11px] text-slate-600">{active.sideA.originLabel}</p>
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <p className="font-bold text-slate-900">REGISTRO A</p>
+                {originA.showChip && (
+                  <span
+                    data-testid="importer-dup-color-chip-a"
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700"
+                  >
+                    <span
+                      className="h-3 w-3 rounded-sm border border-slate-400"
+                      style={{ backgroundColor: originA.hex ?? undefined }}
+                    />
+                    {originA.label}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-600">{originA.cleanOrigin}</p>
             </div>
             <div className="rounded border border-slate-200 bg-slate-50 p-2">
-              <p className="font-bold text-slate-900">REGISTRO B</p>
-              <p className="text-[11px] text-slate-600">{active.sideB.originLabel}</p>
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <p className="font-bold text-slate-900">REGISTRO B</p>
+                {originB.showChip && (
+                  <span
+                    data-testid="importer-dup-color-chip-b"
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700"
+                  >
+                    <span
+                      className="h-3 w-3 rounded-sm border border-slate-400"
+                      style={{ backgroundColor: originB.hex ?? undefined }}
+                    />
+                    {originB.label}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-600">{originB.cleanOrigin}</p>
             </div>
           </div>
 
@@ -281,7 +418,10 @@ export function DuplicateConsoleSideBySide({
           </div>
 
           {preview && (activeAction === 'FUSIONAR_INTELIGENTE' || !activeAction) && (
-            <div className="rounded-lg border border-brand-border bg-brand-soft p-2.5 text-[11px] text-brand-text">
+            <div
+              data-testid="importer-dup-merge-preview"
+              className="rounded-lg border border-brand-border bg-brand-soft p-2.5 text-[11px] text-brand-text"
+            >
               <p className="flex items-center gap-1 font-bold">
                 <GitMerge className="h-3.5 w-3.5" /> Vista previa Fusión Inteligente:
               </p>

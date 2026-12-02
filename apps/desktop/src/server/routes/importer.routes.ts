@@ -50,6 +50,7 @@ const HeaderOverrideSchema = z.object({
 });
 const ColumnRuleSchema = z.object({
   columnIndex: z.number().int().min(1),
+  columnLetter: z.string().optional(),
   rawHeader: z.string(),
   normalizedHeader: z.string(),
   target: z.string().min(1) as z.ZodType<ColumnMappingRule['target']>,

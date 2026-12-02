@@ -1,7 +1,15 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileWarning, ShieldAlert } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  FileWarning,
+  ShieldAlert,
+} from 'lucide-react';
 import { isValidRucMod11, sanitizeInvisibleSpaces } from '@contabcore/shared';
 import type {
+  OmittedTitleSeparatorItem,
   PendingRucRowReport,
   RucPendingResolution,
   SanitizerWarning,
@@ -12,25 +20,135 @@ export interface MissingRucAndDniTrayProps {
   rucResolutions: Record<string, RucPendingResolution>;
   warnings: readonly SanitizerWarning[];
   dniFixConfirmations: Record<string, boolean>;
+  omittedTitleSeparators?: readonly OmittedTitleSeparatorItem[];
   onResolveRuc: (rowKey: string, resolution: RucPendingResolution) => void;
+  onResolveRucsBatch?: (resolutions: Record<string, RucPendingResolution>) => void;
   onConfirmDniFix: (warningKey: string, confirmed: boolean) => void;
 }
 
 const BTN = 'rounded border px-2.5 py-1 text-xs font-semibold disabled:opacity-50';
 
-/** Sub-bandeja interactiva de filas sin RUC / Modulo 11, alertas DNI 7 digitos y formulas rotas. */
+function describePendingRucReason(row: PendingRucRowReport): string {
+  const raw = sanitizeInvisibleSpaces(row.rawRucValue ?? '');
+  if (!raw) {
+    return row.reason === 'INVALID_MOD11' ? 'RUC inválido ante SUNAT' : 'Sin RUC en Excel';
+  }
+  if (/^\d+$/.test(raw)) {
+    if (raw.length < 11) {
+      const missing = 11 - raw.length;
+      return `Valor en Excel: ${raw} · ${missing === 1 ? 'Falta 1 dígito' : `Faltan ${missing} dígitos`}`;
+    }
+    if (raw.length === 11) {
+      return `Valor en Excel: ${raw} · Dígito verificador incorrecto`;
+    }
+    return `Valor en Excel: ${raw} · Excede 11 dígitos`;
+  }
+  return `Valor en Excel: ${raw} · No es un RUC`;
+}
+
+/** Sub-bandeja interactiva de filas sin RUC / Módulo 11, alertas DNI 7 dígitos y separadores omitidos. */
 export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [confirmBatchAction, setConfirmBatchAction] = useState<
+    null | 'IMPORT_AS_EN_TRAMITE' | 'SKIP'
+  >(null);
+  const [showOmittedTitles, setShowOmittedTitles] = useState(false);
+
   const dniWarnings = p.warnings.filter((w) => w.code === 'DNI_MISSING_LEADING_ZERO_7');
   const formulaWarnings = p.warnings.filter((w) => w.code === 'FORMULA_ERROR_DISCARDED');
+  const omittedTitles = p.omittedTitleSeparators ?? [];
+
+  const unresolvedRows = p.pendingRucRows.filter(
+    (r) => !(p.rucResolutions[r.rowKey] ?? r.resolution),
+  );
+  const unresolvedMissingRows = unresolvedRows.filter((r) => r.reason === 'MISSING');
+
+  const applyBatchResolution = (action: 'IMPORT_AS_EN_TRAMITE' | 'SKIP') => {
+    const targets = action === 'IMPORT_AS_EN_TRAMITE' ? unresolvedMissingRows : unresolvedRows;
+    if (targets.length === 0) {
+      setConfirmBatchAction(null);
+      return;
+    }
+    const batch: Record<string, RucPendingResolution> = {};
+    for (const row of targets) {
+      batch[row.rowKey] = { action };
+    }
+    if (p.onResolveRucsBatch) {
+      p.onResolveRucsBatch(batch);
+    } else {
+      for (const [key, res] of Object.entries(batch)) {
+        p.onResolveRuc(key, res);
+      }
+    }
+    setConfirmBatchAction(null);
+  };
 
   return (
     <div data-testid="importer-missing-ruc-tray" className="space-y-4">
-      <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
-        <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-          <ShieldAlert className="h-4 w-4 text-amber-700" />
-          Filas sin RUC o con RUC inválido ({p.pendingRucRows.length})
-        </h3>
+      <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+            <ShieldAlert className="h-4 w-4 text-amber-700" />
+            Filas sin RUC o con RUC inválido ({p.pendingRucRows.length})
+          </h3>
+          {unresolvedRows.length > 0 && (
+            <div data-testid="importer-ruc-batch-bar" className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="importer-ruc-batch-tramite-btn"
+                disabled={unresolvedMissingRows.length === 0}
+                onClick={() =>
+                  setConfirmBatchAction((prev) =>
+                    prev === 'IMPORT_AS_EN_TRAMITE' ? null : 'IMPORT_AS_EN_TRAMITE',
+                  )
+                }
+                className={`${BTN} border-brand-border bg-brand-soft text-brand-text hover:bg-brand-soft-hover`}
+              >
+                Importar todos los sin RUC como En Trámite ({unresolvedMissingRows.length})
+              </button>
+              <button
+                type="button"
+                data-testid="importer-ruc-batch-skip-btn"
+                onClick={() => setConfirmBatchAction((prev) => (prev === 'SKIP' ? null : 'SKIP'))}
+                className={`${BTN} border-red-300 bg-white text-red-800 hover:bg-red-50`}
+              >
+                Omitir todos los pendientes ({unresolvedRows.length})
+              </button>
+            </div>
+          )}
+        </div>
+
+        {confirmBatchAction && (
+          <div
+            data-testid="importer-ruc-batch-confirm-box"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+          >
+            <span>
+              {confirmBatchAction === 'IMPORT_AS_EN_TRAMITE'
+                ? `Se importarán como En Trámite las ${unresolvedMissingRows.length} filas sin RUC pendientes, sin alterar decisiones previas.`
+                : `Se omitirán las ${unresolvedRows.length} filas con RUC pendiente, sin alterar decisiones previas.`}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="importer-ruc-batch-confirm-btn"
+                onClick={() => applyBatchResolution(confirmBatchAction)}
+                className="rounded bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover"
+              >
+                Confirmar acción masiva
+              </button>
+              <button
+                type="button"
+                data-testid="importer-ruc-batch-cancel-btn"
+                onClick={() => setConfirmBatchAction(null)}
+                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
+
         {p.pendingRucRows.length === 0 ? (
           <p className="text-xs font-medium text-emerald-800">
             Todas las filas cuentan con RUC válido o resuelto.
@@ -39,7 +157,9 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
           <div className="space-y-2">
             {p.pendingRucRows.map((row) => {
               const res = p.rucResolutions[row.rowKey] ?? row.resolution;
-              const draft = drafts[row.rowKey] ?? (res?.action === 'FIX_RUC' ? res.fixedRuc : '');
+              const draft =
+                drafts[row.rowKey] ??
+                (res?.action === 'FIX_RUC' ? res.fixedRuc : (row.rawRucValue ?? ''));
               const cleaned = sanitizeInvisibleSpaces(draft);
               const modOk = cleaned.length > 0 && isValidRucMod11(cleaned);
               const badge = !res
@@ -58,7 +178,7 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
                     <div>
                       <span className="font-bold text-slate-900">{row.razonSocial}</span>
                       <span className="ml-2 text-slate-600">
-                        {row.sheetName} · Fila {row.rowNumber} ({row.reason})
+                        {row.sheetName} · Fila {row.rowNumber} · {describePendingRucReason(row)}
                       </span>
                     </div>
                     <span
@@ -77,7 +197,7 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
                         setDrafts((prev) => ({ ...prev, [row.rowKey]: e.target.value }))
                       }
                       placeholder="Corregir RUC (11 dígitos)"
-                      className="tabular-fiscal w-44 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                      className="tabular-fiscal w-60 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                     />
                     {cleaned.length > 0 && (
                       <span
@@ -120,6 +240,43 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
           </div>
         )}
       </section>
+
+      {omittedTitles.length > 0 && (
+        <section
+          data-testid="importer-omitted-titles-section"
+          className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"
+        >
+          <button
+            type="button"
+            data-testid="importer-omitted-titles-toggle"
+            onClick={() => setShowOmittedTitles((v) => !v)}
+            className="flex items-center gap-1.5 font-bold text-slate-900 hover:underline"
+          >
+            {showOmittedTitles ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+            <span>
+              {omittedTitles.length === 1
+                ? '1 separador/título omitido automáticamente'
+                : `${omittedTitles.length} separadores/títulos omitidos automáticamente`}
+            </span>
+          </button>
+          {showOmittedTitles && (
+            <ul
+              data-testid="importer-omitted-titles-list"
+              className="mt-2 list-disc space-y-0.5 pl-6 text-[11px] text-slate-600"
+            >
+              {omittedTitles.map((item) => (
+                <li key={`${item.sheetName}-${item.rowNumber}`}>
+                  {item.sheetName} · Fila {item.rowNumber}: {item.text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <section className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-4">
         <h3 className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
@@ -174,7 +331,9 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
         {formulaWarnings.length > 0 && (
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[11px] text-slate-600">
             {formulaWarnings.slice(0, 6).map((w, i) => (
-              <li key={`${w.sheet}-${w.rowNumber}-${i}`}>{w.detail}</li>
+              <li key={`${w.sheet}-${w.rowNumber}-${i}`}>
+                {w.detail.replace(/\bformula\b/gi, 'fórmula')}
+              </li>
             ))}
           </ul>
         )}

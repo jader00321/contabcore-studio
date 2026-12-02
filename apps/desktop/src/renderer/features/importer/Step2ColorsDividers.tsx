@@ -1,4 +1,5 @@
-import { Palette, Split } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronRight, Palette, Split } from 'lucide-react';
 import {
   formatClientStatusLabel,
   formatColorFamilyLabel,
@@ -8,14 +9,10 @@ import type {
   ColorRuleAction,
   DividerTargetStatus,
   SheetInspectionReport,
+  SheetStep2Config,
 } from './importer-ui-types';
 
-export interface SheetStep2Config {
-  useColorRules: boolean;
-  colorActions: Record<string, ColorRuleAction>;
-  dividerText: string;
-  dividerTargetStatus: DividerTargetStatus;
-}
+export type { SheetStep2Config } from './importer-ui-types';
 
 export interface Step2ColorsDividersProps {
   sheets: readonly SheetInspectionReport[];
@@ -51,11 +48,33 @@ export function Step2ColorsDividers({
   onPrev,
   onNext,
 }: Step2ColorsDividersProps) {
+  const [showMinorColors, setShowMinorColors] = useState(false);
   const activeSheet = sheets.find((s) => s.name === activeSheetName) ?? sheets[0];
   const cfg = activeSheet ? step2Configs[activeSheet.name] : undefined;
 
+  const palette = activeSheet?.colorPalette ?? [];
+  const primaryColors = cfg
+    ? palette.filter(
+        (c) => c.rowCount > 2 || (cfg.colorActions[c.hex] ?? c.suggestedAction) !== 'NONE',
+      )
+    : [];
+  const minorColors = cfg
+    ? palette.filter(
+        (c) => c.rowCount <= 2 && (cfg.colorActions[c.hex] ?? c.suggestedAction) === 'NONE',
+      )
+    : [];
+  const visibleColors = showMinorColors ? palette : primaryColors;
+
   return (
     <div data-testid="importer-step-2" className="space-y-4">
+      <p
+        data-testid="importer-step-guide"
+        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+      >
+        Paso 2 de 4: Confirma qué significa cada color de fila y revisa los bloques divisores
+        detectados.
+      </p>
+
       <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
         {sheets.map((s) => (
           <button
@@ -95,13 +114,18 @@ export function Step2ColorsDividers({
               <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
                 Reglas de color desactivadas. Se priorizará la columna de Estado / Observaciones.
               </p>
-            ) : activeSheet.colorPalette.length === 0 ? (
+            ) : palette.length === 0 ? (
               <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
                 Sin rellenos de color distintivos en las filas de datos.
               </p>
             ) : (
               <div className="space-y-2">
-                {activeSheet.colorPalette.map((color) => (
+                {visibleColors.length === 0 && minorColors.length > 0 && (
+                  <p className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-600">
+                    Todos los rellenos detectados aparecen en &lt;= 2 filas sin regla activa.
+                  </p>
+                )}
+                {visibleColors.map((color) => (
                   <div
                     key={color.hex}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
@@ -150,6 +174,34 @@ export function Step2ColorsDividers({
                     </select>
                   </div>
                 ))}
+                {minorColors.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="importer-minor-colors-toggle"
+                    onClick={() => setShowMinorColors((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    {showMinorColors ? (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                        Ocultar{' '}
+                        {minorColors.length === 1
+                          ? '1 tono menor'
+                          : `${minorColors.length} tonos menores`}{' '}
+                        (&lt;= 2 filas)
+                      </>
+                    ) : (
+                      <>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Mostrar{' '}
+                        {minorColors.length === 1
+                          ? '1 tono menor'
+                          : `${minorColors.length} tonos menores`}{' '}
+                        (&lt;= 2 filas)
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -166,6 +218,13 @@ export function Step2ColorsDividers({
               <p className="mt-0.5 text-[11px] text-slate-600">
                 Separadores ignorados: {activeSheet.redSeparatorRows.length} franjas rojas ·{' '}
                 {activeSheet.digitSeparatorRows.length} divisores numéricos de dígito.
+              </p>
+              <p
+                data-testid="importer-dividers-auto-note"
+                className="mt-1 text-[11px] font-medium text-emerald-900"
+              >
+                Estos bloques detectados arriba ya clasifican automáticamente las filas de baja o
+                suspensión sin requerir una regla manual adicional.
               </p>
               <div className="mt-2 max-h-36 space-y-1 overflow-y-auto pr-1">
                 {activeSheet.dividerMarkers.length === 0 ? (

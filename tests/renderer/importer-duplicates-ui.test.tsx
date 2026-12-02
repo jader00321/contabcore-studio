@@ -14,6 +14,7 @@ import type {
   WorkbookInspectionResult,
 } from '../../apps/desktop/src/renderer/features/importer/importer-ui-types';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useImportWizardStore } from '../../apps/desktop/src/renderer/hooks/useImportWizardStore';
 import { useWorkspaceStore } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
 import { createDesktopBridge } from '../../apps/desktop/src/renderer/services/desktop-bridge';
 
@@ -238,12 +239,14 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
 
   beforeEach(async () => {
     boot = await makeBootstrap();
+    useImportWizardStore.getState().resetWizard();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.setState({ bootstrap: null });
     useWorkspaceStore.getState().resetWorkspaceState();
   });
 
   afterEach(() => {
+    useImportWizardStore.getState().resetWizard();
     cleanup();
     vi.restoreAllMocks();
   });
@@ -377,6 +380,8 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
     expect(screen.getByTestId('importer-commit-btn')).toBeDisabled();
     expect(container.innerHTML).not.toContain(SECRET_PLAIN);
     expect(container.innerHTML).toContain('Presente — Cifrada al grabar');
+    expect(screen.getByTestId('importer-dup-color-chip-a')).toHaveTextContent('Amarillo');
+    expect(screen.getByTestId('importer-dup-console')).not.toHaveTextContent('[#FFFF00]');
     expect(screen.getByTestId('importer-dup-btn-upsert')).toBeInTheDocument();
     expect(screen.getByTestId('importer-dup-btn-omit')).toBeInTheDocument();
 
@@ -389,6 +394,9 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
     click('importer-tab-pending-ruc');
     expect(await screen.findByTestId('importer-missing-ruc-tray')).toBeInTheDocument();
     expect(container.innerHTML).toContain('#REF!');
+    expect(screen.getByTestId('importer-missing-ruc-tray')).toHaveTextContent(
+      'Error de fórmula #REF!',
+    );
 
     const firstRowKey = fixture.pendingRucRows[0]!.rowKey;
     setVal(`importer-ruc-input-${firstRowKey}`, '20100000000');

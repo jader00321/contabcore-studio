@@ -10,6 +10,7 @@ import { isOfflineReadOnly } from '../../services/contingency-guard';
 import { extractErrorCode, formatUiErrorMessage } from '../../services/error-messages';
 import { formatUserRoleLabel } from '../../services/ui-labels';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
+import { hasActiveImportDraft, useImportWizardStore } from '../../hooks/useImportWizardStore';
 import {
   deriveUltimoDigito,
   getDefaultPortalForClient,
@@ -83,6 +84,7 @@ function AppShellInner({
       .finally(() => setRetryingServerStart(false));
   }, [bridge, s]);
   const currentUser = s.currentUser ?? SHELL_FALLBACK_ADMIN;
+  const hasImportDraft = useImportWizardStore(hasActiveImportDraft);
   const workspaceClients = useWorkspaceStore((st) => st.clients);
   const workspaceTabsCount = useWorkspaceStore((st) => st.tabs.length);
   const selectedClientIdFor360 = useWorkspaceStore((st) => st.selectedClientIdFor360);
@@ -109,6 +111,10 @@ function AppShellInner({
     s.unlockSession();
     void releaseOcclusion('pin-lock');
   }, [releaseOcclusion, s]);
+
+  useEffect(() => {
+    useImportWizardStore.getState().syncOwnerUser(currentUser.id);
+  }, [currentUser.id]);
 
   useEffect(() => {
     const visible = s.activeRoute === 'workspace' && workspaceTabsCount > 0;
@@ -242,6 +248,7 @@ function AppShellInner({
           userRole={currentUser.role}
           activeRoute={s.activeRoute}
           collapsed={s.sidebarCollapsed}
+          hasImportDraft={hasImportDraft}
           onSelectRoute={s.setActiveRoute}
           onToggleCollapse={s.toggleSidebar}
         />

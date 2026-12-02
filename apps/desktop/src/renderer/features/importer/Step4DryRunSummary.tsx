@@ -22,6 +22,7 @@ export interface Step4DryRunSummaryProps {
   onDecideDuplicate: (groupKey: string, decision: DuplicateResolutionDecision) => void;
   onDecideDuplicatesBatch?: (decisions: Record<string, DuplicateResolutionDecision>) => void;
   onResolveRuc: (rowKey: string, resolution: RucPendingResolution) => void;
+  onResolveRucsBatch?: (resolutions: Record<string, RucPendingResolution>) => void;
   onConfirmDniFix: (warningKey: string, confirmed: boolean) => void;
   onPrev: () => void;
   onCommit: () => void;
@@ -77,6 +78,13 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
 
   return (
     <div data-testid="importer-step-4" className="space-y-4">
+      <p
+        data-testid="importer-step-guide"
+        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+      >
+        Paso 4 de 4: Resuelve los registros duplicados y los RUC observados para habilitar la
+        importación.
+      </p>
       <div className="rounded-lg border border-slate-200 bg-white p-3">
         <p className="mb-2 text-[11px] font-bold uppercase text-slate-700">
           Resumen de Revisión y Limpieza Automática
@@ -126,7 +134,9 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           rucResolutions={p.rucResolutions}
           warnings={p.report.warnings}
           dniFixConfirmations={p.dniFixConfirmations}
+          omittedTitleSeparators={p.report.omittedTitleSeparators}
           onResolveRuc={p.onResolveRuc}
+          onResolveRucsBatch={p.onResolveRucsBatch}
           onConfirmDniFix={p.onConfirmDniFix}
         />
       )}

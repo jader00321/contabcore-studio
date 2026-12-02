@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, BookmarkPlus, Eye, EyeOff, Plus, ShieldCheck } from 'lucide-react';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import { formatEmptyColumnsToggleLabel } from '../../services/ui-labels';
 import type {
   ColumnMappingRule,
   CustomFieldDefDraft,
@@ -9,11 +10,12 @@ import type {
   SheetInspectionReport,
 } from './importer-ui-types';
 import {
-  detectWorkbookColumnCollisions,
   getMaskedColumnSample,
   isEmptyAutoColumn,
   STATIC_MAPPING_OPTIONS,
-} from './importer-wizard-helpers';
+  toExcelColumnLetter,
+} from './importer-column-helpers';
+import { detectWorkbookColumnCollisions } from './importer-wizard-helpers';
 
 export interface Step3ColumnsTemplatesProps {
   sheets: readonly SheetInspectionReport[];
@@ -93,9 +95,20 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
   const actClick = isCustom ? submitCustom : () => p.onSaveTemplate(tplName.trim(), isDefault);
   const tabCls = (n: string) =>
     `rounded-md px-3 py-1.5 font-semibold ${sheet?.name === n ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'}`;
+  const fmtColLabel = (col: ColumnMappingRule) => {
+    const letter = col.columnLetter || toExcelColumnLetter(col.columnIndex);
+    return letter ? `Col. ${letter} · ${col.rawHeader}` : col.rawHeader;
+  };
 
   return (
     <div data-testid="importer-step-3" className="space-y-3">
+      <p
+        data-testid="importer-step-guide"
+        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+      >
+        Paso 3 de 4: Revisa a qué campo de ContabCore irá cada columna de tu Excel antes de limpiar
+        los datos.
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 text-xs">
         <div className="flex flex-wrap gap-1.5">
           {p.sheets.map((s) => {
@@ -211,7 +224,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
                 {sheetCollisions.map((grp) => (
                   <li key={grp.target}>
                     <strong>{grp.targetLabel}</strong> asignado repetidamente a:{' '}
-                    {grp.columns.map((c) => c.rawHeader).join(', ')}
+                    {grp.columns.map(fmtColLabel).join(', ')}
                   </li>
                 ))}
               </ul>
@@ -246,7 +259,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
                       className={`border-t border-slate-100 ${isConflict ? 'bg-red-50/70' : ''}`}
                     >
                       <td className="px-3 py-2 font-semibold text-slate-900">
-                        <span>{col.rawHeader}</span>
+                        <span>{fmtColLabel(col)}</span>
                         {isConflict && (
                           <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
                             Conflicto
@@ -257,7 +270,7 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
                       <td className={TD}>{Math.round(col.confidence * 100)}%</td>
                       <td className="px-3 py-2">
                         <select
-                          aria-label={`Destino ${col.rawHeader}`}
+                          aria-label={`Destino ${fmtColLabel(col)}`}
                           data-testid={`importer-col-target-${col.columnIndex}`}
                           value={col.target}
                           onChange={(e) =>
@@ -289,17 +302,8 @@ export function Step3ColumnsTemplates(p: Step3ColumnsTemplatesProps) {
               onClick={() => setShowEmptyCols((v) => !v)}
               className={SEC}
             >
-              {showEmptyCols ? (
-                <>
-                  <EyeOff className="h-3.5 w-3.5" /> Ocultar {emptyAutoCols.length} columnas vacías
-                  sin datos
-                </>
-              ) : (
-                <>
-                  <Eye className="h-3.5 w-3.5" /> Mostrar {emptyAutoCols.length} columnas vacías sin
-                  datos (COL_XX)
-                </>
-              )}
+              {showEmptyCols ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}{' '}
+              {formatEmptyColumnsToggleLabel(emptyAutoCols.length, showEmptyCols)}
             </button>
           )}
         </div>

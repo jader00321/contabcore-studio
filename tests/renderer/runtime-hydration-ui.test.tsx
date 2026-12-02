@@ -12,6 +12,7 @@ import { LoginScreen } from '../../apps/desktop/src/renderer/features/auth/Login
 import { ImportWizardCoordinator } from '../../apps/desktop/src/renderer/features/importer/ImportWizardCoordinator';
 import type { WorkbookInspectionResult } from '../../apps/desktop/src/renderer/features/importer/importer-ui-types';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useImportWizardStore } from '../../apps/desktop/src/renderer/hooks/useImportWizardStore';
 import { useWorkspaceStore } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
 import {
   createAdminBridge,
@@ -90,12 +91,14 @@ function setElectron(custom: Partial<ContabCoreBridgeApi>): ContabCoreBridgeApi 
 describe('UAT-01B Runtime Electron Hydration, LoginScreen y Guard Marca Blanca', () => {
   beforeEach(() => {
     document.documentElement.style.removeProperty('--cc-brand-primary');
+    useImportWizardStore.getState().resetWizard();
     useAuthSessionStore.getState().resetSessionState();
     useWorkspaceStore.getState().setClients([]);
     vi.restoreAllMocks();
   });
   afterEach(() => {
     delete (window as unknown as { contabCore?: ContabCoreBridgeApi }).contabCore;
+    useImportWizardStore.getState().resetWizard();
     cleanup();
   });
 

@@ -7,26 +7,28 @@ import {
   LayoutGrid,
   Loader2,
   Palette,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { DesktopBridge } from '../../services/desktop-bridge';
-import type { ImportTemplateRecord, LegacyXlsNoticePayload } from './importer-ui-types';
+import { useImportWizardStore } from '../../hooks/useImportWizardStore';
 import {
   appendCustomFieldDraft,
   applyStep1ConfigChange,
   applyTemplateToWork,
-  arrayBufferToBase64,
   buildImportRunPayload,
   buildSaveTemplateInput,
-  buildWorkbookHeaderOverrides,
   computeStep4Blockers,
-  makeWizardWorkState,
+  hasPendingWizardDraftChanges,
   mergeFreshReinspection,
+  readDroppedExcelBase64,
+  reinspectWorkbookHeader,
   updateSheetColumnTarget,
-  validateExcelDropFile,
+  wizardErrText,
+  type WizardWorkState,
 } from './importer-wizard-helpers';
 import { Step1SheetsHeaders } from './Step1SheetsHeaders';
 import { Step2ColorsDividers } from './Step2ColorsDividers';
@@ -42,7 +44,6 @@ export interface ImportWizardCoordinatorProps {
   onCommitSuccess?: () => Promise<void> | void;
 }
 
-type Phase = 'empty' | 'loading' | 'legacy_xls' | 'wizard' | 'success';
 const STEPS = [
   [1, 'Hojas y Cabeceras', FileSpreadsheet],
   [2, 'Colores y Divisores', Palette],
@@ -51,8 +52,9 @@ const STEPS = [
 ] as const;
 const PRI =
   'inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white';
+const CARD = 'rounded-xl border border-slate-200 bg-white';
 
-/** Coordinador de Pantalla 4: Asistente Universal de Importacion Excel 4 Pasos (DOC-05 §6.2). */
+/** Coordinador de Pantalla 4: Asistente Universal Excel persistido en Zustand (DOC-05 §6.2). */
 export function ImportWizardCoordinator({
   bridge,
   currentUser,
@@ -61,33 +63,23 @@ export function ImportWizardCoordinator({
   onCommitSuccess,
 }: ImportWizardCoordinatorProps) {
   const isAuth = currentUser.role === 'SUPERADMIN' || currentUser.role === 'OPERATIONAL_ADMIN';
-  const [ui, setUi] = useState({
-    step: 1 as 1 | 2 | 3 | 4,
-    phase: 'empty' as Phase,
-    msg: '',
-    err: null as string | null,
-    converting: false,
-    committing: false,
-  });
-  const [templates, setTemplates] = useState<ImportTemplateRecord[]>([]);
-  const [tplId, setTplId] = useState<string | null>(null);
-  const [legacyXls, setLegacyXls] = useState<LegacyXlsNoticePayload | null>(null);
-  const [tplStatus, setTplStatus] = useState({
-    saving: false,
-    notice: null as string | null,
-    error: null as string | null,
-  });
+  const st = useImportWizardStore();
   const [isDragActive, setIsDragActive] = useState(false);
-  const [isReinspecting, setIsReinspecting] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const reinspectSeqRef = useRef(0);
-  const [w, setW] = useState(() => makeWizardWorkState());
+  const { work } = st;
+  const patchWork = (fn: (p: WizardWorkState) => WizardWorkState) => st.setWorkUpdater(fn);
+
+  useEffect(() => {
+    useImportWizardStore.getState().syncOwnerUser(currentUser.id);
+  }, [currentUser.id]);
 
   useEffect(() => {
     if (!isAuth) return;
     let alive = true;
     void bridge
       .listImportTemplates()
-      .then((l) => alive && setTemplates(l))
+      .then((l) => alive && useImportWizardStore.getState().setTemplates(l))
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -113,164 +105,122 @@ export function ImportWizardCoordinator({
   }
 
   const selectFile = async (input?: Parameters<DesktopBridge['selectAndInspectExcel']>[0]) => {
-    setUi((u) => ({
-      ...u,
-      err: null,
-      ...(input?.convertWithLibreOffice
-        ? { converting: true }
-        : { phase: 'loading', msg: 'Inspeccionando libro Excel...' }),
-    }));
+    setConfirmDiscardOpen(false);
+    st.beginLoading('Inspeccionando libro Excel...', {
+      converting: Boolean(input?.convertWithLibreOffice),
+      ownerUserId: currentUser.id,
+    });
     try {
-      const res = await bridge.selectAndInspectExcel(input);
-      if (res.status === 'LEGACY_XLS_DETECTED') {
-        setLegacyXls(res.legacy);
-        setW(makeWizardWorkState());
-        setUi((u) => ({ ...u, phase: 'legacy_xls', converting: false }));
-      } else if (res.status === 'INSPECTED') {
-        setLegacyXls(null);
-        setW(makeWizardWorkState(res.inspection, res.fileBase64));
-        setUi((u) => ({ ...u, step: 1, phase: 'wizard', converting: false }));
-      } else setUi((u) => ({ ...u, phase: w.inspection ? 'wizard' : 'empty', converting: false }));
+      st.applyInspectionResult(await bridge.selectAndInspectExcel(input), currentUser.id);
     } catch (err) {
-      setUi((u) => ({
-        ...u,
-        phase: w.inspection ? 'wizard' : 'empty',
-        converting: false,
-        err: err instanceof Error ? err.message : 'No se pudo inspeccionar el archivo.',
-      }));
+      st.setPhase(useImportWizardStore.getState().work.inspection ? 'wizard' : 'empty');
+      st.setError(wizardErrText(err, 'No se pudo inspeccionar el archivo.'));
     }
   };
 
-  const processLocalExcelFile = async (f: File) => {
-    const validationErr = validateExcelDropFile(f);
-    if (validationErr) {
-      setUi((u) => ({ ...u, err: validationErr }));
-      return;
-    }
-    const fileBase64 = arrayBufferToBase64(await f.arrayBuffer());
-    await selectFile({ fileName: f.name, fileBase64 });
+  const handleLocalFile = async (file: File | undefined) => {
+    if (!file) return;
+    const read = await readDroppedExcelBase64(file);
+    if ('error' in read) st.setError(read.error);
+    else await selectFile(read);
   };
 
-  const onFileInput = async (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (f) await processLocalExcelFile(f);
-  };
-
-  const onDropExcelFile = async (e: DragEvent<HTMLElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragActive(false);
-    const f = e.dataTransfer?.files?.[0];
-    if (f) await processLocalExcelFile(f);
-  };
-
-  const handleChangeStep1Config = (sheetName: string, patch: Partial<(typeof w.s1)[string]>) => {
-    const prevCfg = w.s1[sheetName];
+  const handleChangeStep1 = (sheetName: string, patch: Partial<WizardWorkState['s1'][string]>) => {
+    const prevCfg = work.s1[sheetName];
     if (!prevCfg) return;
-    const nextCfg = { ...prevCfg, ...patch };
-    const headerChanged =
-      patch.headerRowIndex !== undefined || patch.subHeaderRowIndex !== undefined;
-    setW((prev) => applyStep1ConfigChange(prev, sheetName, patch));
-    if (headerChanged && w.inspection && w.fileBase64) {
-      const seq = ++reinspectSeqRef.current;
-      setIsReinspecting(true);
-      void bridge
-        .reInspectExcel({
-          fileName: w.inspection.fileName,
-          fileBase64: w.fileBase64,
-          headerOverrides: buildWorkbookHeaderOverrides(w.inspection, w.s1, sheetName, nextCfg),
-        })
-        .then((fresh) => {
-          if (seq === reinspectSeqRef.current && fresh.sheets.length > 0) {
-            setW((prev) => mergeFreshReinspection(prev, fresh));
-          }
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          if (seq === reinspectSeqRef.current) setIsReinspecting(false);
-        });
-    }
-  };
-
-  const applyTemplate = (id: string | null) => {
-    setTplId(id);
-    const tpl = id ? templates.find((t) => t.id === id) : undefined;
-    if (tpl) setW((p) => applyTemplateToWork(p, tpl));
+    patchWork((prev) => applyStep1ConfigChange(prev, sheetName, patch));
+    if (patch.headerRowIndex === undefined && patch.subHeaderRowIndex === undefined) return;
+    const seq = ++reinspectSeqRef.current;
+    st.setReinspecting(true);
+    void reinspectWorkbookHeader(bridge.reInspectExcel, work, sheetName, { ...prevCfg, ...patch })
+      .then(
+        (fresh) =>
+          seq === reinspectSeqRef.current &&
+          fresh &&
+          patchWork((p) => mergeFreshReinspection(p, fresh)),
+      )
+      .catch(() => undefined)
+      .finally(() => seq === reinspectSeqRef.current && st.setReinspecting(false));
   };
 
   const saveTemplate = async (name: string, isDefault: boolean) => {
-    if (!w.inspection) return;
-    setTplStatus({ saving: true, notice: null, error: null });
+    if (!work.inspection) return;
+    st.setTemplateStatus({ saving: true, notice: null, error: null });
     try {
-      const saved = await bridge.saveImportTemplate(buildSaveTemplateInput(w, name, isDefault));
-      setTemplates((p) => [saved, ...p]);
-      setTplId(saved.id);
-      setTplStatus({ saving: false, notice: `Plantilla "${saved.name}" guardada.`, error: null });
+      const saved = await bridge.saveImportTemplate(buildSaveTemplateInput(work, name, isDefault));
+      st.setTemplates((p) => [saved, ...p]);
+      st.setTemplateId(saved.id);
+      st.setTemplateStatus({
+        saving: false,
+        notice: `Plantilla "${saved.name}" guardada.`,
+        error: null,
+      });
     } catch (err) {
-      setTplStatus({
+      st.setTemplateStatus({
         saving: false,
         notice: null,
-        error: err instanceof Error ? err.message : 'Error guardando plantilla.',
+        error: wizardErrText(err, 'Error guardando plantilla.'),
       });
     }
   };
 
   const runDryRun = async () => {
-    if (!w.inspection) return;
-    setUi((u) => ({
-      ...u,
-      err: null,
-      phase: 'loading',
-      msg: 'Ejecutando limpieza automática y detección de duplicados...',
-    }));
+    const { work: curWork, selectedTemplateId } = useImportWizardStore.getState();
+    if (!curWork.inspection) return;
+    setConfirmDiscardOpen(false);
+    st.beginLoading('Ejecutando limpieza automática y detección de duplicados...');
     try {
-      const dryRun = await bridge.runImportDryRun(buildImportRunPayload(w, tplId));
-      setW((p) => ({ ...p, dryRun }));
-      setUi((u) => ({ ...u, step: 4, phase: 'wizard' }));
+      const dryRun = await bridge.runImportDryRun(
+        buildImportRunPayload(curWork, selectedTemplateId),
+      );
+      patchWork((p) => ({ ...p, dryRun }));
+      st.setStep(4);
+      st.setPhase('wizard');
     } catch (err) {
-      setUi((u) => ({
-        ...u,
-        phase: 'wizard',
-        err: err instanceof Error ? err.message : 'Error ejecutando la simulación previa.',
-      }));
+      st.setPhase('wizard');
+      st.setError(wizardErrText(err, 'Error ejecutando la simulación previa.'));
     }
   };
 
   const commitBatch = async () => {
-    if (!w.inspection) return;
-    setUi((u) => ({ ...u, err: null, committing: true }));
+    const { work: curWork, selectedTemplateId } = useImportWizardStore.getState();
+    if (!curWork.inspection) return;
+    st.setError(null);
+    st.setCommitting(true);
     try {
-      const receipt = await bridge.commitImportBatch(buildImportRunPayload(w, tplId));
-      setW((p) => ({ ...p, receipt }));
+      st.completeSuccess(
+        await bridge.commitImportBatch(buildImportRunPayload(curWork, selectedTemplateId)),
+      );
       await onCommitSuccess?.();
-      setUi((u) => ({ ...u, committing: false, phase: 'success' }));
     } catch (err) {
-      const detail = err instanceof Error ? err.message : 'Error en importación.';
-      setUi((u) => ({
-        ...u,
-        committing: false,
-        err: `Rollback Atómico Completado — Base intacta. Detalle: ${detail}`,
-      }));
+      st.setCommitting(false);
+      st.setError(
+        `Rollback Atómico Completado — Base intacta. Detalle: ${wizardErrText(err, 'Error en importación.')}`,
+      );
     }
   };
 
-  const activeSheets = (w.inspection?.sheets ?? []).filter(
-    (s) => (w.s1[s.name]?.profile ?? s.suggestedProfile) !== 'IGNORAR',
+  const activeSheets = (work.inspection?.sheets ?? []).filter(
+    (s) => (work.s1[s.name]?.profile ?? s.suggestedProfile) !== 'IGNORAR',
   );
-  const { unresDups, unresRucs, canCommit } = computeStep4Blockers(w, isContingencyOffline);
-  const setActiveSheet = (activeSheet: string) => setW((p) => ({ ...p, activeSheet }));
-  const goStep = (step: 1 | 2 | 3 | 4) => setUi((u) => ({ ...u, step }));
+  const { unresDups, unresRucs, canCommit } = computeStep4Blockers(work, isContingencyOffline);
+  const setActiveSheet = (activeSheet: string) => patchWork((p) => ({ ...p, activeSheet }));
+  const needsDiscardConfirm = hasPendingWizardDraftChanges(work, st.step);
+  const onDrag = (active: boolean) => (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (isDragActive !== active) setIsDragActive(active);
+  };
 
   return (
     <div data-testid="importer-wizard-root" className="space-y-4">
       <ol
         data-testid="importer-step-indicator"
-        className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-4"
+        className={`grid grid-cols-2 gap-2 p-3 sm:grid-cols-4 ${CARD}`}
       >
         {STEPS.map(([id, label, Icon]) => {
-          const active = ui.phase === 'wizard' && ui.step === id;
-          const done = (ui.phase === 'wizard' && ui.step > id) || ui.phase === 'success';
+          const active = st.phase === 'wizard' && st.step === id;
+          const done = (st.phase === 'wizard' && st.step > id) || st.phase === 'success';
           const cls = active
             ? 'border-brand bg-brand-soft text-brand-text'
             : done
@@ -291,39 +241,89 @@ export function ImportWizardCoordinator({
         })}
       </ol>
 
-      {ui.err && (
+      {st.phase === 'wizard' && work.inspection && (
+        <div
+          data-testid="importer-active-draft-bar"
+          className={`space-y-2 px-3 py-2 text-xs ${CARD}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-slate-700">
+              <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                Borrador en curso
+              </span>
+              <span className="font-semibold text-slate-900">{work.inspection.fileName}</span>
+              <span className="tabular-fiscal text-slate-500">· Paso {st.step} de 4</span>
+            </div>
+            <button
+              type="button"
+              data-testid="importer-discard-draft-btn"
+              onClick={() =>
+                !needsDiscardConfirm
+                  ? (setConfirmDiscardOpen(false), st.resetWizard())
+                  : setConfirmDiscardOpen((v) => !v)
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Descartar e importar otro archivo
+            </button>
+          </div>
+          {confirmDiscardOpen && (
+            <div
+              data-testid="importer-discard-confirm-box"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+            >
+              <span>
+                ¿Descartar este borrador y empezar con otro archivo? Se perderán las decisiones del
+                asistente actual.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="importer-discard-confirm-btn"
+                  onClick={() => {
+                    setConfirmDiscardOpen(false);
+                    st.resetWizard();
+                  }}
+                  className="rounded bg-red-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-600"
+                >
+                  Confirmar descarte
+                </button>
+                <button
+                  type="button"
+                  data-testid="importer-discard-cancel-btn"
+                  onClick={() => setConfirmDiscardOpen(false)}
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {st.error && (
         <div
           data-testid="importer-commit-error"
           className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-950"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
-          <span>{ui.err}</span>
+          <span>{st.error}</span>
         </div>
       )}
 
-      {ui.phase === 'empty' && (
+      {st.phase === 'empty' && (
         <section
           data-testid="importer-dropzone"
           data-drag-active={isDragActive ? 'true' : 'false'}
-          onDragOver={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!isDragActive) setIsDragActive(true);
+          onDragOver={onDrag(true)}
+          onDragEnter={onDrag(true)}
+          onDragLeave={onDrag(false)}
+          onDrop={(e: DragEvent<HTMLElement>) => {
+            onDrag(false)(e);
+            void handleLocalFile(e.dataTransfer?.files?.[0]);
           }}
-          onDragEnter={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setIsDragActive(true);
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setIsDragActive(false);
-          }}
-          onDrop={(e) => void onDropExcelFile(e)}
-          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
-            isDragActive ? 'border-brand bg-brand-soft' : 'border-slate-300 bg-white'
-          }`}
+          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-colors ${isDragActive ? 'border-brand bg-brand-soft' : 'border-slate-300 bg-white'}`}
         >
           <FileSpreadsheet className="mb-2 h-9 w-9 text-emerald-700" strokeWidth={1.75} />
           <h2 className="text-sm font-bold text-slate-900">Importador Universal Excel (.xlsx)</h2>
@@ -350,115 +350,132 @@ export function ImportWizardCoordinator({
               data-testid="importer-file-input"
               tabIndex={-1}
               aria-label="Cargar archivo Excel"
-              onChange={(e) => void onFileInput(e)}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                void handleLocalFile(f);
+              }}
               className="sr-only"
             />
           </div>
         </section>
       )}
 
-      {ui.phase === 'loading' && (
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-10 text-xs font-semibold text-slate-700">
+      {st.phase === 'loading' && (
+        <div
+          className={`flex items-center justify-center gap-2 p-10 text-xs font-semibold text-slate-700 ${CARD}`}
+        >
           <Loader2 className="h-5 w-5 animate-spin text-brand" />
-          <span>{ui.msg}</span>
+          <span>{st.statusMessage}</span>
         </div>
       )}
 
-      {ui.phase === 'legacy_xls' && legacyXls && (
+      {st.phase === 'legacy_xls' && st.legacyXls && (
         <XlsConversionNotice
-          legacy={legacyXls}
-          isConverting={ui.converting}
+          legacy={st.legacyXls}
+          isConverting={st.converting}
           isOffline={isContingencyOffline}
           onConvertWithLibreOffice={() =>
-            void selectFile({ fileName: legacyXls.fileName, convertWithLibreOffice: true })
+            void selectFile({ fileName: st.legacyXls!.fileName, convertWithLibreOffice: true })
           }
           onSelectConvertedXlsx={() => void selectFile()}
           onDismiss={() => {
-            setLegacyXls(null);
-            setUi((u) => ({ ...u, phase: 'empty' }));
+            st.setLegacyXls(null);
+            st.setPhase('empty');
           }}
         />
       )}
 
-      {ui.phase === 'wizard' && w.inspection && ui.step === 1 && (
+      {st.phase === 'wizard' && work.inspection && st.step === 1 && (
         <Step1SheetsHeaders
-          inspection={w.inspection}
-          templates={templates}
-          selectedTemplateId={tplId}
-          sheetConfigs={w.s1}
-          columnsBySheet={w.cols}
-          isReinspecting={isReinspecting}
-          activeSheetName={w.activeSheet}
+          inspection={work.inspection}
+          templates={st.templates}
+          selectedTemplateId={st.selectedTemplateId}
+          sheetConfigs={work.s1}
+          columnsBySheet={work.cols}
+          isReinspecting={st.isReinspecting}
+          activeSheetName={work.activeSheet}
           onSelectActiveSheet={setActiveSheet}
-          onSelectTemplate={applyTemplate}
-          onChangeSheetConfig={handleChangeStep1Config}
+          onChangeSheetConfig={handleChangeStep1}
           onChangeFile={() => void selectFile()}
+          onSelectTemplate={(id) => {
+            st.setTemplateId(id);
+            const tpl = id ? st.templates.find((t) => t.id === id) : undefined;
+            if (tpl) patchWork((p) => applyTemplateToWork(p, tpl));
+          }}
           onNext={() => {
-            if (!activeSheets.some((s) => s.name === w.activeSheet))
+            if (!activeSheets.some((s) => s.name === work.activeSheet))
               setActiveSheet(activeSheets[0]?.name ?? '');
-            goStep(2);
+            st.setStep(2);
           }}
         />
       )}
 
-      {ui.phase === 'wizard' && ui.step === 2 && (
+      {st.phase === 'wizard' && st.step === 2 && (
         <Step2ColorsDividers
           sheets={activeSheets}
-          activeSheetName={w.activeSheet}
+          activeSheetName={work.activeSheet}
           onSelectActiveSheet={setActiveSheet}
-          step2Configs={w.s2}
+          step2Configs={work.s2}
           onChangeStep2Config={(s, patch) =>
-            setW((p) => ({ ...p, s2: { ...p.s2, [s]: { ...p.s2[s]!, ...patch } } }))
+            patchWork((p) => ({ ...p, s2: { ...p.s2, [s]: { ...p.s2[s]!, ...patch } } }))
           }
-          onPrev={() => goStep(1)}
-          onNext={() => goStep(3)}
+          onPrev={() => st.setStep(1)}
+          onNext={() => st.setStep(3)}
         />
       )}
 
-      {ui.phase === 'wizard' && ui.step === 3 && (
+      {st.phase === 'wizard' && st.step === 3 && (
         <Step3ColumnsTemplates
           sheets={activeSheets}
-          activeSheetName={w.activeSheet}
+          activeSheetName={work.activeSheet}
           onSelectActiveSheet={setActiveSheet}
-          columnsBySheet={w.cols}
-          customFields={w.customFields}
+          columnsBySheet={work.cols}
+          customFields={work.customFields}
           isOffline={isContingencyOffline}
-          tplStatus={tplStatus}
-          onUpdateColumnRule={(s, idx, t) => setW((p) => updateSheetColumnTarget(p, s, idx, t))}
-          onAddCustomField={(_s, lbl, typ) => setW((p) => appendCustomFieldDraft(p, lbl, typ))}
+          tplStatus={st.templateStatus}
+          onUpdateColumnRule={(s, idx, t) =>
+            patchWork((p) => updateSheetColumnTarget(p, s, idx, t))
+          }
+          onAddCustomField={(_s, lbl, typ) => patchWork((p) => appendCustomFieldDraft(p, lbl, typ))}
           onSaveTemplate={(n, d) => void saveTemplate(n, d)}
-          onPrev={() => goStep(2)}
+          onPrev={() => st.setStep(2)}
           onNext={() => void runDryRun()}
         />
       )}
 
-      {ui.phase === 'wizard' && ui.step === 4 && w.dryRun && (
+      {st.phase === 'wizard' && st.step === 4 && work.dryRun && (
         <Step4DryRunSummary
-          report={w.dryRun}
-          duplicateDecisions={w.dupDecisions}
-          rucResolutions={w.rucResolutions}
-          dniFixConfirmations={w.dniFixes}
+          report={work.dryRun}
+          duplicateDecisions={work.dupDecisions}
+          rucResolutions={work.rucResolutions}
+          dniFixConfirmations={work.dniFixes}
           unresolvedDuplicatesCount={unresDups}
           unresolvedRucsCount={unresRucs}
           canCommit={canCommit}
           isOffline={isContingencyOffline}
-          isCommitting={ui.committing}
+          isCommitting={st.committing}
           onDecideDuplicate={(k, dec) =>
-            setW((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, [k]: dec } }))
+            patchWork((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, [k]: dec } }))
           }
-          onDecideDuplicatesBatch={(batch) =>
-            setW((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, ...batch } }))
+          onDecideDuplicatesBatch={(b) =>
+            patchWork((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, ...b } }))
           }
-          onResolveRuc={(k, res) =>
-            setW((p) => ({ ...p, rucResolutions: { ...p.rucResolutions, [k]: res } }))
+          onResolveRuc={(k, r) =>
+            patchWork((p) => ({ ...p, rucResolutions: { ...p.rucResolutions, [k]: r } }))
           }
-          onConfirmDniFix={(k, ok) => setW((p) => ({ ...p, dniFixes: { ...p.dniFixes, [k]: ok } }))}
-          onPrev={() => goStep(3)}
+          onResolveRucsBatch={(b) =>
+            patchWork((p) => ({ ...p, rucResolutions: { ...p.rucResolutions, ...b } }))
+          }
+          onConfirmDniFix={(k, ok) =>
+            patchWork((p) => ({ ...p, dniFixes: { ...p.dniFixes, [k]: ok } }))
+          }
+          onPrev={() => st.setStep(3)}
           onCommit={() => void commitBatch()}
         />
       )}
 
-      {ui.phase === 'success' && w.receipt && (
+      {st.phase === 'success' && work.receipt && (
         <section
           data-testid="importer-commit-success"
           className="space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 p-6 text-center"
@@ -466,20 +483,17 @@ export function ImportWizardCoordinator({
           <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-700" strokeWidth={1.75} />
           <h2 className="text-base font-bold text-emerald-950">Importación Atómica Completada</h2>
           <p className="tabular-fiscal text-xs text-emerald-900">
-            Lote {w.receipt.batchId} · Respaldo preventivo {w.receipt.preImportBackupId}
+            Lote {work.receipt.batchId} · Respaldo preventivo {work.receipt.preImportBackupId}
           </p>
           <p className="tabular-fiscal text-xs font-semibold text-slate-800">
-            {w.receipt.createdCount} creados · {w.receipt.updatedCount} actualizados ·{' '}
-            {w.receipt.duplicatesResolved} duplicados resueltos · {w.receipt.commentsRescued}{' '}
+            {work.receipt.createdCount} creados · {work.receipt.updatedCount} actualizados ·{' '}
+            {work.receipt.duplicatesResolved} duplicados resueltos · {work.receipt.commentsRescued}{' '}
             comentarios rescatados
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
               type="button"
-              onClick={() => {
-                setW(makeWizardWorkState());
-                setUi((u) => ({ ...u, phase: 'empty' }));
-              }}
+              onClick={() => st.resetWizard()}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800"
             >
               Importar otro libro
