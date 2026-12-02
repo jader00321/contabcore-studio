@@ -5,6 +5,7 @@ import type {
   BoardTabId,
   SuspendedSubStatusFilter,
 } from '../../hooks/useWorkspaceStore';
+import { InfoTip } from '../../components/InfoTip';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { formatPlameModeLabel, formatTaxRegimeOptionLabel } from '../../services/ui-labels';
 
@@ -94,50 +95,66 @@ export function BoardFiltersBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
-              isWorker
-                ? 'cursor-not-allowed border-slate-300 bg-slate-100 text-slate-700'
-                : 'cursor-pointer border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            <input
-              type="checkbox"
-              data-testid="filter-only-my-portfolio"
-              checked={effectiveOnlyMine}
-              disabled={isWorker}
-              onChange={(e) => {
-                if (!isWorker) onPatchFilters({ onlyMyPortfolio: e.target.checked });
-              }}
-              className="h-3.5 w-3.5 rounded border-slate-400 accent-brand text-brand"
+          <div className="inline-flex items-center gap-1">
+            <label
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                isWorker
+                  ? 'cursor-not-allowed border-slate-300 bg-slate-100 text-slate-700'
+                  : 'cursor-pointer border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="checkbox"
+                data-testid="filter-only-my-portfolio"
+                checked={effectiveOnlyMine}
+                disabled={isWorker}
+                onChange={(e) => {
+                  if (!isWorker) onPatchFilters({ onlyMyPortfolio: e.target.checked });
+                }}
+                className="h-3.5 w-3.5 rounded border-slate-400 accent-brand text-brand"
+              />
+              <span>Solo Mi Cartera</span>
+              {isWorker && <Lock className="h-3 w-3 text-slate-500" strokeWidth={1.75} />}
+            </label>
+            <InfoTip
+              testId="board-infotip-only-mine"
+              align="end"
+              label="Ayuda sobre Solo Mi Cartera"
+              content="Muestra solo las empresas asignadas a su usuario. Los Contadores Operativos ven únicamente su cartera; Gerencia puede alternar para ver la cartera completa del estudio."
             />
-            <span>Solo Mi Cartera</span>
-            {isWorker && <Lock className="h-3 w-3 text-slate-500" strokeWidth={1.75} />}
-          </label>
+          </div>
 
-          <button
-            type="button"
-            data-testid="board-view-toggle"
-            aria-pressed={filters.viewMode === 'TABLE'}
-            onClick={() =>
-              onPatchFilters({
-                viewMode: filters.viewMode === 'GROUPS_0_9' ? 'TABLE' : 'GROUPS_0_9',
-              })
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
-          >
-            {filters.viewMode === 'GROUPS_0_9' ? (
-              <>
-                <LayoutGrid className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
-                <span>Vista: Grupos 0-9</span>
-              </>
-            ) : (
-              <>
-                <Table2 className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
-                <span>Vista: Tabla Dinámica</span>
-              </>
-            )}
-          </button>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              data-testid="board-view-toggle"
+              aria-pressed={filters.viewMode === 'TABLE'}
+              onClick={() =>
+                onPatchFilters({
+                  viewMode: filters.viewMode === 'GROUPS_0_9' ? 'TABLE' : 'GROUPS_0_9',
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+            >
+              {filters.viewMode === 'GROUPS_0_9' ? (
+                <>
+                  <LayoutGrid className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
+                  <span>Vista: Grupos 0-9</span>
+                </>
+              ) : (
+                <>
+                  <Table2 className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
+                  <span>Vista: Tabla Dinámica</span>
+                </>
+              )}
+            </button>
+            <InfoTip
+              testId="board-infotip-view-mode"
+              align="end"
+              label="Ayuda sobre modos de vista"
+              content="Grupos 0-9 organiza por último dígito del RUC con vencimientos SUNAT. Tabla Dinámica permite ordenar columnas y aplicar acciones masivas por lote."
+            />
+          </div>
 
           {canCreateClient && onOpenCreateClient && (
             <button
@@ -146,7 +163,7 @@ export function BoardFiltersBar({
               disabled={createClientDisabled}
               title={createClientDisabled ? OFFLINE_READONLY_TOOLTIP : undefined}
               onClick={onOpenCreateClient}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={2} />
               <span>Nuevo Contribuyente</span>
@@ -268,20 +285,28 @@ export function BoardFiltersBar({
               <option value="BAJA_DEFINITIVA">Baja Definitiva</option>
               <option value="BAJA_OFICIO">Baja de Oficio</option>
             </select>
-            <button
-              type="button"
-              data-testid="filter-posible-retorno"
-              aria-pressed={filters.posibleRetornoOnly}
-              onClick={() => onPatchFilters({ posibleRetornoOnly: !filters.posibleRetornoOnly })}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold ${
-                filters.posibleRetornoOnly
-                  ? 'border-amber-600 bg-amber-100 text-amber-950'
-                  : 'border-dashed border-amber-500 bg-amber-50 text-amber-900 hover:bg-amber-100'
-              }`}
-            >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Posible Retorno</span>
-            </button>
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                data-testid="filter-posible-retorno"
+                aria-pressed={filters.posibleRetornoOnly}
+                onClick={() => onPatchFilters({ posibleRetornoOnly: !filters.posibleRetornoOnly })}
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold ${
+                  filters.posibleRetornoOnly
+                    ? 'border-amber-600 bg-amber-100 text-amber-950'
+                    : 'border-dashed border-amber-500 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                }`}
+              >
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Posible Retorno</span>
+              </button>
+              <InfoTip
+                testId="board-infotip-posible-retorno"
+                align="end"
+                label="Ayuda sobre Posible Retorno"
+                content="Marca empresas en suspensión temporal que podrían reactivar actividades próximamente para hacerles seguimiento."
+              />
+            </div>
           </>
         )}
 

@@ -17,6 +17,7 @@ import {
   useWorkspaceStore,
 } from '../../hooks/useWorkspaceStore';
 import { ClientDrawer360Coordinator } from '../clients/ClientDrawer360Coordinator';
+import { ToastViewport } from '../../components/ToastViewport';
 import { ContingencyReadOnlyBanner } from './ContingencyReadOnlyBanner';
 import { OmniSearchModal } from './OmniSearchModal';
 import { OverlayOcclusionProvider, useOverlayOcclusion } from './OverlayOcclusionProvider';
@@ -69,8 +70,13 @@ function AppShellInner({
   hierarchyBridge,
   onClientsImported,
 }: AppShellCoordinatorProps) {
-  const { isOverlayReady, acquireOcclusion, releaseOcclusion, subscribeShortcuts } =
-    useOverlayOcclusion();
+  const {
+    hasActiveOverlay,
+    isOverlayReady,
+    acquireOcclusion,
+    releaseOcclusion,
+    subscribeShortcuts,
+  } = useOverlayOcclusion();
   const [retryingConnection, setRetryingConnection] = useState(false);
   const [retryingServerStart, setRetryingServerStart] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<'summary' | 'vault'>('summary');
@@ -345,6 +351,12 @@ function AppShellInner({
         onVerifyUnlock={(secret, asMaster) => bridge.verifyPinUnlock(secret, asMaster)}
         onRecordFailure={s.recordPinFailure}
         onUnlocked={handleUnlocked}
+      />
+
+      <ToastViewport
+        portalWorkspaceVisible={
+          s.activeRoute === 'workspace' && workspaceTabsCount > 0 && !hasActiveOverlay
+        }
       />
     </div>
   );

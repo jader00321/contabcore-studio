@@ -121,6 +121,14 @@ export function PortalToolsRail({
           </button>
         </div>
 
+        <p
+          data-testid="portal-rail-guide"
+          className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] leading-snug text-slate-600"
+        >
+          Cada empresa abre en una sesión aislada. Use las acciones 1-clic para re-inyectar o
+          archivar constancias.
+        </p>
+
         <div className="space-y-2.5">
           {PORTAL_GROUPS.map((group) => (
             <div key={group.label} className="space-y-1">

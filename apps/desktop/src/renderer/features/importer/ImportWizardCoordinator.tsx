@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,11 +10,12 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
-  Upload,
 } from 'lucide-react';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import { useImportWizardStore } from '../../hooks/useImportWizardStore';
+import { pushToast } from '../../hooks/useToastStore';
+import { ImporterEmptyDropzone } from './ImporterEmptyDropzone';
 import {
   appendCustomFieldDraft,
   applyStep1ConfigChange,
@@ -51,7 +52,7 @@ const STEPS = [
   [4, 'Revisión Final y Duplicados', ShieldCheck],
 ] as const;
 const PRI =
-  'inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white';
+  'cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white';
 const CARD = 'rounded-xl border border-slate-200 bg-white';
 
 /** Coordinador de Pantalla 4: Asistente Universal Excel persistido en Zustand (DOC-05 §6.2). */
@@ -64,7 +65,6 @@ export function ImportWizardCoordinator({
 }: ImportWizardCoordinatorProps) {
   const isAuth = currentUser.role === 'SUPERADMIN' || currentUser.role === 'OPERATIONAL_ADMIN';
   const st = useImportWizardStore();
-  const [isDragActive, setIsDragActive] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const reinspectSeqRef = useRef(0);
   const { work } = st;
@@ -188,15 +188,26 @@ export function ImportWizardCoordinator({
     st.setError(null);
     st.setCommitting(true);
     try {
-      st.completeSuccess(
-        await bridge.commitImportBatch(buildImportRunPayload(curWork, selectedTemplateId)),
+      const receipt = await bridge.commitImportBatch(
+        buildImportRunPayload(curWork, selectedTemplateId),
       );
+      st.completeSuccess(receipt);
+      pushToast({
+        tone: 'success',
+        title: 'Importación completada',
+        description: `${receipt.createdCount} creados · ${receipt.updatedCount} actualizados`,
+      });
       await onCommitSuccess?.();
     } catch (err) {
       st.setCommitting(false);
       st.setError(
         `Rollback Atómico Completado — Base intacta. Detalle: ${wizardErrText(err, 'Error en importación.')}`,
       );
+      pushToast({
+        tone: 'error',
+        title: 'Rollback atómico completado',
+        description: 'La base de datos permanece intacta sin cambios parciales.',
+      });
     }
   };
 
@@ -206,11 +217,6 @@ export function ImportWizardCoordinator({
   const { unresDups, unresRucs, canCommit } = computeStep4Blockers(work, isContingencyOffline);
   const setActiveSheet = (activeSheet: string) => patchWork((p) => ({ ...p, activeSheet }));
   const needsDiscardConfirm = hasPendingWizardDraftChanges(work, st.step);
-  const onDrag = (active: boolean) => (e: DragEvent<HTMLElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (isDragActive !== active) setIsDragActive(active);
-  };
 
   return (
     <div data-testid="importer-wizard-root" className="space-y-4">
@@ -312,198 +318,160 @@ export function ImportWizardCoordinator({
         </div>
       )}
 
-      {st.phase === 'empty' && (
-        <section
-          data-testid="importer-dropzone"
-          data-drag-active={isDragActive ? 'true' : 'false'}
-          onDragOver={onDrag(true)}
-          onDragEnter={onDrag(true)}
-          onDragLeave={onDrag(false)}
-          onDrop={(e: DragEvent<HTMLElement>) => {
-            onDrag(false)(e);
-            void handleLocalFile(e.dataTransfer?.files?.[0]);
-          }}
-          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-colors ${isDragActive ? 'border-brand bg-brand-soft' : 'border-slate-300 bg-white'}`}
-        >
-          <FileSpreadsheet className="mb-2 h-9 w-9 text-emerald-700" strokeWidth={1.75} />
-          <h2 className="text-sm font-bold text-slate-900">Importador Universal Excel (.xlsx)</h2>
-          <p className="mt-1 max-w-lg text-xs text-slate-600">
-            Arrastra y suelta aquí tu libro Excel (.xlsx, .xlsm o .xls) o selecciónalo con el botón.
-            Rescata comentarios, valida el RUC ante SUNAT y resuelve duplicados con respaldo
-            preventivo.
-          </p>
-          <p className="mt-1 text-[11px] font-medium text-slate-500">
-            Tamaño máximo permitido: 25 MB
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              data-testid="importer-select-file-btn"
-              onClick={() => void selectFile()}
-              className={PRI}
-            >
-              <Upload className="h-4 w-4" /> Seleccionar Archivo Excel...
-            </button>
-            <input
-              type="file"
-              accept=".xlsx,.xlsm,.xls"
-              data-testid="importer-file-input"
-              tabIndex={-1}
-              aria-label="Cargar archivo Excel"
-              onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                void handleLocalFile(f);
-              }}
-              className="sr-only"
-            />
+      <div key={`${st.phase}-${st.step}`} className="animate-view-enter">
+        {st.phase === 'empty' && (
+          <ImporterEmptyDropzone
+            onSelectFile={() => void selectFile()}
+            onDropOrPickFile={(file) => void handleLocalFile(file)}
+          />
+        )}
+
+        {st.phase === 'loading' && (
+          <div
+            className={`flex items-center justify-center gap-2 p-10 text-xs font-semibold text-slate-700 ${CARD}`}
+          >
+            <Loader2 className="h-5 w-5 animate-spin text-brand" />
+            <span>{st.statusMessage}</span>
           </div>
-        </section>
-      )}
+        )}
 
-      {st.phase === 'loading' && (
-        <div
-          className={`flex items-center justify-center gap-2 p-10 text-xs font-semibold text-slate-700 ${CARD}`}
-        >
-          <Loader2 className="h-5 w-5 animate-spin text-brand" />
-          <span>{st.statusMessage}</span>
-        </div>
-      )}
+        {st.phase === 'legacy_xls' && st.legacyXls && (
+          <XlsConversionNotice
+            legacy={st.legacyXls}
+            isConverting={st.converting}
+            isOffline={isContingencyOffline}
+            onConvertWithLibreOffice={() =>
+              void selectFile({ fileName: st.legacyXls!.fileName, convertWithLibreOffice: true })
+            }
+            onSelectConvertedXlsx={() => void selectFile()}
+            onDismiss={() => {
+              st.setLegacyXls(null);
+              st.setPhase('empty');
+            }}
+          />
+        )}
 
-      {st.phase === 'legacy_xls' && st.legacyXls && (
-        <XlsConversionNotice
-          legacy={st.legacyXls}
-          isConverting={st.converting}
-          isOffline={isContingencyOffline}
-          onConvertWithLibreOffice={() =>
-            void selectFile({ fileName: st.legacyXls!.fileName, convertWithLibreOffice: true })
-          }
-          onSelectConvertedXlsx={() => void selectFile()}
-          onDismiss={() => {
-            st.setLegacyXls(null);
-            st.setPhase('empty');
-          }}
-        />
-      )}
+        {st.phase === 'wizard' && work.inspection && st.step === 1 && (
+          <Step1SheetsHeaders
+            inspection={work.inspection}
+            templates={st.templates}
+            selectedTemplateId={st.selectedTemplateId}
+            sheetConfigs={work.s1}
+            columnsBySheet={work.cols}
+            isReinspecting={st.isReinspecting}
+            activeSheetName={work.activeSheet}
+            onSelectActiveSheet={setActiveSheet}
+            onChangeSheetConfig={handleChangeStep1}
+            onChangeFile={() => void selectFile()}
+            onSelectTemplate={(id) => {
+              st.setTemplateId(id);
+              const tpl = id ? st.templates.find((t) => t.id === id) : undefined;
+              if (tpl) patchWork((p) => applyTemplateToWork(p, tpl));
+            }}
+            onNext={() => {
+              if (!activeSheets.some((s) => s.name === work.activeSheet))
+                setActiveSheet(activeSheets[0]?.name ?? '');
+              st.setStep(2);
+            }}
+          />
+        )}
 
-      {st.phase === 'wizard' && work.inspection && st.step === 1 && (
-        <Step1SheetsHeaders
-          inspection={work.inspection}
-          templates={st.templates}
-          selectedTemplateId={st.selectedTemplateId}
-          sheetConfigs={work.s1}
-          columnsBySheet={work.cols}
-          isReinspecting={st.isReinspecting}
-          activeSheetName={work.activeSheet}
-          onSelectActiveSheet={setActiveSheet}
-          onChangeSheetConfig={handleChangeStep1}
-          onChangeFile={() => void selectFile()}
-          onSelectTemplate={(id) => {
-            st.setTemplateId(id);
-            const tpl = id ? st.templates.find((t) => t.id === id) : undefined;
-            if (tpl) patchWork((p) => applyTemplateToWork(p, tpl));
-          }}
-          onNext={() => {
-            if (!activeSheets.some((s) => s.name === work.activeSheet))
-              setActiveSheet(activeSheets[0]?.name ?? '');
-            st.setStep(2);
-          }}
-        />
-      )}
+        {st.phase === 'wizard' && st.step === 2 && (
+          <Step2ColorsDividers
+            sheets={activeSheets}
+            activeSheetName={work.activeSheet}
+            onSelectActiveSheet={setActiveSheet}
+            step2Configs={work.s2}
+            onChangeStep2Config={(s, patch) =>
+              patchWork((p) => ({ ...p, s2: { ...p.s2, [s]: { ...p.s2[s]!, ...patch } } }))
+            }
+            onPrev={() => st.setStep(1)}
+            onNext={() => st.setStep(3)}
+          />
+        )}
 
-      {st.phase === 'wizard' && st.step === 2 && (
-        <Step2ColorsDividers
-          sheets={activeSheets}
-          activeSheetName={work.activeSheet}
-          onSelectActiveSheet={setActiveSheet}
-          step2Configs={work.s2}
-          onChangeStep2Config={(s, patch) =>
-            patchWork((p) => ({ ...p, s2: { ...p.s2, [s]: { ...p.s2[s]!, ...patch } } }))
-          }
-          onPrev={() => st.setStep(1)}
-          onNext={() => st.setStep(3)}
-        />
-      )}
+        {st.phase === 'wizard' && st.step === 3 && (
+          <Step3ColumnsTemplates
+            sheets={activeSheets}
+            activeSheetName={work.activeSheet}
+            onSelectActiveSheet={setActiveSheet}
+            columnsBySheet={work.cols}
+            customFields={work.customFields}
+            isOffline={isContingencyOffline}
+            tplStatus={st.templateStatus}
+            onUpdateColumnRule={(s, idx, t) =>
+              patchWork((p) => updateSheetColumnTarget(p, s, idx, t))
+            }
+            onAddCustomField={(_s, lbl, typ) =>
+              patchWork((p) => appendCustomFieldDraft(p, lbl, typ))
+            }
+            onSaveTemplate={(n, d) => void saveTemplate(n, d)}
+            onPrev={() => st.setStep(2)}
+            onNext={() => void runDryRun()}
+          />
+        )}
 
-      {st.phase === 'wizard' && st.step === 3 && (
-        <Step3ColumnsTemplates
-          sheets={activeSheets}
-          activeSheetName={work.activeSheet}
-          onSelectActiveSheet={setActiveSheet}
-          columnsBySheet={work.cols}
-          customFields={work.customFields}
-          isOffline={isContingencyOffline}
-          tplStatus={st.templateStatus}
-          onUpdateColumnRule={(s, idx, t) =>
-            patchWork((p) => updateSheetColumnTarget(p, s, idx, t))
-          }
-          onAddCustomField={(_s, lbl, typ) => patchWork((p) => appendCustomFieldDraft(p, lbl, typ))}
-          onSaveTemplate={(n, d) => void saveTemplate(n, d)}
-          onPrev={() => st.setStep(2)}
-          onNext={() => void runDryRun()}
-        />
-      )}
+        {st.phase === 'wizard' && st.step === 4 && work.dryRun && (
+          <Step4DryRunSummary
+            report={work.dryRun}
+            duplicateDecisions={work.dupDecisions}
+            rucResolutions={work.rucResolutions}
+            dniFixConfirmations={work.dniFixes}
+            unresolvedDuplicatesCount={unresDups}
+            unresolvedRucsCount={unresRucs}
+            canCommit={canCommit}
+            isOffline={isContingencyOffline}
+            isCommitting={st.committing}
+            onDecideDuplicate={(k, dec) =>
+              patchWork((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, [k]: dec } }))
+            }
+            onDecideDuplicatesBatch={(b) =>
+              patchWork((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, ...b } }))
+            }
+            onResolveRuc={(k, r) =>
+              patchWork((p) => ({ ...p, rucResolutions: { ...p.rucResolutions, [k]: r } }))
+            }
+            onResolveRucsBatch={(b) =>
+              patchWork((p) => ({ ...p, rucResolutions: { ...p.rucResolutions, ...b } }))
+            }
+            onConfirmDniFix={(k, ok) =>
+              patchWork((p) => ({ ...p, dniFixes: { ...p.dniFixes, [k]: ok } }))
+            }
+            onPrev={() => st.setStep(3)}
+            onCommit={() => void commitBatch()}
+          />
+        )}
 
-      {st.phase === 'wizard' && st.step === 4 && work.dryRun && (
-        <Step4DryRunSummary
-          report={work.dryRun}
-          duplicateDecisions={work.dupDecisions}
-          rucResolutions={work.rucResolutions}
-          dniFixConfirmations={work.dniFixes}
-          unresolvedDuplicatesCount={unresDups}
-          unresolvedRucsCount={unresRucs}
-          canCommit={canCommit}
-          isOffline={isContingencyOffline}
-          isCommitting={st.committing}
-          onDecideDuplicate={(k, dec) =>
-            patchWork((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, [k]: dec } }))
-          }
-          onDecideDuplicatesBatch={(b) =>
-            patchWork((p) => ({ ...p, dupDecisions: { ...p.dupDecisions, ...b } }))
-          }
-          onResolveRuc={(k, r) =>
-            patchWork((p) => ({ ...p, rucResolutions: { ...p.rucResolutions, [k]: r } }))
-          }
-          onResolveRucsBatch={(b) =>
-            patchWork((p) => ({ ...p, rucResolutions: { ...p.rucResolutions, ...b } }))
-          }
-          onConfirmDniFix={(k, ok) =>
-            patchWork((p) => ({ ...p, dniFixes: { ...p.dniFixes, [k]: ok } }))
-          }
-          onPrev={() => st.setStep(3)}
-          onCommit={() => void commitBatch()}
-        />
-      )}
-
-      {st.phase === 'success' && work.receipt && (
-        <section
-          data-testid="importer-commit-success"
-          className="space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 p-6 text-center"
-        >
-          <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-700" strokeWidth={1.75} />
-          <h2 className="text-base font-bold text-emerald-950">Importación Atómica Completada</h2>
-          <p className="tabular-fiscal text-xs text-emerald-900">
-            Lote {work.receipt.batchId} · Respaldo preventivo {work.receipt.preImportBackupId}
-          </p>
-          <p className="tabular-fiscal text-xs font-semibold text-slate-800">
-            {work.receipt.createdCount} creados · {work.receipt.updatedCount} actualizados ·{' '}
-            {work.receipt.duplicatesResolved} duplicados resueltos · {work.receipt.commentsRescued}{' '}
-            comentarios rescatados
-          </p>
-          <div className="flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => st.resetWizard()}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800"
-            >
-              Importar otro libro
-            </button>
-            <button type="button" onClick={onNavigateToBoard} className={PRI}>
-              <LayoutGrid className="h-4 w-4" /> Ir al Tablero 0-9
-            </button>
-          </div>
-        </section>
-      )}
+        {st.phase === 'success' && work.receipt && (
+          <section
+            data-testid="importer-commit-success"
+            className="space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 p-6 text-center"
+          >
+            <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-700" strokeWidth={1.75} />
+            <h2 className="text-base font-bold text-emerald-950">Importación Atómica Completada</h2>
+            <p className="tabular-fiscal text-xs text-emerald-900">
+              Lote {work.receipt.batchId} · Respaldo preventivo {work.receipt.preImportBackupId}
+            </p>
+            <p className="tabular-fiscal text-xs font-semibold text-slate-800">
+              {work.receipt.createdCount} creados · {work.receipt.updatedCount} actualizados ·{' '}
+              {work.receipt.duplicatesResolved} duplicados resueltos ·{' '}
+              {work.receipt.commentsRescued} comentarios rescatados
+            </p>
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => st.resetWizard()}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800"
+              >
+                Importar otro libro
+              </button>
+              <button type="button" onClick={onNavigateToBoard} className={PRI}>
+                <LayoutGrid className="h-4 w-4" /> Ir al Tablero 0-9
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

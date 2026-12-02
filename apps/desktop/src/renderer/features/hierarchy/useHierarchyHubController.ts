@@ -9,6 +9,7 @@ import type {
   ResolveFindingRequest,
 } from '@contabcore/shared';
 import type { AuthUserProfile, TempPassSummary } from '@contabcore/shared/contracts/api';
+import { pushToast } from '../../hooks/useToastStore';
 import {
   createHierarchyBridge,
   EMPTY_EXECUTIVE_REPORT,
@@ -249,6 +250,11 @@ export function useHierarchyHubController(opts: {
       setOrders((prev) => [created, ...prev]);
       setStatusBanner(`Orden directa "${created.title}" emitida.`);
       closeEmit();
+      pushToast({
+        tone: 'success',
+        title: 'Orden directa emitida',
+        description: created.title,
+      });
     } finally {
       setBusyKey(null);
     }

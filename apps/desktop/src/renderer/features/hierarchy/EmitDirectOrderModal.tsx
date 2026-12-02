@@ -80,7 +80,7 @@ export function EmitDirectOrderModal({
         aria-modal="true"
         data-testid="hierarchy-emit-order-modal"
         onSubmit={handleSubmit}
-        className="w-full max-w-lg space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-2xl"
+        className="animate-modal-enter w-full max-w-lg space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
           <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -237,7 +237,7 @@ export function EmitDirectOrderModal({
               instructions.trim().length < 5
             }
             title={guard.title}
-            className="rounded-lg bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+            className="cc-btn-press rounded-lg bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
           >
             {busy ? 'Emitiendo...' : 'Emitir Orden Directa'}
           </button>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FileSpreadsheet, HelpCircle, Layers, Upload } from 'lucide-react';
+import { InfoTip } from '../../components/InfoTip';
 import { formatRowCount } from '../../services/ui-labels';
 import type {
   ColumnMappingRule,
@@ -90,6 +91,12 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
               </option>
             ))}
           </select>
+          <InfoTip
+            testId="importer-template-infotip"
+            align="end"
+            label="Ayuda sobre plantillas de importación"
+            content="Detección automática analiza su Excel cada vez. Si elige una plantilla guardada, aplica al instante el mapeo de columnas y reglas de colores de un formato previo."
+          />
           <button
             type="button"
             onClick={p.onChangeFile}
@@ -303,7 +310,7 @@ export function Step1SheetsHeaders(p: Step1SheetsHeadersProps) {
           data-testid="importer-next-btn"
           disabled={!hasActive}
           onClick={p.onNext}
-          className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+          className="cc-btn-press rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
         >
           Continuar a Paso 2 (Colores y Divisores)
         </button>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
 import type { CreateClientRequest } from '@contabcore/shared/contracts/api';
 import { mapClientRowToBoardItem } from '../../hooks/useWorkspaceLoader';
+import { pushToast } from '../../hooks/useToastStore';
 import {
   deriveUltimoDigito,
   useWorkspaceStore,
@@ -45,6 +46,7 @@ export function useBoardActions(opts: {
       setPartialVaultWarning(null);
       const created = await activeBridge.createClient(payload);
       let item = mapClientRowToBoardItem(created);
+      let partialSolFailed = false;
       if (initialSol?.plaintextSecret && payload.ruc) {
         try {
           await activeBridge.saveVaultEntry({
@@ -62,6 +64,7 @@ export function useBoardActions(opts: {
             vaultHealthStatus: 'SIN_VERIFICAR',
           };
         } catch (vaultErr) {
+          partialSolFailed = true;
           const reason = formatUiErrorMessage(
             vaultErr,
             'No se pudo cifrar la credencial SOL en bóveda.',
@@ -86,6 +89,19 @@ export function useBoardActions(opts: {
               ? 'SUSPENDIDOS'
               : 'ACTIVOS';
       useWorkspaceStore.getState().patchFilters({ activeTab: nextTab });
+      pushToast(
+        partialSolFailed
+          ? {
+              tone: 'warning',
+              title: 'Contribuyente registrado sin Clave SOL',
+              description: `Registro guardado: ${item.razonSocial}. Cárguela desde Ficha 360°`,
+            }
+          : {
+              tone: 'success',
+              title: 'Contribuyente registrado',
+              description: `Empresa ${item.razonSocial} agregada al tablero`,
+            },
+      );
       await onClientsMutated?.();
     },
     [activeBridge, onClientsMutated],
@@ -203,6 +219,11 @@ export function useBoardActions(opts: {
           ...(nextStatus === 'ACTIVO' ? { posibleRetorno: false } : {}),
         });
         setAssignRucClient(null);
+        pushToast({
+          tone: 'success',
+          title: 'RUC asignado correctamente',
+          description: `${assignRucClient.razonSocial} · ${payload.ruc}`,
+        });
         await onClientsMutated?.();
       } catch (err) {
         setAssignRucError(formatUiErrorMessage(err, 'No se pudo asignar el RUC al contribuyente.'));
@@ -233,6 +254,11 @@ export function useBoardActions(opts: {
               : c,
           ),
         );
+        pushToast({
+          tone: 'success',
+          title: 'Responsable asignado por lote',
+          description: `${clientIds.length} empresas actualizadas`,
+        });
         await onClientsMutated?.();
         return true;
       } catch (err) {
@@ -268,6 +294,11 @@ export function useBoardActions(opts: {
               : c,
           ),
         );
+        pushToast({
+          tone: 'success',
+          title: 'Estado actualizado por lote',
+          description: `${clientIds.length} empresas actualizadas`,
+        });
         await onClientsMutated?.();
         return true;
       } catch (err) {
@@ -299,6 +330,11 @@ export function useBoardActions(opts: {
             ),
           );
         setRemoteTags((prev) => (prev.includes(resolvedTag) ? prev : [...prev, resolvedTag]));
+        pushToast({
+          tone: 'success',
+          title: 'Etiqueta aplicada por lote',
+          description: `#${resolvedTag} en ${clientIds.length} empresas`,
+        });
         await onClientsMutated?.();
         return true;
       } catch (err) {

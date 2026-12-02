@@ -11,6 +11,7 @@ import {
 import { isBrandAccentWcagCompliant, isValidRucMod11, type UserRole } from '@contabcore/shared';
 import type { StudioSettingsPublic } from '@contabcore/shared/contracts/api';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
+import { pushToast } from '../../hooks/useToastStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { BrandAccentSelector } from './BrandAccentSelector';
 import { LicenseManagementCard } from './LicenseManagementCard';
@@ -113,6 +114,11 @@ export function WhiteLabelSettingsForm({
         brandAccentHex: form.brandAccentHex.trim(),
       });
       setNotice('Configuración Marca Blanca guardada correctamente.');
+      pushToast({
+        tone: 'success',
+        title: 'Configuración Marca Blanca guardada',
+        description: form.commercialBrand.trim() || form.studioName.trim(),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error guardando configuración.');
     } finally {
@@ -328,7 +334,7 @@ export function WhiteLabelSettingsForm({
             data-testid="admin-whitelabel-save-btn"
             disabled={!hydrated || rucInvalid || !contrastOk || guard.disabled || saving}
             title={guard.title}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

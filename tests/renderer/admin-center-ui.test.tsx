@@ -8,6 +8,7 @@ import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { PortalsConfigManifest } from '@contabcore/shared/contracts/portals';
 import { AppShellCoordinator } from '../../apps/desktop/src/renderer/features/shell/AppShellCoordinator';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useToastStore } from '../../apps/desktop/src/renderer/hooks/useToastStore';
 import {
   createAdminBridge,
   DEFAULT_ADMIN_SETTINGS,
@@ -128,12 +129,16 @@ function buildMockAdminBridge(overrides?: Partial<AdminBridgeApi>): AdminBridgeA
 
 describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Contingencia', () => {
   beforeEach(() => {
+    useToastStore.getState().clearToasts();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.getState().setTransportMode('LOCAL_SERVER');
     vi.restoreAllMocks();
   });
 
-  afterEach(() => cleanup());
+  afterEach(() => {
+    useToastStore.getState().clearToasts();
+    cleanup();
+  });
 
   it('bloquea montaje administrativo para ACCOUNTANT_WORKER, TRUSTED_REMOTE_ADMIN y TECH_SUPPORT', async () => {
     for (const role of ['ACCOUNTANT_WORKER', 'TRUSTED_REMOTE_ADMIN', 'TECH_SUPPORT'] as const) {
@@ -279,10 +284,16 @@ describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Co
     fireEvent.change(rucInput, { target: { value: '20100070970' } });
     await userEvent.click(screen.getByTestId('admin-whitelabel-save-btn'));
     expect(updateStudioSettings).toHaveBeenCalled();
+    expect(screen.getByTestId('toast-viewport')).toHaveTextContent(
+      'Configuración Marca Blanca guardada',
+    );
 
     await userEvent.click(screen.getByTestId('admin-tab-backups'));
     await userEvent.click(await screen.findByTestId('admin-backup-local-btn'));
     expect(createLocalBackup).toHaveBeenCalled();
+    expect(screen.getByTestId('toast-viewport')).toHaveTextContent(
+      'Respaldo local .ccbak generado.',
+    );
 
     await userEvent.click(screen.getByTestId('admin-restore-ccbak-btn'));
     await screen.findByTestId('admin-restore-modal');
@@ -461,6 +472,7 @@ describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Co
     expect(genBtn).toHaveClass('bg-brand');
     await userEvent.click(screen.getByTestId('admin-copy-lan-ip-btn'));
     expect(writeTextMock).toHaveBeenCalledWith('192.168.1.50');
+    expect(screen.getByTestId('toast-viewport')).toHaveTextContent('IP LAN copiada');
     await userEvent.click(screen.getByTestId('admin-copy-tailscale-ip-btn'));
     expect(writeTextMock).toHaveBeenCalledWith('100.88.14.22');
 
@@ -492,6 +504,9 @@ describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Co
       volumeSerial: 'AABB-1122',
       label: 'RESPALDO_ESTUDIO (E:)',
     });
+    expect(screen.getByTestId('toast-viewport')).toHaveTextContent(
+      'autorizada para respaldos automáticos',
+    );
 
     await userEvent.click(screen.getByTestId('admin-restore-ccbak-btn'));
     await userEvent.click(await screen.findByTestId('admin-restore-browse-btn'));

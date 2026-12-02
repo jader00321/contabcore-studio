@@ -18,6 +18,7 @@ import type {
 } from '../../apps/desktop/src/renderer/features/importer/importer-ui-types';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
 import { useImportWizardStore } from '../../apps/desktop/src/renderer/hooks/useImportWizardStore';
+import { useToastStore } from '../../apps/desktop/src/renderer/hooks/useToastStore';
 import { useWorkspaceStore } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
 import { createDesktopBridge } from '../../apps/desktop/src/renderer/services/desktop-bridge';
 
@@ -197,6 +198,7 @@ const mkDryRun = (): DryRunReport => ({
 describe('UAT-07B Persistencia Zustand entre pestañas y UX universal Pasos 1-4', () => {
   let boot: BootstrapResponse;
   beforeEach(async () => {
+    useToastStore.getState().clearToasts();
     boot = {
       ...(await createDesktopBridge().getBootstrap()),
       isConfigured: true,
@@ -209,6 +211,7 @@ describe('UAT-07B Persistencia Zustand entre pestañas y UX universal Pasos 1-4'
     useWorkspaceStore.getState().resetWorkspaceState();
   });
   afterEach(() => {
+    useToastStore.getState().clearToasts();
     useImportWizardStore.getState().resetWizard();
     cleanup();
     vi.restoreAllMocks();
@@ -226,9 +229,17 @@ describe('UAT-07B Persistencia Zustand entre pestañas y UX universal Pasos 1-4'
     useAuthSessionStore.getState().setSessionUser(mkUser('00000000-0000-4000-8000-000000000011'));
     render(<App bridge={bridge} initialBootstrap={boot} />);
     clk('sidebar-nav-importer');
+    expect(has('importer-benefits-strip')).toHaveTextContent('1. Detecta sus hojas');
+    expect(has('importer-benefits-strip')).toHaveTextContent(
+      '4. Nada se guarda hasta su confirmación final',
+    );
     fireEvent.click(await screen.findByTestId('importer-select-file-btn'));
 
     expect(await screen.findByTestId('importer-step-1')).toBeInTheDocument();
+    clk('importer-template-infotip');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Detección automática');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
     expect(screen.getByText('38 filas con datos')).toBeInTheDocument();
     expect(has('importer-auto-subhead-badge')).toHaveTextContent('Detectado automáticamente');
     expect(screen.getByText('Fila')).toHaveClass('sticky', 'left-0');
@@ -367,5 +378,60 @@ describe('UAT-07B Persistencia Zustand entre pestañas y UX universal Pasos 1-4'
       'CLAVE 26:15': { action: 'SKIP' },
       'CLAVE 26:16': { action: 'SKIP' },
     });
+  });
+
+  it('dispara notificación Toast al confirmar importación en Paso 4', async () => {
+    const cleanDry = {
+      ...mkDryRun(),
+      canCommit: true,
+      metrics: {
+        ...mkDryRun().metrics,
+        rowsWithoutRuc: 0,
+        duplicatesDetected: 0,
+        unresolvedDuplicatesCount: 0,
+        unresolvedRucsCount: 0,
+      },
+      duplicateGroups: [],
+      pendingRucRows: [],
+      warnings: [],
+    };
+    const commitImportBatch = vi.fn(async () => ({
+      batchId: 'imp-toast-01',
+      preImportBackupId: 'bak-pre-01',
+      preImportBackupPath: 'C:\\Backups\\pre.ccbak',
+      spacesTrimmed: 0,
+      formulasHandled: 0,
+      rucErrorsFixed: 0,
+      rowsWithoutRuc: 0,
+      createdCount: 12,
+      updatedCount: 3,
+      duplicatesResolved: 0,
+      commentsRescued: 4,
+    }));
+    const bridge = createDesktopBridge({
+      selectAndInspectExcel: vi.fn(async () => ({
+        status: 'INSPECTED' as const,
+        inspection: mkInspection(),
+        fileBase64: 'QQ==',
+      })),
+      runImportDryRun: vi.fn(async () => cleanDry),
+      commitImportBatch,
+    });
+    useAuthSessionStore.getState().setSessionUser(mkUser('00000000-0000-4000-8000-000000000011'));
+    render(<App bridge={bridge} initialBootstrap={boot} />);
+    clk('sidebar-nav-importer');
+    fireEvent.click(await screen.findByTestId('importer-select-file-btn'));
+    await screen.findByTestId('importer-step-1');
+    clk('importer-next-btn');
+    await screen.findByTestId('importer-step-2');
+    clk('importer-next-btn');
+    await screen.findByTestId('importer-step-3');
+    clk('importer-next-btn');
+    await screen.findByTestId('importer-step-4');
+    clk('importer-commit-btn');
+
+    expect(await screen.findByTestId('importer-commit-success')).toBeInTheDocument();
+    expect(commitImportBatch).toHaveBeenCalled();
+    expect(screen.getByTestId('toast-viewport')).toHaveTextContent('Importación completada');
   });
 });

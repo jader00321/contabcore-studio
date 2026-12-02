@@ -140,7 +140,7 @@ export function UserInspectorEditModal({
     >
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xl border border-slate-300 bg-white shadow-xl"
+        className="animate-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xl border border-slate-300 bg-white shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
           <div>
@@ -301,7 +301,7 @@ export function UserInspectorEditModal({
             data-testid="admin-edit-save-btn"
             disabled={guard.disabled || saving || !guidance.isValid || credsInvalid}
             title={guard.title}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Guardar Cambios
           </button>

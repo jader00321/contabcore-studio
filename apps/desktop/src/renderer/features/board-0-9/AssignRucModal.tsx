@@ -79,7 +79,7 @@ export function AssignRucModal({
         aria-label="Asignar RUC al Contribuyente"
         data-testid="board-assign-ruc-modal"
         onSubmit={(e) => void handleSubmit(e)}
-        className="w-full max-w-md space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-xl"
+        className="animate-modal-enter w-full max-w-md space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
           <h3 className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -181,7 +181,7 @@ export function AssignRucModal({
             disabled={!canSubmit}
             title={isOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             data-testid="assign-ruc-submit-btn"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? 'Guardando...' : 'Guardar RUC'}
           </button>

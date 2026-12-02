@@ -149,7 +149,7 @@ export function CreateClientModal({
         aria-label="Registrar Contribuyente"
         data-testid="board-create-client-modal"
         onSubmit={(e) => void handleSubmit(e)}
-        className="max-h-[90vh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-xl"
+        className="animate-modal-enter max-h-[90vh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
           <h3 className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -454,7 +454,7 @@ export function CreateClientModal({
             disabled={!canSubmit}
             title={isOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             data-testid="create-client-submit-btn"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" />
             {busy ? 'Registrando...' : 'Guardar Contribuyente'}

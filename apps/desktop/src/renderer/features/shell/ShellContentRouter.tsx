@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Shield } from 'lucide-react';
 import type { OfficialPortalCode, TaxRegime } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
@@ -50,102 +51,84 @@ export interface ShellContentRouterProps {
   onClientsImported?: () => Promise<void> | void;
 }
 
-/** Enrutador desacoplado de las vistas principales del Shell persistente. */
-export function ShellContentRouter({
-  activeRoute,
-  activeNavMeta,
-  bootstrap,
-  currentUser,
-  isContingencyOffline,
-  bridge,
-  diagnosticsBridge,
-  adminBridge,
-  operationsBridge,
-  hierarchyBridge,
-  onSelectRoute,
-  onOpenOmniSearch,
-  onOpenClient360,
-  onLaunchClientPortal,
-  onServerStateSynced,
-  onClientsImported,
-}: ShellContentRouterProps) {
-  if (activeRoute === 'board') {
+function renderRouteContent(p: ShellContentRouterProps): ReactNode {
+  if (p.activeRoute === 'board') {
     return (
       <DailyBoardCoordinator
-        currentUser={currentUser}
-        isContingencyOffline={isContingencyOffline}
-        bridge={bridge}
-        operationsBridge={operationsBridge}
-        onLaunchClientPortal={onLaunchClientPortal}
-        onOpenClient360={(c) => onOpenClient360(c.id, 'summary')}
-        onNavigateToImporter={() => onSelectRoute('importer')}
-        onNavigateToCampaigns={() => onSelectRoute('campaigns')}
-        onClientCreated={onClientsImported}
+        currentUser={p.currentUser}
+        isContingencyOffline={p.isContingencyOffline}
+        bridge={p.bridge}
+        operationsBridge={p.operationsBridge}
+        onLaunchClientPortal={p.onLaunchClientPortal}
+        onOpenClient360={(c) => p.onOpenClient360(c.id, 'summary')}
+        onNavigateToImporter={() => p.onSelectRoute('importer')}
+        onNavigateToCampaigns={() => p.onSelectRoute('campaigns')}
+        onClientCreated={p.onClientsImported}
       />
     );
   }
-  if (activeRoute === 'campaigns') {
+  if (p.activeRoute === 'campaigns') {
     return (
       <CampaignsBoardCoordinator
-        currentUser={currentUser}
-        isContingencyOffline={isContingencyOffline}
-        operationsBridge={operationsBridge}
-        onLaunchClientPortal={(c, code) => onLaunchClientPortal(c, code)}
+        currentUser={p.currentUser}
+        isContingencyOffline={p.isContingencyOffline}
+        operationsBridge={p.operationsBridge}
+        onLaunchClientPortal={(c, code) => p.onLaunchClientPortal(c, code)}
       />
     );
   }
-  if (activeRoute === 'hierarchy') {
+  if (p.activeRoute === 'hierarchy') {
     return (
       <HierarchyHubCoordinator
-        currentUser={currentUser}
-        isContingencyOffline={isContingencyOffline}
-        hierarchyBridge={hierarchyBridge}
+        currentUser={p.currentUser}
+        isContingencyOffline={p.isContingencyOffline}
+        hierarchyBridge={p.hierarchyBridge}
       />
     );
   }
-  if (activeRoute === 'workspace') {
+  if (p.activeRoute === 'workspace') {
     return (
       <MultiSessionCoordinator
-        bridge={bridge}
-        currentUser={currentUser}
-        isContingencyOffline={isContingencyOffline}
-        onOpenOmniSearch={onOpenOmniSearch}
-        onNavigateToBoard={() => onSelectRoute('board')}
-        onOpenClient360={(cid) => onOpenClient360(cid, 'vault')}
+        bridge={p.bridge}
+        currentUser={p.currentUser}
+        isContingencyOffline={p.isContingencyOffline}
+        onOpenOmniSearch={p.onOpenOmniSearch}
+        onNavigateToBoard={() => p.onSelectRoute('board')}
+        onOpenClient360={(cid) => p.onOpenClient360(cid, 'vault')}
       />
     );
   }
-  if (activeRoute === 'importer') {
+  if (p.activeRoute === 'importer') {
     return (
       <ImportWizardCoordinator
-        bridge={bridge}
-        currentUser={currentUser}
-        isContingencyOffline={isContingencyOffline}
-        onNavigateToBoard={() => onSelectRoute('board')}
-        onCommitSuccess={onClientsImported}
+        bridge={p.bridge}
+        currentUser={p.currentUser}
+        isContingencyOffline={p.isContingencyOffline}
+        onNavigateToBoard={() => p.onSelectRoute('board')}
+        onCommitSuccess={p.onClientsImported}
       />
     );
   }
-  if (activeRoute === 'admin') {
+  if (p.activeRoute === 'admin') {
     return (
       <AdminCenterCoordinator
-        currentUser={currentUser}
-        nodeRole={bootstrap.nodeRole}
-        isContingencyOffline={isContingencyOffline}
-        desktopBridge={bridge}
-        adminBridge={adminBridge}
-        onServerStateSynced={onServerStateSynced}
+        currentUser={p.currentUser}
+        nodeRole={p.bootstrap.nodeRole}
+        isContingencyOffline={p.isContingencyOffline}
+        desktopBridge={p.bridge}
+        adminBridge={p.adminBridge}
+        onServerStateSynced={p.onServerStateSynced}
       />
     );
   }
-  if (activeRoute === 'audit' || activeRoute === 'sqlite-console') {
+  if (p.activeRoute === 'audit' || p.activeRoute === 'sqlite-console') {
     return (
       <DiagnosticsCoordinator
-        currentUser={currentUser}
-        activeRoute={activeRoute}
-        isContingencyOffline={isContingencyOffline}
-        diagnosticsBridge={diagnosticsBridge}
-        onNavigateRoute={onSelectRoute}
+        currentUser={p.currentUser}
+        activeRoute={p.activeRoute}
+        isContingencyOffline={p.isContingencyOffline}
+        diagnosticsBridge={p.diagnosticsBridge}
+        onNavigateRoute={p.onSelectRoute}
       />
     );
   }
@@ -153,11 +136,24 @@ export function ShellContentRouter({
     <section className="flex flex-1 flex-col items-center justify-center rounded-xl border border-slate-300 bg-slate-100 p-8 text-center">
       <Shield className="mb-3 h-8 w-8 text-slate-600" strokeWidth={1.75} />
       <p className="text-sm font-semibold text-slate-800">
-        Área de trabajo lista para el módulo: {activeNavMeta.label}
+        Área de trabajo lista para el módulo: {p.activeNavMeta.label}
       </p>
       <p className="mt-1 text-xs text-slate-600">
         Atajos activos: Ctrl+K buscador, Ctrl+L bloqueo PIN, Ctrl+B barra lateral.
       </p>
     </section>
+  );
+}
+
+/** Enrutador desacoplado de las vistas principales del Shell persistente. */
+export function ShellContentRouter(props: ShellContentRouterProps) {
+  return (
+    <div
+      key={props.activeRoute}
+      data-testid="shell-route-stage"
+      className="animate-view-enter flex h-full min-h-0 min-w-0 flex-1 flex-col"
+    >
+      {renderRouteContent(props)}
+    </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   getDefaultPortalForClient,
 } from '../../hooks/useWorkspaceStore';
 import { useClient360Loader } from '../../hooks/useWorkspaceLoader';
+import { pushToast } from '../../hooks/useToastStore';
 import type { DesktopBridge, UpdateClientSummaryPatch } from '../../services/desktop-bridge';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { ClientHeaderControls } from './ClientHeaderControls';
@@ -114,7 +115,7 @@ export function ClientDrawer360Coordinator({
         aria-modal="true"
         aria-label="Ficha Integral 360 del Contribuyente"
         data-testid="client-360-drawer"
-        className={`flex h-full w-full flex-col border-l border-slate-300 bg-white shadow-2xl transition-all ${
+        className={`animate-drawer-enter flex h-full w-full flex-col border-l border-slate-300 bg-white shadow-2xl transition-all ${
           expanded ? 'max-w-5xl' : 'max-w-[560px]'
         }`}
       >
@@ -260,6 +261,11 @@ export function ClientDrawer360Coordinator({
                         ? { cuentasBancarias: patch.cuentasBancarias }
                         : {}),
                     });
+                    pushToast({
+                      tone: 'success',
+                      title: 'Ficha tributaria actualizada',
+                      description: client.razonSocial,
+                    });
                   }}
                 />
               )}
@@ -341,6 +347,11 @@ export function ClientDrawer360Coordinator({
                         : df,
                     );
                     updateClientRecord(client.id, {}, { dynamicFields: updated });
+                    pushToast({
+                      tone: 'success',
+                      title: 'Campos dinámicos guardados',
+                      description: `${changes.length} campo(s) actualizado(s)`,
+                    });
                   }}
                 />
               )}

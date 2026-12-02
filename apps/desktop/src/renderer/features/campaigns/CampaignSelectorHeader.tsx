@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { CalendarDays, Plus, SlidersHorizontal } from 'lucide-react';
 import type { CampaignDto, CampaignType, SemaphoreSummaryDto, UserRole } from '@contabcore/shared';
+import { InfoTip } from '../../components/InfoTip';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { formatPeriodYmLabel } from '../../services/ui-labels';
 
@@ -66,6 +67,12 @@ export function CampaignSelectorHeader({
           <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-800">
             <CalendarDays className="h-4 w-4 text-brand" strokeWidth={1.75} />
             Campañas y Semáforo Tributario
+            <InfoTip
+              testId="campaigns-infotip-semaphore"
+              align="start"
+              label="Ayuda sobre Semáforo y Constancias"
+              content="El semáforo compara la fecha de vencimiento SUNAT por dígito 0-9: Rojo vencido, Naranja vence hoy, Ámbar por vencer y Verde presentado al vincular la constancia PDF o número de orden."
+            />
           </span>
           <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
             <span>Periodo:</span>
@@ -93,7 +100,7 @@ export function CampaignSelectorHeader({
               disabled={createGuard.disabled}
               title={createGuard.title}
               onClick={onOpenCreateCampaign}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Nueva Campaña</span>

@@ -11,6 +11,7 @@ import {
   type UpsertSunatScheduleEntry,
 } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
+import { pushToast } from '../../hooks/useToastStore';
 import { useWorkspaceStore } from '../../hooks/useWorkspaceStore';
 import {
   createOperationsBridge,
@@ -276,6 +277,11 @@ export function useCampaignsBoardController(opts: {
       setItems(created.items);
       setSummary(created.summary);
       closeCreateModal();
+      pushToast({
+        tone: 'success',
+        title: 'Campaña generada',
+        description: created.campaign.name,
+      });
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Error creando campaña.');
     } finally {

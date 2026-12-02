@@ -10,6 +10,7 @@ import {
   Server,
   ShieldCheck,
 } from 'lucide-react';
+import { pushToast } from '../../hooks/useToastStore';
 import type { AdminNodeRole, ServerAdminStatusDto } from '../../services/admin-bridge';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { formatNodeRoleLabel } from '../../services/ui-labels';
@@ -56,6 +57,11 @@ export function ServerOneClickCard({
     if (!ip) return;
     void navigator.clipboard?.writeText(ip);
     setCopiedField(field);
+    pushToast({
+      tone: 'success',
+      title: field === 'lan' ? 'IP LAN copiada' : 'IP Tailscale copiada',
+      description: ip,
+    });
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopiedField(null), 2000);
   };

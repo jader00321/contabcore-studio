@@ -51,7 +51,7 @@ export function CreateCampaignModal({
         aria-modal="true"
         data-testid="campaigns-create-modal"
         onSubmit={handleSubmit}
-        className="w-full max-w-md space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-xl"
+        className="animate-modal-enter w-full max-w-md space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-xl"
       >
         <h3 className="text-sm font-bold text-slate-900">
           Nueva Campaña Mensual ({formatPeriodYmLabel(periodYm)})
@@ -141,7 +141,7 @@ export function CreateCampaignModal({
           <button
             type="submit"
             disabled={busy || !name.trim()}
-            className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white disabled:opacity-50"
+            className="cc-btn-press rounded-lg bg-brand px-3 py-1.5 font-semibold text-white disabled:opacity-50"
           >
             {busy ? 'Generando...' : 'Generar Universo'}
           </button>

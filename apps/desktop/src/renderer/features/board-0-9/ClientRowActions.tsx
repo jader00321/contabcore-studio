@@ -164,7 +164,7 @@ export function ClientRowActions({
                 ? OFFLINE_READONLY_TOOLTIP
                 : keyRejected
                   ? 'Clave marcada como RECHAZADA: revise antes de reintentar'
-                  : 'Lanzar portal principal (Enter / Doble clic)'
+                  : 'Abre el portal con inicio de sesión automático sin mostrar la clave (Enter / Doble clic)'
           }
           data-testid={`client-launch-btn-${rowSuffix}`}
           onClick={() => onLaunchPortal(client, defaultPortal)}
@@ -202,7 +202,7 @@ export function ClientRowActions({
 
       <button
         type="button"
-        title="Abrir Ficha 360 (Shift+Enter)"
+        title="Abre la ficha integral, bóveda cifrada, notas y constancias (Shift+Enter)"
         data-testid={`client-360-btn-${rowSuffix}`}
         onClick={() => onOpenClient360(client)}
         className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"

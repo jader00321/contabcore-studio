@@ -218,7 +218,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
         </div>
       )}
       {phase === 1 ? (
-        <div className="space-y-4">
+        <div key="server-phase-1" className="animate-view-enter space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             {inp('Razón Social del Estudio', 'studioName', 'onboarding-studio-name-input', 'req')}
             <div>
@@ -315,14 +315,14 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
               type="button"
               data-testid="onboarding-server-step1-next-btn"
               onClick={handlePhase1Next}
-              className="rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
+              className="cc-btn-press rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
             >
               Continuar a Cuenta Principal
             </button>
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div key="server-phase-2" className="animate-view-enter space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             {inp('Nombre Completo', 'fullName', 'onboarding-admin-fullname-input', 'req')}
             {inp('Usuario', 'username', 'onboarding-admin-username-input', 'req')}
@@ -453,7 +453,7 @@ export function ServerSetupSteps(props: ServerSetupStepsProps) {
               type="submit"
               disabled={submitting}
               data-testid="onboarding-server-submit-btn"
-              className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              className="cc-btn-press inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
               {submitting ? 'Preparando bóveda cifrada...' : 'Crear Estudio y Llave de Resguardo'}

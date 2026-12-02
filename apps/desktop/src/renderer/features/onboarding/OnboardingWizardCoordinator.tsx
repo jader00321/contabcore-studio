@@ -6,7 +6,9 @@ import type {
   ServerBootstrapInput,
   ServerBootstrapResult,
 } from '../../services/desktop-bridge';
+import { ToastViewport } from '../../components/ToastViewport';
 import { useAuthSessionStore, type AppRouteId } from '../../hooks/useAuthSessionStore';
+import { pushToast } from '../../hooks/useToastStore';
 import { applyBrandAccentTheme } from '../../styles/brand-theme';
 import { ClientPairingSteps } from './ClientPairingSteps';
 import { RecoveryKeyCeremonyStep } from './RecoveryKeyCeremonyStep';
@@ -136,8 +138,10 @@ export function OnboardingWizardCoordinator({
 
   const handleCopyLanIp = () => {
     if (!readyLanIp) return;
-    void navigator.clipboard?.writeText(`${readyLanIp}:${readyPort}`).catch(() => undefined);
+    const addr = `${readyLanIp}:${readyPort}`;
+    void navigator.clipboard?.writeText(addr).catch(() => undefined);
     setCopiedLanIp(true);
+    pushToast({ tone: 'success', title: 'Dirección LAN copiada', description: addr });
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopiedLanIp(false), 2000);
   };
@@ -166,160 +170,164 @@ export function OnboardingWizardCoordinator({
           </span>
         </header>
 
-        {stage === 'role-select' && (
-          <RoleSelectStep
-            onSelectServer={() => setStage('server-setup')}
-            onSelectClient={() => setStage('client-pairing')}
-            onSelectRestore={() => setStage('restore-ccbak')}
-          />
-        )}
+        <div key={stage} data-testid="onboarding-stage-container" className="animate-view-enter">
+          {stage === 'role-select' && (
+            <RoleSelectStep
+              onSelectServer={() => setStage('server-setup')}
+              onSelectClient={() => setStage('client-pairing')}
+              onSelectRestore={() => setStage('restore-ccbak')}
+            />
+          )}
 
-        {stage === 'server-setup' && (
-          <ServerSetupSteps
-            submitting={submitting}
-            errorMessage={errorMessage}
-            defaultDownloadsPath={initialBootstrap.downloadsRootPath ?? undefined}
-            onSelectDirectory={handleSelectDirectory}
-            onClearError={() => errorMessage && setErrorMessage(null)}
-            onBack={() => {
-              setErrorMessage(null);
-              setStage('role-select');
-            }}
-            onSubmit={handleServerSetupSubmit}
-          />
-        )}
+          {stage === 'server-setup' && (
+            <ServerSetupSteps
+              submitting={submitting}
+              errorMessage={errorMessage}
+              defaultDownloadsPath={initialBootstrap.downloadsRootPath ?? undefined}
+              onSelectDirectory={handleSelectDirectory}
+              onClearError={() => errorMessage && setErrorMessage(null)}
+              onBack={() => {
+                setErrorMessage(null);
+                setStage('role-select');
+              }}
+              onSubmit={handleServerSetupSubmit}
+            />
+          )}
 
-        {stage === 'recovery-ceremony' && pendingServerResult && (
-          <RecoveryKeyCeremonyStep
-            recoveryKey={pendingServerResult.recoveryKey}
-            studioName={readyCommercialBrand || readyStudioName}
-            onCopySecret={(secret) => bridge.copySecretWithAutoWipe(secret)}
-            onWipeSecret={() => bridge.wipeClipboardIfSecret().then(() => undefined)}
-            onCompleteCeremony={() => setStage('server-ready')}
-          />
-        )}
+          {stage === 'recovery-ceremony' && pendingServerResult && (
+            <RecoveryKeyCeremonyStep
+              recoveryKey={pendingServerResult.recoveryKey}
+              studioName={readyCommercialBrand || readyStudioName}
+              onCopySecret={(secret) => bridge.copySecretWithAutoWipe(secret)}
+              onWipeSecret={() => bridge.wipeClipboardIfSecret().then(() => undefined)}
+              onCompleteCeremony={() => setStage('server-ready')}
+            />
+          )}
 
-        {stage === 'server-ready' && pendingServerResult && (
-          <section data-testid="onboarding-server-ready" className="space-y-4 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <CheckCircle2 className="h-7 w-7" strokeWidth={1.75} />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">
-                PC Principal Lista en Tiempo Real
-              </h2>
-              <p className="mt-1 text-xs text-slate-600">
-                Base de datos del estudio inicializada con 18 portales oficiales y conexión local
-                cifrada activa en el puerto {readyPort}.
+          {stage === 'server-ready' && pendingServerResult && (
+            <section data-testid="onboarding-server-ready" className="space-y-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                <CheckCircle2 className="h-7 w-7" strokeWidth={1.75} />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  PC Principal Lista en Tiempo Real
+                </h2>
+                <p className="mt-1 text-xs text-slate-600">
+                  Base de datos del estudio inicializada con 18 portales oficiales y conexión local
+                  cifrada activa en el puerto {readyPort}.
+                </p>
+              </div>
+              <dl
+                data-testid="onboarding-server-ready-summary"
+                className="mx-auto grid max-w-2xl gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-left text-xs sm:grid-cols-2"
+              >
+                <div>
+                  <dt className="font-medium text-slate-500">Estudio Contable</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900">
+                    {readyStudioName}
+                    {readyCommercialBrand && readyCommercialBrand !== readyStudioName
+                      ? ` (${readyCommercialBrand})`
+                      : ''}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-500">RUC del Estudio</dt>
+                  <dd className="tabular-fiscal mt-0.5 font-semibold text-slate-900">
+                    {readyStudioRuc || 'Sin RUC registrado'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-500">Carpeta de Descargas</dt>
+                  <dd
+                    title={readyDownloadsPath}
+                    className="tabular-fiscal mt-0.5 break-all font-semibold text-slate-900"
+                  >
+                    {readyDownloadsPath || 'Predeterminada del sistema'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-500">Dirección LAN para otras PCs</dt>
+                  <dd className="tabular-fiscal mt-0.5 flex flex-wrap items-center gap-2 font-semibold text-brand-text">
+                    <span>
+                      {readyLanIp
+                        ? `${readyLanIp}:${readyPort}`
+                        : `Solo local (127.0.0.1:${readyPort}) — sin red LAN activa`}
+                    </span>
+                    {readyLanIp && (
+                      <button
+                        type="button"
+                        data-testid="onboarding-copy-lan-ip-btn"
+                        onClick={handleCopyLanIp}
+                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        {copiedLanIp ? (
+                          <Check className="h-3 w-3 text-emerald-700" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>{copiedLanIp ? 'Copiado' : 'Copiar IP'}</span>
+                      </button>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+              <p
+                data-testid="onboarding-next-step-recommendation"
+                className="mx-auto max-w-xl text-xs font-medium text-slate-700"
+              >
+                Recomendado: importe ahora su libro Excel para cargar todas sus empresas en
+                segundos.
               </p>
-            </div>
-            <dl
-              data-testid="onboarding-server-ready-summary"
-              className="mx-auto grid max-w-2xl gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-left text-xs sm:grid-cols-2"
-            >
-              <div>
-                <dt className="font-medium text-slate-500">Estudio Contable</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900">
-                  {readyStudioName}
-                  {readyCommercialBrand && readyCommercialBrand !== readyStudioName
-                    ? ` (${readyCommercialBrand})`
-                    : ''}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-slate-500">RUC del Estudio</dt>
-                <dd className="tabular-fiscal mt-0.5 font-semibold text-slate-900">
-                  {readyStudioRuc || 'Sin RUC registrado'}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-slate-500">Carpeta de Descargas</dt>
-                <dd
-                  title={readyDownloadsPath}
-                  className="tabular-fiscal mt-0.5 break-all font-semibold text-slate-900"
+              <div className="flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  data-testid="onboarding-finish-importer-btn"
+                  onClick={() => enterWorkspace('importer')}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50"
                 >
-                  {readyDownloadsPath || 'Predeterminada del sistema'}
-                </dd>
+                  <FileSpreadsheet className="h-4 w-4 text-emerald-700" strokeWidth={1.75} />
+                  Importar Libro Excel Ahora
+                </button>
+                <button
+                  type="button"
+                  data-testid="onboarding-finish-board-btn"
+                  onClick={() => enterWorkspace('board')}
+                  className="cc-btn-press inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
+                >
+                  <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />
+                  Ir al Tablero 0-9
+                </button>
               </div>
-              <div>
-                <dt className="font-medium text-slate-500">Dirección LAN para otras PCs</dt>
-                <dd className="tabular-fiscal mt-0.5 flex flex-wrap items-center gap-2 font-semibold text-brand-text">
-                  <span>
-                    {readyLanIp
-                      ? `${readyLanIp}:${readyPort}`
-                      : `Solo local (127.0.0.1:${readyPort}) — sin red LAN activa`}
-                  </span>
-                  {readyLanIp && (
-                    <button
-                      type="button"
-                      data-testid="onboarding-copy-lan-ip-btn"
-                      onClick={handleCopyLanIp}
-                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      {copiedLanIp ? (
-                        <Check className="h-3 w-3 text-emerald-700" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                      <span>{copiedLanIp ? 'Copiado' : 'Copiar IP'}</span>
-                    </button>
-                  )}
-                </dd>
-              </div>
-            </dl>
-            <p
-              data-testid="onboarding-next-step-recommendation"
-              className="mx-auto max-w-xl text-xs font-medium text-slate-700"
-            >
-              Recomendado: importe ahora su libro Excel para cargar todas sus empresas en segundos.
-            </p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <button
-                type="button"
-                data-testid="onboarding-finish-importer-btn"
-                onClick={() => enterWorkspace('importer')}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50"
-              >
-                <FileSpreadsheet className="h-4 w-4 text-emerald-700" strokeWidth={1.75} />
-                Importar Libro Excel Ahora
-              </button>
-              <button
-                type="button"
-                data-testid="onboarding-finish-board-btn"
-                onClick={() => enterWorkspace('board')}
-                className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
-              >
-                <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />
-                Ir al Tablero 0-9
-              </button>
-            </div>
-          </section>
-        )}
+            </section>
+          )}
 
-        {stage === 'client-pairing' && (
-          <ClientPairingSteps
-            discoverServers={() => bridge.discoverMdnsServers()}
-            submitPairing={(input) => bridge.completeClientPairing(input)}
-            onBack={() => setStage('role-select')}
-            onPairedSuccess={(result) => {
-              if (result.user) {
-                completeAuthenticatedSession({ user: result.user, bootstrap: result.bootstrap });
-              } else {
-                setSessionUser(null);
-                applyBootstrap(result.bootstrap);
-              }
-            }}
-          />
-        )}
+          {stage === 'client-pairing' && (
+            <ClientPairingSteps
+              discoverServers={() => bridge.discoverMdnsServers()}
+              submitPairing={(input) => bridge.completeClientPairing(input)}
+              onBack={() => setStage('role-select')}
+              onPairedSuccess={(result) => {
+                if (result.user) {
+                  completeAuthenticatedSession({ user: result.user, bootstrap: result.bootstrap });
+                } else {
+                  setSessionUser(null);
+                  applyBootstrap(result.bootstrap);
+                }
+              }}
+            />
+          )}
 
-        {stage === 'restore-ccbak' && (
-          <RestoreCcbakStep
-            onBack={() => setStage('role-select')}
-            onBrowseCcbak={handleSelectBackupFile}
-            onRestore={handleRestoreBackup}
-          />
-        )}
+          {stage === 'restore-ccbak' && (
+            <RestoreCcbakStep
+              onBack={() => setStage('role-select')}
+              onBrowseCcbak={handleSelectBackupFile}
+              onRestore={handleRestoreBackup}
+            />
+          )}
+        </div>
       </div>
+      <ToastViewport />
     </main>
   );
 }

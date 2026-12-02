@@ -55,6 +55,13 @@ export function HierarchyHubCoordinator({
 
   return (
     <div data-testid="hierarchy-hub-screen" className="space-y-4">
+      <p
+        data-testid="hierarchy-flow-guide"
+        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+      >
+        Flujo operativo: Trabajador reporta → Contador Principal revisa/escala → Jefe decide y emite
+        Órdenes Directas.
+      </p>
       {c.isManager && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs">
           <div role="tablist" className="flex flex-wrap gap-2">
@@ -125,7 +132,7 @@ export function HierarchyHubCoordinator({
                 disabled={guard.disabled}
                 title={guard.title}
                 onClick={c.openEmit}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+                className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
               >
                 <Megaphone className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Emitir Orden Directa</span>
@@ -251,7 +258,7 @@ export function HierarchyHubCoordinator({
               disabled={guard.disabled}
               title={guard.title}
               onClick={c.openEmit}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               <Megaphone className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>+ Emitir Nueva Orden Directa</span>

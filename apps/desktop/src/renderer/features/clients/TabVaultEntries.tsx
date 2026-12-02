@@ -3,6 +3,7 @@ import { AlertTriangle, KeyRound, Plus } from 'lucide-react';
 import type { VaultPortalCode } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
+import { pushToast } from '../../hooks/useToastStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import { formatUiErrorMessage } from '../../services/error-messages';
@@ -65,6 +66,11 @@ export function TabVaultEntries({
         ...(payload.plaintextSecret.trim() ? { plaintextSecret: payload.plaintextSecret } : {}),
       });
       onEntriesChanged?.(entries.map((e) => (e.id === updated.id ? updated : e)));
+      pushToast({
+        tone: 'success',
+        title: 'Credencial actualizada en bóveda',
+        description: updated.label,
+      });
     } else {
       const created = await bridge.saveVaultEntry({
         clientId,
@@ -77,6 +83,11 @@ export function TabVaultEntries({
         ? entries.map((e) => (e.id === created.id ? created : e))
         : [...entries, created];
       onEntriesChanged?.(next);
+      pushToast({
+        tone: 'success',
+        title: 'Credencial guardada en bóveda',
+        description: created.label,
+      });
     }
     setFormState(null);
   };
@@ -88,6 +99,7 @@ export function TabVaultEntries({
       onEntriesChanged?.(
         entries.map((e) => (e.id === entry.id ? { ...e, healthStatus: res.healthStatus } : e)),
       );
+      pushToast({ tone: 'info', title: 'Credencial rehabilitada', description: entry.label });
     } catch (err) {
       setAuthError(formatUiErrorMessage(err, 'No se pudo rehabilitar la credencial.'));
     }
@@ -98,6 +110,11 @@ export function TabVaultEntries({
     try {
       await bridge.deleteVaultEntry({ clientId, entryId: entry.id });
       onEntriesChanged?.(entries.filter((e) => e.id !== entry.id));
+      pushToast({
+        tone: 'success',
+        title: 'Credencial eliminada de la bóveda',
+        description: entry.label,
+      });
     } catch (err) {
       setAuthError(formatUiErrorMessage(err, 'No se pudo eliminar la credencial de la bóveda.'));
     }
@@ -116,7 +133,7 @@ export function TabVaultEntries({
             title={mutGuard.title}
             data-testid="vault-add-entry-btn"
             onClick={() => setFormState({ mode: 'create' })}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Agregar Credencial</span>

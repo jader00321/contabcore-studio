@@ -32,7 +32,7 @@ export function RestoreCcbakModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-4 shadow-xl"
+        className="animate-modal-enter w-full max-w-md rounded-xl border border-slate-300 bg-white p-4 shadow-xl"
       >
         <h4 className="text-sm font-bold text-slate-900">
           Restauración Verificada (.ccbak &lt; 15 min)
@@ -71,6 +71,7 @@ export function RestoreCcbakModal({
           <input
             type="password"
             data-testid="admin-restore-key-input"
+            placeholder="Ej.: XXXX-XXXX-... (16 bloques / 64 hex)"
             value={recoveryKey}
             onChange={(e) => setRecoveryKey(e.target.value)}
             required

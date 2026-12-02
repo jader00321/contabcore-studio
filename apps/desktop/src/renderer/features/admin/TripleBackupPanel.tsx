@@ -9,6 +9,8 @@ import type {
   DriveLinkStatusDto,
   RestoreCcbakResultDto,
 } from '../../services/admin-bridge';
+import { InfoTip } from '../../components/InfoTip';
+import { pushToast } from '../../hooks/useToastStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { BackupHistoryTable } from './BackupHistoryTable';
@@ -91,7 +93,12 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
     setNotice(null);
     try {
       await fn();
-      if (successNotice) setNotice(successNotice);
+      if (successNotice) {
+        setNotice(successNotice);
+        if (tag === 'local' || tag === 'usb-auto') {
+          pushToast({ tone: 'success', title: successNotice });
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fallo en operación de respaldo.');
     } finally {
@@ -146,6 +153,24 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
 
   return (
     <div className="flex flex-col gap-3">
+      <div
+        data-testid="backups-header-guide"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5"
+      >
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-bold text-slate-900">Triple Respaldo Cifrado (.ccbak)</h3>
+          <InfoTip
+            testId="backups-infotip-ccbak"
+            align="start"
+            label="Ayuda sobre respaldo .ccbak y Hoja de Resguardo"
+            content="Un archivo .ccbak protege la base SQLite completa, empresas, bóveda cifrada de claves y configuraciones. Requiere su Hoja de Resguardo física de 256 bits para descifrarse si cambia o formatea la PC."
+          />
+        </div>
+        <span className="text-[11px] text-slate-600">
+          Local PC Principal + USB autorizada + Google Drive cifrado
+        </span>
+      </div>
+
       <section className={BACKUP_CARD}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -169,7 +194,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
             onClick={() =>
               void runAction('local', p.onCreateLocalBackup, 'Respaldo local .ccbak generado.')
             }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy === 'local' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Crear Respaldo Local Ahora
