@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 import {
+  BatchClientLifecycleRequestSchema,
+  BatchClientTagsRequestSchema,
   CreateClientRequestSchema,
   ROLE_CAPABILITIES,
   UpdateClientLifecycleRequestSchema,
+  type ClientLifecycleStatus,
 } from '@contabcore/shared';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -14,11 +17,16 @@ import {
 } from '../auth/auth-middleware';
 import {
   AssignClientsSchema,
+  applyClientPatchTx,
   buildClientWhereFilters,
   CLIENT_SQL,
   ClientNoteSchema,
   ClientTagSchema,
   CustomFieldDefSchema,
+  enrichClientListRows,
+  executeBatchLifecycle,
+  executeBatchTags,
+  executeClientsAssign,
   logClientAudit,
   PatchClientSchema,
   sanitizeBodyRuc,
@@ -45,7 +53,13 @@ export async function registerClientsRoutes(
       .prepare(`SELECT COUNT(*) AS total FROM clients c WHERE ${f.where}`)
       .get(...f.params) as { total: number };
     const sql = `SELECT c.* FROM clients c WHERE ${f.where} ORDER BY c.razon_social COLLATE NOCASE ASC LIMIT ? OFFSET ?`;
-    return { items: ctx.db.prepare(sql).all(...f.params, limit, offset), total, limit, offset };
+    const rows = ctx.db.prepare(sql).all(...f.params, limit, offset) as Record<string, unknown>[];
+    return {
+      items: enrichClientListRows(ctx.db, actor.userId, rows, ctx.now().getTime()),
+      total,
+      limit,
+      offset,
+    };
   });
 
   app.post('/api/v1/clients', async (req, reply) => {
@@ -146,28 +160,34 @@ export async function registerClientsRoutes(
         return reply.code(409).send({ error: 'CLIENT_RUC_DUPLICATE' });
       }
     }
-    const nowIso = ctx.now().toISOString();
     const pick = <T>(v: T | undefined, fb: unknown) => (v !== undefined ? v : fb);
-    runImmediateTransaction(ctx.db, () => {
-      ctx.db
-        .prepare(CLIENT_SQL.UPDATE)
-        .run(
-          pick(d.ruc, ex.ruc),
-          d.razonSocial ?? ex.razon_social,
-          pick(d.nombreComercial, ex.nombre_comercial),
-          pick(d.dniTitular, ex.dni_titular),
-          d.regimen ?? ex.regimen,
-          d.plameMode ?? ex.plame_mode,
-          d.sireAfecto !== undefined ? (d.sireAfecto ? 1 : 0) : ex.sire_afecto,
-          d.esPrico !== undefined ? (d.esPrico ? 1 : 0) : ex.es_prico,
-          pick(d.direccion, ex.direccion),
-          pick(d.telefono, ex.telefono),
-          nowIso,
-          nextSyncSeq(ctx.db),
-          id,
-        );
-    });
-    logClientAudit(ctx, actor, 'CLIENT_UPDATED', id, 'Datos actualizados', nowIso, id);
+    const nextRuc = pick(d.ruc, ex.ruc) as string | null;
+    if (d.activateFromTramite && !nextRuc) {
+      return reply.code(400).send({
+        error: 'RUC_REQUIRED_FOR_ACTIVE',
+        message: 'Asigne un RUC válido de 11 dígitos antes de activar al contribuyente.',
+      });
+    }
+    if (d.activateFromTramite && ROLE_CAPABILITIES[actor.role].canManageLifecycle === 'NONE') {
+      return reply.code(403).send({ error: 'FORBIDDEN_ROLE' });
+    }
+    const shouldActivate =
+      Boolean(d.activateFromTramite) && ex.lifecycle_status === 'EN_TRAMITE' && Boolean(nextRuc);
+    const assignedNewRuc = d.ruc !== undefined && d.ruc !== null && d.ruc !== ex.ruc;
+    const nowIso = ctx.now().toISOString();
+    runImmediateTransaction(ctx.db, () =>
+      applyClientPatchTx(ctx.db, actor.userId, id, ex, d, nextRuc, shouldActivate, nowIso),
+    );
+    logClientAudit(
+      ctx,
+      actor,
+      assignedNewRuc ? 'CLIENT_RUC_ASSIGNED' : 'CLIENT_UPDATED',
+      id,
+      assignedNewRuc ? `RUC asignado: ${nextRuc}` : 'Datos actualizados',
+      nowIso,
+      id,
+      assignedNewRuc ? { ruc: nextRuc, activated: shouldActivate } : undefined,
+    );
     return ctx.db.prepare('SELECT * FROM clients WHERE id = ?').get(id);
   });
 
@@ -239,40 +259,115 @@ export async function registerClientsRoutes(
       return reply.code(404).send({ error: 'ASSIGNEE_NOT_FOUND' });
 
     const nowIso = ctx.now().toISOString();
-    const chk =
-      'SELECT id FROM client_assignments WHERE client_id=? AND user_id=? AND assignment_role=? AND is_active=1';
-    const ins =
-      'INSERT INTO client_assignments (id, client_id, user_id, assignment_role, assigned_by, is_active, assigned_at, revoked_at, sync_seq) VALUES (?, ?, ?, ?, ?, 1, ?, NULL, ?)';
-    runImmediateTransaction(ctx.db, () => {
-      for (const cid of d.clientIds) {
-        if (!ctx.db.prepare(chk).get(cid, d.userId, d.assignmentRole)) {
-          ctx.db
-            .prepare(ins)
-            .run(
-              crypto.randomUUID(),
-              cid,
-              d.userId,
-              d.assignmentRole,
-              actor.userId,
-              nowIso,
-              nextSyncSeq(ctx.db),
-            );
-        }
-      }
-    });
+    const assignedCount = runImmediateTransaction(ctx.db, () =>
+      executeClientsAssign(ctx.db, actor.userId, d, nowIso),
+    );
     logClientAudit(
       ctx,
       actor,
       'PORTFOLIO_ASSIGNED',
       d.userId,
-      `Asignadas ${d.clientIds.length} empresas`,
+      `Asignadas ${assignedCount} empresas`,
       nowIso,
     );
     return {
-      assignedCount: d.clientIds.length,
+      assignedCount,
       userId: d.userId,
       assignmentRole: d.assignmentRole,
     };
+  });
+
+  app.post('/api/v1/clients/batch-lifecycle', async (req, reply) => {
+    const actor = await gateAuth(ctx, req, reply);
+    if (!actor) return;
+    const cap = ROLE_CAPABILITIES[actor.role].canManageLifecycle;
+    if (cap === 'NONE') return reply.code(403).send({ error: 'FORBIDDEN_ROLE' });
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    const d = await parseOr400(BatchClientLifecycleRequestSchema, req.body, reply);
+    if (!d) return;
+    if ((d.newStatus === 'BAJA_DEFINITIVA' || d.newStatus === 'BAJA_OFICIO') && cap !== 'FULL') {
+      return reply.code(403).send({
+        error: 'FORBIDDEN_ROLE',
+        message: 'La baja definitiva o de oficio requiere autorización del Jefe del Estudio.',
+      });
+    }
+    const ph = d.clientIds.map(() => '?').join(',');
+    const targets = ctx.db
+      .prepare(
+        `SELECT id, ruc, lifecycle_status FROM clients WHERE id IN (${ph}) AND is_deleted = 0`,
+      )
+      .all(...d.clientIds) as Array<{
+      id: string;
+      ruc: string | null;
+      lifecycle_status: ClientLifecycleStatus;
+    }>;
+    if (targets.length === 0) return reply.code(404).send({ error: 'CLIENT_NOT_FOUND' });
+    if (d.newStatus === 'ACTIVO' && targets.some((t) => !t.ruc)) {
+      return reply.code(400).send({
+        error: 'RUC_REQUIRED_FOR_ACTIVE',
+        message:
+          'Uno o más contribuyentes seleccionados no tienen RUC. Use Asignar RUC antes de pasarlos a Activo.',
+      });
+    }
+    const nowIso = ctx.now().toISOString();
+    runImmediateTransaction(ctx.db, () =>
+      executeBatchLifecycle(
+        ctx.db,
+        actor.userId,
+        targets,
+        d.newStatus,
+        d.posibleRetorno,
+        d.reason,
+        nowIso,
+      ),
+    );
+    const updatedIds = targets.map((t) => t.id);
+    logClientAudit(
+      ctx,
+      actor,
+      'CLIENT_BATCH_LIFECYCLE_CHANGED',
+      d.newStatus,
+      `Cambio masivo (${updatedIds.length} empresas -> ${d.newStatus})`,
+      nowIso,
+      undefined,
+      { clientIds: updatedIds, newStatus: d.newStatus, posibleRetorno: d.posibleRetorno },
+    );
+    return {
+      updatedCount: updatedIds.length,
+      newStatus: d.newStatus,
+      posibleRetorno: d.newStatus === 'SUSPENDIDO_TEMPORAL' && d.posibleRetorno,
+      updatedClientIds: updatedIds,
+    };
+  });
+
+  app.post('/api/v1/clients/batch-tags', async (req, reply) => {
+    const actor = await gateAuth(ctx, req, reply, ['SUPERADMIN', 'OPERATIONAL_ADMIN']);
+    if (!actor) return;
+    if (!requireLicenseWriteAccess(ctx, reply)) return;
+    const d = await parseOr400(BatchClientTagsRequestSchema, req.body, reply);
+    if (!d) return;
+    const ph = d.clientIds.map(() => '?').join(',');
+    const valid = ctx.db
+      .prepare(`SELECT id FROM clients WHERE id IN (${ph}) AND is_deleted = 0`)
+      .all(...d.clientIds) as Array<{ id: string }>;
+    if (valid.length === 0) return reply.code(404).send({ error: 'CLIENT_NOT_FOUND' });
+    const validIds = valid.map((v) => v.id);
+    const nowIso = ctx.now().toISOString();
+    const tag = runImmediateTransaction(ctx.db, () =>
+      executeBatchTags(ctx.db, actor.userId, validIds, d.tagName, d.colorHex, nowIso),
+    );
+    logClientAudit(
+      ctx,
+      actor,
+      'CLIENT_BATCH_TAG_ADDED',
+      tag.id,
+      `Etiqueta "${tag.name}" asignada a ${validIds.length} empresas`,
+      nowIso,
+      undefined,
+      { tagId: tag.id, tagName: tag.name, clientIds: validIds },
+      'client_tags',
+    );
+    return { tag, taggedCount: validIds.length, clientIds: validIds };
   });
 
   app.post('/api/v1/clients/:id/notes', async (req, reply) => {
@@ -304,6 +399,30 @@ export async function registerClientsRoutes(
         );
     });
     return reply.code(201).send(ctx.db.prepare('SELECT * FROM client_notes WHERE id = ?').get(nid));
+  });
+
+  app.get('/api/v1/tags', async (req, reply) => {
+    const actor = await gateAuth(ctx, req, reply);
+    if (!actor) return;
+    if (actor.role === 'TECH_SUPPORT') return reply.code(403).send({ error: 'FORBIDDEN_ROLE' });
+    const rows = ctx.db
+      .prepare(
+        'SELECT id, name, color_hex, description FROM client_tags ORDER BY name COLLATE NOCASE ASC',
+      )
+      .all() as Array<{
+      id: string;
+      name: string;
+      color_hex: string;
+      description: string | null;
+    }>;
+    return {
+      items: rows.map((t) => ({
+        id: t.id,
+        name: t.name,
+        colorHex: t.color_hex,
+        description: t.description,
+      })),
+    };
   });
 
   app.post('/api/v1/tags', async (req, reply) => {

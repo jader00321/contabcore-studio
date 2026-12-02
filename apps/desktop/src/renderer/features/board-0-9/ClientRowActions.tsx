@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { ChevronDown, ExternalLink, PanelRightOpen, ShieldAlert, Users } from 'lucide-react';
+import {
+  ChevronDown,
+  ExternalLink,
+  IdCard,
+  PanelRightOpen,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
 import {
   OFFICIAL_PORTALS_CATALOG,
   type OfficialPortalCode,
@@ -20,9 +27,40 @@ export interface ClientRowActionsProps {
   ) => void;
   onOpenClient360: (client: BoardClientItem) => void;
   onReportRejectedKey: (client: BoardClientItem) => void;
+  onAssignRuc?: (client: BoardClientItem) => void;
 }
 
-/** Acciones rapidas por fila: presencia en vivo, alerta RECHAZADA, menu 18 portales y Ficha 360. */
+function resolveSolHealthMeta(client: BoardClientItem): { colorCls: string; title: string } {
+  if (!client.ruc) {
+    return {
+      colorCls: 'bg-slate-300',
+      title: 'Sin RUC asignado: registre el RUC para habilitar portales SUNAT',
+    };
+  }
+  const rejected =
+    client.sunatSolHealth === 'RECHAZADA' ||
+    (client.sunatSolHealth === undefined && client.vaultHealthStatus === 'RECHAZADA');
+  if (rejected) {
+    return {
+      colorCls: 'bg-red-600',
+      title: 'Clave SOL rechazada por SUNAT: actualice en Ficha 360°',
+    };
+  }
+  const hasCode =
+    client.regimen === '4TA'
+      ? Boolean(client.availableVaultCodes?.some((c) => c === 'SUNAT_SOL' || c === 'SUNAT_DNI'))
+      : Boolean(client.availableVaultCodes?.includes('SUNAT_SOL'));
+  const ready =
+    client.hasSunatSol === true ||
+    hasCode ||
+    (client.hasSunatSol === undefined && client.vaultHealthStatus === 'OK');
+  if (ready) {
+    return { colorCls: 'bg-emerald-600', title: 'Clave SOL guardada y lista' };
+  }
+  return { colorCls: 'bg-amber-400', title: 'Sin Clave SOL registrada en bóveda' };
+}
+
+/** Acciones rapidas por fila: presencia, salud SOL, alerta RECHAZADA, Asignar RUC, menu 18 portales y Ficha 360. */
 export function ClientRowActions({
   client,
   userRole,
@@ -30,12 +68,18 @@ export function ClientRowActions({
   onLaunchPortal,
   onOpenClient360,
   onReportRejectedKey,
+  onAssignRuc,
 }: ClientRowActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const keyRejected = client.vaultHealthStatus === 'RECHAZADA';
+  const keyRejected =
+    client.sunatSolHealth === 'RECHAZADA' || client.vaultHealthStatus === 'RECHAZADA';
+  const hasRuc = Boolean(client.ruc && client.ruc.trim().length > 0);
+  const canManageClients = userRole === 'SUPERADMIN' || userRole === 'OPERATIONAL_ADMIN';
   const blindDisabledInOffline = isContingencyOffline && userRole === 'ACCOUNTANT_WORKER';
+  const launchDisabled = blindDisabledInOffline || !hasRuc;
   const defaultPortal = getDefaultPortalForClient(client.regimen);
   const rowSuffix = client.ruc ?? client.id;
+  const solMeta = resolveSolHealthMeta(client);
 
   return (
     <div
@@ -66,21 +110,48 @@ export function ClientRowActions({
         </button>
       )}
 
+      {!hasRuc && canManageClients && onAssignRuc && (
+        <button
+          type="button"
+          disabled={isContingencyOffline}
+          title={
+            isContingencyOffline
+              ? OFFLINE_READONLY_TOOLTIP
+              : 'Asignar RUC de 11 dígitos y activar contribuyente'
+          }
+          data-testid={`client-assign-ruc-btn-${rowSuffix}`}
+          onClick={() => onAssignRuc(client)}
+          className="inline-flex items-center gap-1 rounded border border-brand-border bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-text hover:bg-brand/15 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <IdCard className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+          <span>Asignar RUC</span>
+        </button>
+      )}
+
+      <span
+        data-testid={`client-sol-health-${rowSuffix}`}
+        title={solMeta.title}
+        aria-label={solMeta.title}
+        className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-slate-300 ${solMeta.colorCls}`}
+      />
+
       <div className="inline-flex items-center rounded border border-slate-300 bg-white">
         <button
           type="button"
-          disabled={blindDisabledInOffline}
+          disabled={launchDisabled}
           title={
-            blindDisabledInOffline
-              ? OFFLINE_READONLY_TOOLTIP
-              : keyRejected
-                ? 'Clave marcada como RECHAZADA: revise antes de reintentar'
-                : 'Lanzar portal principal (Enter / Doble clic)'
+            !hasRuc
+              ? 'Asigne primero el RUC de 11 dígitos para abrir portales SUNAT'
+              : blindDisabledInOffline
+                ? OFFLINE_READONLY_TOOLTIP
+                : keyRejected
+                  ? 'Clave marcada como RECHAZADA: revise antes de reintentar'
+                  : 'Lanzar portal principal (Enter / Doble clic)'
           }
           data-testid={`client-launch-btn-${rowSuffix}`}
           onClick={() => onLaunchPortal(client, defaultPortal)}
           className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold ${
-            blindDisabledInOffline
+            launchDisabled
               ? 'cursor-not-allowed text-slate-400'
               : keyRejected
                 ? 'text-amber-800 hover:bg-amber-50'
@@ -93,9 +164,16 @@ export function ClientRowActions({
 
         <button
           type="button"
-          disabled={blindDisabledInOffline}
+          disabled={launchDisabled}
           aria-label={`Menú 18 portales para ${client.razonSocial}`}
           aria-expanded={menuOpen}
+          title={
+            !hasRuc
+              ? 'Asigne primero el RUC de 11 dígitos para abrir portales SUNAT'
+              : blindDisabledInOffline
+                ? OFFLINE_READONLY_TOOLTIP
+                : undefined
+          }
           data-testid={`client-portals-menu-btn-${rowSuffix}`}
           onClick={() => setMenuOpen((prev) => !prev)}
           className="border-l border-slate-300 px-1 py-0.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-400"

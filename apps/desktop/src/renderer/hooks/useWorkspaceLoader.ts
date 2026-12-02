@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { VaultPortalCode } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { AdminBridgeApi } from '../services/admin-bridge';
@@ -23,6 +24,11 @@ const b = (v: unknown) => v === 1 || v === true;
 export function mapClientRowToBoardItem(r: Record<string, unknown>): BoardClientItem {
   const ruc = s(r.ruc);
   const d = r.ultimo_digito ?? r.ultimoDigito;
+  const rawVaultHealth = s(r.vault_health_status ?? r.vaultHealthStatus);
+  const rawSolHealth = s(r.sunat_sol_health ?? r.sunatSolHealth);
+  const rawHasSol = r.has_sunat_sol ?? r.hasSunatSol;
+  const rawCodes = r.available_vault_codes ?? r.availableVaultCodes;
+  const rawDays = r.days_in_tramite ?? r.daysInTramite;
   return {
     id: String(r.id),
     ruc,
@@ -39,10 +45,21 @@ export function mapClientRowToBoardItem(r: Record<string, unknown>): BoardClient
     sireAfecto: b(r.sire_afecto ?? r.sireAfecto),
     esPrico: b(r.es_prico ?? r.esPrico),
     telefono: s(r.telefono),
+    ...(typeof rawDays === 'number' ? { daysInTramite: rawDays } : {}),
     assignedUserId: s(r.assigned_user_id ?? r.assignedUserId),
     assignedUserName: s(r.assigned_user_name ?? r.assignedUserName),
-    isAssignedToCurrentUser: Boolean(r.isAssignedToCurrentUser ?? r.assigned_user_id),
+    isAssignedToCurrentUser: Boolean(
+      r.is_assigned_to_current_user ?? r.isAssignedToCurrentUser ?? r.assigned_user_id,
+    ),
     tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+    ...(rawVaultHealth
+      ? { vaultHealthStatus: rawVaultHealth as BoardClientItem['vaultHealthStatus'] }
+      : {}),
+    ...(Array.isArray(rawCodes) ? { availableVaultCodes: rawCodes as VaultPortalCode[] } : {}),
+    ...(rawHasSol !== undefined ? { hasSunatSol: b(rawHasSol) } : {}),
+    ...(rawSolHealth !== null
+      ? { sunatSolHealth: rawSolHealth as BoardClientItem['sunatSolHealth'] }
+      : {}),
   };
 }
 
@@ -75,8 +92,38 @@ export function mapClientDetailToBundle(p: ClientDetailApiPayload): {
   const c = p.client;
   const cid = String(c.id);
   const tags = p.tags.map((t) => String(t.name ?? '')).filter(Boolean);
+  const baseItem = mapClientRowToBoardItem(c);
+  const vaultEntries = p.vaultEntries as unknown as VaultEntryMetadata[];
+  const allowDni = baseItem.regimen === '4TA';
+  const solEntries = vaultEntries.filter(
+    (v) => v.portalCode === 'SUNAT_SOL' || (allowDni && v.portalCode === 'SUNAT_DNI'),
+  );
+  const availableVaultCodes = Array.from(new Set(vaultEntries.map((v) => v.portalCode)));
+  const vaultHealthStatus: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR' | undefined =
+    vaultEntries.length === 0
+      ? undefined
+      : vaultEntries.some((v) => v.healthStatus === 'RECHAZADA')
+        ? 'RECHAZADA'
+        : vaultEntries.some((v) => v.healthStatus === 'OK')
+          ? 'OK'
+          : 'SIN_VERIFICAR';
+  const sunatSolHealth =
+    solEntries.length === 0
+      ? null
+      : solEntries.some((v) => v.healthStatus === 'RECHAZADA')
+        ? 'RECHAZADA'
+        : solEntries.some((v) => v.healthStatus === 'OK')
+          ? 'OK'
+          : 'SIN_VERIFICAR';
   return {
-    clientPatch: { ...mapClientRowToBoardItem(c), ...(tags.length ? { tags } : {}) },
+    clientPatch: {
+      ...baseItem,
+      ...(tags.length ? { tags } : {}),
+      availableVaultCodes,
+      hasSunatSol: solEntries.length > 0,
+      sunatSolHealth,
+      ...(vaultHealthStatus ? { vaultHealthStatus } : {}),
+    },
     bundle: {
       sireAfectoDesde: s(c.sire_afecto_desde),
       acreditacionMypeFecha: s(c.acreditacion_mype_fecha),

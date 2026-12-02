@@ -40,6 +40,8 @@ const KNOWN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   PORTAL_NOT_FOUND: 'El portal solicitado no existe en el catálogo oficial vigente.',
   CLIENT_NOT_FOUND: 'No se encontró el contribuyente seleccionado.',
   CLIENT_RUC_DUPLICATE: 'Ya existe un contribuyente registrado con ese número de RUC.',
+  RUC_REQUIRED_FOR_ACTIVE:
+    'Uno o más contribuyentes seleccionados no tienen RUC. Use Asignar RUC antes de pasarlos a Activo.',
   UNAUTHORIZED: 'Su sesión expiró o fue revocada. Inicie sesión nuevamente.',
   VALIDATION_ERROR: 'Verifique que los datos ingresados cumplan el formato requerido.',
   NO_LIVE_TRANSPORT: 'No hay conexión activa con el servidor local o de oficina.',

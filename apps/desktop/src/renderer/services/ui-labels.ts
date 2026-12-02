@@ -3,6 +3,7 @@ import {
   SECRET_SCOPE_GUIDANCE,
   type ClientLifecycleStatus,
   type OfflineCachePolicy,
+  type PlameMode,
   type SecretScope,
   type TaxRegime,
   type UserRole,
@@ -76,6 +77,13 @@ export const TAX_REGIME_LABELS: Readonly<Record<TaxRegime | 'RENTA_4TA', string>
   '4TA': 'Renta 4ta Categoría',
   RENTA_4TA: 'Renta 4ta Categoría',
   SIN_REGIMEN: 'Sin Régimen',
+};
+
+export const PLAME_MODE_LABELS: Readonly<Record<PlameMode, string>> = {
+  NO: 'No afecto',
+  PLAME: 'PLAME',
+  PLAME_AFP: 'PLAME + AFP',
+  PLAME_RXH: 'PLAME (RxH 4ta)',
 };
 
 export const FINDING_STATUS_LABELS: Readonly<Record<FindingStatus, string>> = {
@@ -174,6 +182,11 @@ export function formatClientStatusLabel(status: string): string {
 /** Traduce el régimen tributario para visualización en pantallas e importador. */
 export function formatTaxRegimeLabel(regime: string): string {
   return (TAX_REGIME_LABELS as Readonly<Record<string, string>>)[regime] ?? regime;
+}
+
+/** Traduce la modalidad PLAME interna a etiqueta legible en español contable. */
+export function formatPlameModeLabel(mode: string): string {
+  return (PLAME_MODE_LABELS as Readonly<Record<string, string>>)[mode] ?? mode;
 }
 
 /** Traduce el estado de triaje de hallazgos tributarios. */

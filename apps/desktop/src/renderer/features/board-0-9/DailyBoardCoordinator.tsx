@@ -19,12 +19,14 @@ import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { createDesktopBridge, type DesktopBridge } from '../../services/desktop-bridge';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
+import { AssignRucModal } from './AssignRucModal';
 import { BoardFiltersBar } from './BoardFiltersBar';
 import { countClientsByTab, filterBoardClients } from './board-filters';
 import { CollisionWarningDialog, type ConflictingPresenceEntry } from './CollisionWarningDialog';
 import { CreateClientModal } from './CreateClientModal';
 import { DigitGroupedList } from './DigitGroupedList';
 import { DynamicClientsTable } from './DynamicClientsTable';
+import { useBoardActions } from './useBoardActions';
 
 export interface DailyBoardCoordinatorProps {
   currentUser: AuthUserProfile;
@@ -38,6 +40,7 @@ export interface DailyBoardCoordinatorProps {
   ) => void;
   onOpenClient360: (client: BoardClientItem) => void;
   onNavigateToImporter: () => void;
+  onNavigateToCampaigns?: () => void;
   onRegisterFirstClient?: () => void;
   onClientCreated?: () => Promise<void> | void;
   onRetryLoad?: () => void;
@@ -62,6 +65,7 @@ export function DailyBoardCoordinator({
   onLaunchClientPortal,
   onOpenClient360,
   onNavigateToImporter,
+  onNavigateToCampaigns,
   onRegisterFirstClient,
   onClientCreated,
   onRetryLoad,
@@ -74,6 +78,15 @@ export function DailyBoardCoordinator({
   const setClients = useWorkspaceStore((s) => s.setClients);
   const patchFilters = useWorkspaceStore((s) => s.patchFilters);
   const resetFilters = useWorkspaceStore((s) => s.resetFilters);
+
+  const actions = useBoardActions({
+    userRole: currentUser.role,
+    periodYm: filters.periodYm,
+    clients,
+    bridge,
+    operationsBridge,
+    onClientsMutated: onClientCreated,
+  });
 
   const [pendingCollision, setPendingCollision] = useState<PendingCollision | null>(null);
   const [rejectedKeyClient, setRejectedKeyClient] = useState<BoardClientItem | null>(null);
@@ -90,14 +103,6 @@ export function DailyBoardCoordinator({
     () => filterBoardClients(clients, filters, currentUser.role),
     [clients, currentUser.role, filters],
   );
-
-  const availableTags = useMemo(() => {
-    const set = new Set<string>();
-    for (const c of clients) {
-      for (const t of c.tags) set.add(t);
-    }
-    return Array.from(set).sort();
-  }, [clients]);
 
   const availableResponsibles = useMemo(() => {
     const map = new Map<string, string>();
@@ -273,7 +278,7 @@ export function DailyBoardCoordinator({
         userRole={currentUser.role}
         filters={filters}
         tabCounts={tabCounts}
-        availableTags={availableTags}
+        availableTags={actions.allTags}
         availableResponsibles={availableResponsibles}
         canCreateClient={isAdminRole(currentUser.role) && clients.length > 0}
         createClientDisabled={!canRegister}
@@ -386,13 +391,16 @@ export function DailyBoardCoordinator({
         (filters.viewMode === 'GROUPS_0_9' ? (
           <DigitGroupedList
             clients={filteredClients}
-            periodYm={filters.periodYm}
+            activeTab={filters.activeTab}
+            dueDatesByDigit={actions.dueDatesByDigit}
             userRole={currentUser.role}
             isContingencyOffline={isContingencyOffline}
             showDniColumn={filters.activeTab === 'RENTA_4TA'}
             onLaunchPortal={handleRequestLaunch}
             onOpenClient360={onOpenClient360}
             onReportRejectedKey={handleOpenRejectedAlert}
+            onAssignRuc={actions.openAssignRuc}
+            onNavigateToCampaigns={onNavigateToCampaigns}
           />
         ) : (
           <DynamicClientsTable
@@ -400,9 +408,17 @@ export function DailyBoardCoordinator({
             userRole={currentUser.role}
             isContingencyOffline={isContingencyOffline}
             showDniColumn={filters.activeTab === 'RENTA_4TA'}
+            assignableUsers={actions.assignableUsers}
+            availableTags={actions.allTags}
+            bulkBusy={actions.bulkBusy}
+            bulkError={actions.bulkError}
             onLaunchPortal={handleRequestLaunch}
             onOpenClient360={onOpenClient360}
             onReportRejectedKey={handleOpenRejectedAlert}
+            onAssignRuc={actions.openAssignRuc}
+            onBulkAssign={actions.runBulkAssign}
+            onBulkLifecycle={actions.runBulkLifecycle}
+            onBulkAddTag={actions.runBulkAddTag}
           />
         ))}
 
@@ -475,6 +491,17 @@ export function DailyBoardCoordinator({
           errorMessage={createClientError}
           onSubmit={handleSubmitNewClient}
           onCancel={closeCreateModal}
+        />
+      )}
+
+      {actions.assignRucClient && (
+        <AssignRucModal
+          client={actions.assignRucClient}
+          isOffline={isContingencyOffline}
+          busy={actions.assignRucBusy}
+          errorMessage={actions.assignRucError}
+          onSubmit={actions.submitAssignRuc}
+          onCancel={actions.closeAssignRuc}
         />
       )}
     </div>

@@ -245,6 +245,36 @@ export const UpdateClientLifecycleRequestSchema = z
     path: ['posibleRetorno'],
   });
 
+export const BatchClientLifecycleRequestSchema = z
+  .object({
+    clientIds: z.array(z.string().uuid()).min(1).max(500),
+    newStatus: z.enum(CLIENT_LIFECYCLE_STATUSES),
+    posibleRetorno: z.boolean().default(false),
+    reason: z.string().trim().min(3),
+  })
+  .refine((data) => !data.posibleRetorno || data.newStatus === 'SUSPENDIDO_TEMPORAL', {
+    message: 'posibleRetorno exige estado SUSPENDIDO_TEMPORAL.',
+    path: ['posibleRetorno'],
+  });
+export type BatchClientLifecycleRequest = z.infer<typeof BatchClientLifecycleRequestSchema>;
+
+export const BatchClientTagsRequestSchema = z.object({
+  clientIds: z.array(z.string().uuid()).min(1).max(500),
+  tagName: z.string().trim().min(1).max(60),
+  colorHex: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .optional(),
+});
+export type BatchClientTagsRequest = z.infer<typeof BatchClientTagsRequestSchema>;
+
+export interface ClientTagDto {
+  id: string;
+  name: string;
+  colorHex: string;
+  description?: string | null;
+}
+
 export const VaultEntrySummarySchema = z.object({
   id: z.string().uuid(),
   clientId: z.string().uuid(),

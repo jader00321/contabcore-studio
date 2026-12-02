@@ -1,7 +1,12 @@
 import { LayoutGrid, Lock, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
 import { PLAME_MODES, TAX_REGIMES, type UserRole } from '@contabcore/shared';
-import type { BoardFiltersState, BoardTabId } from '../../hooks/useWorkspaceStore';
+import type {
+  BoardFiltersState,
+  BoardTabId,
+  SuspendedSubStatusFilter,
+} from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import { formatPlameModeLabel } from '../../services/ui-labels';
 
 export interface ResponsibleOption {
   id: string;
@@ -52,7 +57,8 @@ export function BoardFiltersBar({
     filters.sireFilter !== 'ALL' ||
     filters.tag !== 'ALL' ||
     filters.responsibleUserId !== 'ALL' ||
-    filters.posibleRetornoOnly;
+    filters.posibleRetornoOnly ||
+    filters.suspendedSubStatus !== 'ALL';
 
   return (
     <section className="space-y-2.5 rounded-xl border border-slate-300 bg-white p-3">
@@ -195,7 +201,7 @@ export function BoardFiltersBar({
           <option value="WITH_PLAME">Afectos a PLAME</option>
           {PLAME_MODES.map((m) => (
             <option key={m} value={m}>
-              {m}
+              {formatPlameModeLabel(m)}
             </option>
           ))}
         </select>
@@ -245,20 +251,38 @@ export function BoardFiltersBar({
         </select>
 
         {filters.activeTab === 'SUSPENDIDOS' && (
-          <button
-            type="button"
-            data-testid="filter-posible-retorno"
-            aria-pressed={filters.posibleRetornoOnly}
-            onClick={() => onPatchFilters({ posibleRetornoOnly: !filters.posibleRetornoOnly })}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold ${
-              filters.posibleRetornoOnly
-                ? 'border-amber-600 bg-amber-100 text-amber-950'
-                : 'border-dashed border-amber-500 bg-amber-50 text-amber-900 hover:bg-amber-100'
-            }`}
-          >
-            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>Posible Retorno</span>
-          </button>
+          <>
+            <select
+              aria-label="Filtrar por sub-estado"
+              data-testid="filter-suspended-substatus"
+              value={filters.suspendedSubStatus}
+              onChange={(e) =>
+                onPatchFilters({
+                  suspendedSubStatus: e.target.value as SuspendedSubStatusFilter,
+                })
+              }
+              className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
+            >
+              <option value="ALL">Estado: Todos</option>
+              <option value="SUSPENDIDO_TEMPORAL">Suspendido Temporal</option>
+              <option value="BAJA_DEFINITIVA">Baja Definitiva</option>
+              <option value="BAJA_OFICIO">Baja de Oficio</option>
+            </select>
+            <button
+              type="button"
+              data-testid="filter-posible-retorno"
+              aria-pressed={filters.posibleRetornoOnly}
+              onClick={() => onPatchFilters({ posibleRetornoOnly: !filters.posibleRetornoOnly })}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold ${
+                filters.posibleRetornoOnly
+                  ? 'border-amber-600 bg-amber-100 text-amber-950'
+                  : 'border-dashed border-amber-500 bg-amber-50 text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Posible Retorno</span>
+            </button>
+          </>
         )}
 
         {hasSecondaryFilters && (
@@ -272,6 +296,14 @@ export function BoardFiltersBar({
           </button>
         )}
       </div>
+
+      {filters.activeTab === 'ACTIVOS' && (
+        <p data-testid="board-activos-guidance" className="text-[11px] text-slate-600">
+          Activos reúne la totalidad de contribuyentes activos del estudio; use la pestaña{' '}
+          <strong className="font-semibold text-slate-800">Renta 4ta</strong> para filtrar
+          específicamente independientes.
+        </p>
+      )}
     </section>
   );
 }

@@ -10,6 +10,8 @@ import {
 
 export type BoardTabId = 'ACTIVOS' | 'EN_TRAMITE' | 'RENTA_4TA' | 'SUSPENDIDOS';
 export type BoardViewMode = 'GROUPS_0_9' | 'TABLE';
+export type SuspendedSubStatusFilter =
+  'ALL' | 'SUSPENDIDO_TEMPORAL' | 'BAJA_DEFINITIVA' | 'BAJA_OFICIO';
 
 export interface BoardClientItem {
   id: string;
@@ -33,6 +35,8 @@ export interface BoardClientItem {
   semaphoreStatus?: SemaphoreStatus;
   vaultHealthStatus?: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
   availableVaultCodes?: readonly VaultPortalCode[];
+  hasSunatSol?: boolean;
+  sunatSolHealth?: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR' | null;
   activePresence?: {
     userId: string;
     userFullName: string;
@@ -45,6 +49,7 @@ export interface BoardFiltersState {
   activeTab: BoardTabId;
   onlyMyPortfolio: boolean;
   posibleRetornoOnly: boolean;
+  suspendedSubStatus: SuspendedSubStatusFilter;
   search: string;
   regimen: TaxRegime | 'ALL';
   plameFilter: 'ALL' | 'WITH_PLAME' | PlameMode;
@@ -118,6 +123,7 @@ export const createInitialBoardFilters = (): BoardFiltersState => ({
   activeTab: 'ACTIVOS',
   onlyMyPortfolio: false,
   posibleRetornoOnly: false,
+  suspendedSubStatus: 'ALL',
   search: '',
   regimen: 'ALL',
   plameFilter: 'ALL',

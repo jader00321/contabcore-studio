@@ -1,4 +1,4 @@
-import type { UserRole } from '@contabcore/shared';
+import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
 import type { BoardClientItem, BoardFiltersState, BoardTabId } from '../../hooks/useWorkspaceStore';
 
 const MONTH_ABBR = [
@@ -19,19 +19,24 @@ const MONTH_ABBR = [
 export const getClientRowTestId = (client: Pick<BoardClientItem, 'id' | 'ruc'>): string =>
   client.ruc ? `client-row-${client.ruc}` : `client-row-${client.id}`;
 
-/** Calcula etiqueta de fecha de vencimiento SUNAT por periodo AAAA-MM y digito 0..9. */
-export function getDueDateLabelForDigit(periodYm: string, digit: number): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(periodYm);
-  if (!match) return `Dígito ${digit}`;
-  let year = Number(match[1]);
-  let month = Number(match[2]) + 1;
-  if (month > 12) {
-    month = 1;
-    year += 1;
-  }
-  const day = 14 + digit;
-  const abbr = MONTH_ABBR[month - 1] ?? 'Ene';
-  return `${String(day).padStart(2, '0')}-${abbr}-${year}`;
+/** Formatea una fecha oficial ISO AAAA-MM-DD desde sunat_schedules sin fabricar fechas sinteticas. */
+export function formatOfficialDueDateIso(isoDate: string | null | undefined): string | null {
+  if (!isoDate) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) return null;
+  const monthIdx = Number(match[2]) - 1;
+  const abbr = MONTH_ABBR[monthIdx];
+  if (!abbr) return null;
+  return `${match[3]}-${abbr}-${match[1]}`;
+}
+
+/** Clases Tailwind diferenciadas para badge de estado operativo (respetando la paleta corporativa). */
+export function getLifecycleBadgeClass(status: ClientLifecycleStatus): string {
+  if (status === 'ACTIVO') return 'border-emerald-300 bg-emerald-50 text-emerald-900';
+  if (status === 'EN_TRAMITE') return 'border-sky-300 bg-sky-50 text-sky-900';
+  if (status === 'SUSPENDIDO_TEMPORAL') return 'border-amber-300 bg-amber-100 text-amber-950';
+  if (status === 'BAJA_DEFINITIVA') return 'border-red-300 bg-red-100 text-red-900';
+  return 'border-rose-300 bg-rose-100 text-rose-900';
 }
 
 export function matchesBoardTab(client: BoardClientItem, tab: BoardTabId): boolean {
@@ -79,6 +84,13 @@ export function filterBoardClients(
   return clients.filter((c) => {
     if (enforcePortfolio && !c.isAssignedToCurrentUser) return false;
     if (!matchesBoardTab(c, filters.activeTab)) return false;
+    if (
+      filters.activeTab === 'SUSPENDIDOS' &&
+      filters.suspendedSubStatus !== 'ALL' &&
+      c.lifecycleStatus !== filters.suspendedSubStatus
+    ) {
+      return false;
+    }
     if (
       filters.activeTab === 'SUSPENDIDOS' &&
       filters.posibleRetornoOnly &&

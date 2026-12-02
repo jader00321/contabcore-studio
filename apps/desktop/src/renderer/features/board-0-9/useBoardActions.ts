@@ -1,0 +1,271 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
+import {
+  deriveUltimoDigito,
+  useWorkspaceStore,
+  type BoardClientItem,
+} from '../../hooks/useWorkspaceStore';
+import { createDesktopBridge, type DesktopBridge } from '../../services/desktop-bridge';
+import { formatUiErrorMessage } from '../../services/error-messages';
+import type { OperationsBridgeApi } from '../../services/operations-bridge';
+import type { AssignableUserOption } from './DynamicTableBulkBar';
+
+/** Controla carga de cronogramas reales SUNAT, asignacion de RUC y acciones masivas de Tablero 0-9. */
+export function useBoardActions(opts: {
+  userRole: UserRole;
+  periodYm: string;
+  clients: readonly BoardClientItem[];
+  bridge?: DesktopBridge;
+  operationsBridge?: OperationsBridgeApi;
+  onClientsMutated?: () => Promise<void> | void;
+}) {
+  const { userRole, periodYm, clients, bridge, operationsBridge, onClientsMutated } = opts;
+  const activeBridge = useMemo(() => bridge ?? createDesktopBridge(), [bridge]);
+  const isAdmin = userRole === 'SUPERADMIN' || userRole === 'OPERATIONAL_ADMIN';
+
+  const [dueDatesByDigit, setDueDatesByDigit] = useState<Record<number, string>>({});
+  const [remoteUsers, setRemoteUsers] = useState<AssignableUserOption[]>([]);
+  const [remoteTags, setRemoteTags] = useState<string[]>([]);
+  const [assignRucClient, setAssignRucClient] = useState<BoardClientItem | null>(null);
+  const [assignRucBusy, setAssignRucBusy] = useState(false);
+  const [assignRucError, setAssignRucError] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!operationsBridge || userRole === 'TECH_SUPPORT') {
+      setDueDatesByDigit({});
+      return;
+    }
+    const fy = Number(periodYm.slice(0, 4));
+    if (!Number.isInteger(fy)) return;
+    let active = true;
+    void operationsBridge
+      .getSchedulesByYear(fy, { periodYm, scheduleType: 'GENERAL' })
+      .then((rows) => {
+        if (!active) return;
+        const next: Record<number, string> = {};
+        for (const r of rows) {
+          if (r.periodYm === periodYm && r.scheduleType === 'GENERAL') {
+            next[r.ultimoDigito] = r.dueDate;
+          }
+        }
+        setDueDatesByDigit(next);
+      })
+      .catch(() => {
+        if (active) setDueDatesByDigit({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [operationsBridge, periodYm, userRole]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    if (activeBridge.listAssignableUsers) {
+      void activeBridge
+        .listAssignableUsers()
+        .then((users) => {
+          if (!active) return;
+          setRemoteUsers(
+            users
+              .filter((u) => u.isActive && u.role !== 'TECH_SUPPORT')
+              .map((u) => ({ id: u.id, fullName: u.fullName, role: u.role })),
+          );
+        })
+        .catch(() => undefined);
+    }
+    if (activeBridge.listTags) {
+      void activeBridge
+        .listTags()
+        .then((tags) => {
+          if (!active) return;
+          setRemoteTags(tags.map((t) => t.name));
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      active = false;
+    };
+  }, [activeBridge, isAdmin]);
+
+  const assignableUsers = useMemo(() => {
+    const map = new Map<string, AssignableUserOption>();
+    for (const u of remoteUsers) map.set(u.id, u);
+    for (const c of clients) {
+      if (c.assignedUserId && c.assignedUserName && !map.has(c.assignedUserId)) {
+        map.set(c.assignedUserId, { id: c.assignedUserId, fullName: c.assignedUserName });
+      }
+    }
+    return Array.from(map.values());
+  }, [clients, remoteUsers]);
+
+  const allTags = useMemo(() => {
+    const set = new Set<string>(['OMNILIFE']);
+    for (const t of remoteTags) set.add(t);
+    for (const c of clients) {
+      for (const t of c.tags) set.add(t);
+    }
+    return Array.from(set).sort();
+  }, [clients, remoteTags]);
+
+  const openAssignRuc = useCallback((client: BoardClientItem) => {
+    setAssignRucError(null);
+    setAssignRucClient(client);
+  }, []);
+
+  const closeAssignRuc = useCallback(() => {
+    setAssignRucError(null);
+    setAssignRucClient(null);
+  }, []);
+
+  const submitAssignRuc = useCallback(
+    async (payload: { ruc: string; activateFromTramite: boolean }) => {
+      if (!assignRucClient) return;
+      setAssignRucBusy(true);
+      setAssignRucError(null);
+      try {
+        const updated = await (activeBridge.assignClientRuc?.({
+          clientId: assignRucClient.id,
+          ruc: payload.ruc,
+          activateFromTramite: payload.activateFromTramite,
+        }) ?? Promise.resolve<Record<string, unknown>>({ ruc: payload.ruc }));
+        const nextStatus = ((typeof updated.lifecycle_status === 'string'
+          ? updated.lifecycle_status
+          : null) ??
+          (payload.activateFromTramite && assignRucClient.lifecycleStatus === 'EN_TRAMITE'
+            ? 'ACTIVO'
+            : assignRucClient.lifecycleStatus)) as ClientLifecycleStatus;
+        useWorkspaceStore.getState().updateClientRecord(assignRucClient.id, {
+          ruc: payload.ruc,
+          ultimoDigito: deriveUltimoDigito(payload.ruc),
+          lifecycleStatus: nextStatus,
+          ...(nextStatus === 'ACTIVO' ? { posibleRetorno: false } : {}),
+        });
+        setAssignRucClient(null);
+        await onClientsMutated?.();
+      } catch (err) {
+        setAssignRucError(formatUiErrorMessage(err, 'No se pudo asignar el RUC al contribuyente.'));
+      } finally {
+        setAssignRucBusy(false);
+      }
+    },
+    [activeBridge, assignRucClient, onClientsMutated],
+  );
+
+  const runBulkAssign = useCallback(
+    async (clientIds: string[], userId: string): Promise<boolean> => {
+      setBulkBusy(true);
+      setBulkError(null);
+      try {
+        await activeBridge.assignClientsBatch?.({ clientIds, userId, replacePrimary: true });
+        const userLabel = assignableUsers.find((u) => u.id === userId)?.fullName ?? null;
+        const idSet = new Set(clientIds);
+        const current = useWorkspaceStore.getState().clients;
+        useWorkspaceStore.getState().setClients(
+          current.map((c) =>
+            idSet.has(c.id)
+              ? {
+                  ...c,
+                  assignedUserId: userId,
+                  ...(userLabel ? { assignedUserName: userLabel } : {}),
+                }
+              : c,
+          ),
+        );
+        await onClientsMutated?.();
+        return true;
+      } catch (err) {
+        setBulkError(formatUiErrorMessage(err, 'No se pudo asignar el responsable masivamente.'));
+        return false;
+      } finally {
+        setBulkBusy(false);
+      }
+    },
+    [activeBridge, assignableUsers, onClientsMutated],
+  );
+
+  const runBulkLifecycle = useCallback(
+    async (
+      clientIds: string[],
+      payload: { newStatus: ClientLifecycleStatus; posibleRetorno: boolean; reason: string },
+    ): Promise<boolean> => {
+      setBulkBusy(true);
+      setBulkError(null);
+      try {
+        await activeBridge.updateClientsLifecycleBatch?.({ clientIds, ...payload });
+        const idSet = new Set(clientIds);
+        const current = useWorkspaceStore.getState().clients;
+        useWorkspaceStore.getState().setClients(
+          current.map((c) =>
+            idSet.has(c.id)
+              ? {
+                  ...c,
+                  lifecycleStatus: payload.newStatus,
+                  posibleRetorno:
+                    payload.newStatus === 'SUSPENDIDO_TEMPORAL' ? payload.posibleRetorno : false,
+                }
+              : c,
+          ),
+        );
+        await onClientsMutated?.();
+        return true;
+      } catch (err) {
+        setBulkError(formatUiErrorMessage(err, 'No se pudo cambiar el estado masivamente.'));
+        return false;
+      } finally {
+        setBulkBusy(false);
+      }
+    },
+    [activeBridge, onClientsMutated],
+  );
+
+  const runBulkAddTag = useCallback(
+    async (clientIds: string[], tagName: string): Promise<boolean> => {
+      setBulkBusy(true);
+      setBulkError(null);
+      try {
+        const res = await activeBridge.addTagToClientsBatch?.({ clientIds, tagName });
+        const resolvedTag = res?.tag?.name ?? tagName.trim();
+        const idSet = new Set(clientIds);
+        const current = useWorkspaceStore.getState().clients;
+        useWorkspaceStore
+          .getState()
+          .setClients(
+            current.map((c) =>
+              idSet.has(c.id) && !c.tags.includes(resolvedTag)
+                ? { ...c, tags: [...c.tags, resolvedTag] }
+                : c,
+            ),
+          );
+        setRemoteTags((prev) => (prev.includes(resolvedTag) ? prev : [...prev, resolvedTag]));
+        await onClientsMutated?.();
+        return true;
+      } catch (err) {
+        setBulkError(formatUiErrorMessage(err, 'No se pudo agregar la etiqueta masivamente.'));
+        return false;
+      } finally {
+        setBulkBusy(false);
+      }
+    },
+    [activeBridge, onClientsMutated],
+  );
+
+  return {
+    dueDatesByDigit,
+    assignableUsers,
+    allTags,
+    assignRucClient,
+    assignRucBusy,
+    assignRucError,
+    bulkBusy,
+    bulkError,
+    openAssignRuc,
+    closeAssignRuc,
+    submitAssignRuc,
+    runBulkAssign,
+    runBulkLifecycle,
+    runBulkAddTag,
+  };
+}

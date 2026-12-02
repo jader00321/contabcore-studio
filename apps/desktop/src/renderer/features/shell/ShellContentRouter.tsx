@@ -79,6 +79,7 @@ export function ShellContentRouter({
         onLaunchClientPortal={onLaunchClientPortal}
         onOpenClient360={(c) => onOpenClient360(c.id, 'summary')}
         onNavigateToImporter={() => onSelectRoute('importer')}
+        onNavigateToCampaigns={() => onSelectRoute('campaigns')}
         onClientCreated={onClientsImported}
       />
     );

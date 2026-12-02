@@ -105,6 +105,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           patch.activeTab && patch.activeTab !== 'SUSPENDIDOS'
             ? false
             : (patch.posibleRetornoOnly ?? s.filters.posibleRetornoOnly),
+        suspendedSubStatus:
+          patch.activeTab && patch.activeTab !== 'SUSPENDIDOS'
+            ? 'ALL'
+            : (patch.suspendedSubStatus ?? s.filters.suspendedSubStatus),
       },
     })),
 
@@ -177,13 +181,28 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           ? 'OK'
           : 'SIN_VERIFICAR';
       const prevDetail = s.client360Details[clientId] ?? createEmptyClient360Bundle();
+      const targetClient = s.clients.find((c) => c.id === clientId);
+      const allowDni = targetClient?.regimen === '4TA';
+      const solEntries = entriesCopy.filter(
+        (v) => v.portalCode === 'SUNAT_SOL' || (allowDni && v.portalCode === 'SUNAT_DNI'),
+      );
+      const hasSunatSol = solEntries.length > 0;
+      const sunatSolHealth: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR' | null = !hasSunatSol
+        ? null
+        : solEntries.some((v) => v.healthStatus === 'RECHAZADA')
+          ? 'RECHAZADA'
+          : solEntries.some((v) => v.healthStatus === 'OK')
+            ? 'OK'
+            : 'SIN_VERIFICAR';
       return {
         client360Details: {
           ...s.client360Details,
           [clientId]: { ...prevDetail, vaultEntries: entriesCopy },
         },
         clients: s.clients.map((c) =>
-          c.id === clientId ? { ...c, vaultHealthStatus, availableVaultCodes } : c,
+          c.id === clientId
+            ? { ...c, vaultHealthStatus, availableVaultCodes, hasSunatSol, sunatSolHealth }
+            : c,
         ),
         tabs: s.tabs.map((t) => {
           if (t.clientId !== clientId) return t;

@@ -1,6 +1,7 @@
 import type { ClientLifecycleStatus, TempPassDuration, VaultPortalCode } from '@contabcore/shared';
 import type {
   AuthUserProfile,
+  ClientTagDto,
   CreateClientRequest,
   TempPassStatus,
   TempPassSummary,
@@ -427,6 +428,35 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   listImportTemplates: () => Promise<ImportTemplateRecord[]>;
   saveImportTemplate: (i: SaveImportTemplateInput) => Promise<ImportTemplateRecord>;
   loadClientsRaw: () => Promise<{ items: Record<string, unknown>[]; total: number }>;
+  listTags?: () => Promise<ClientTagDto[]>;
+  listAssignableUsers?: () => Promise<
+    Array<{ id: string; fullName: string; role: string; isActive: boolean }>
+  >;
+  assignClientRuc?: (p: {
+    clientId: string;
+    ruc: string;
+    activateFromTramite?: boolean;
+  }) => Promise<Record<string, unknown>>;
+  assignClientsBatch?: (p: {
+    clientIds: string[];
+    userId: string;
+    replacePrimary?: boolean;
+  }) => Promise<{ assignedCount: number; userId: string }>;
+  updateClientsLifecycleBatch?: (p: {
+    clientIds: string[];
+    newStatus: ClientLifecycleStatus;
+    posibleRetorno: boolean;
+    reason: string;
+  }) => Promise<{
+    updatedCount: number;
+    newStatus: ClientLifecycleStatus;
+    posibleRetorno: boolean;
+    updatedClientIds: string[];
+  }>;
+  addTagToClientsBatch?: (p: {
+    clientIds: string[];
+    tagName: string;
+  }) => Promise<{ tag: ClientTagDto; taggedCount: number; clientIds: string[] }>;
   loadClientDetailRaw: (clientId: string) => Promise<ClientDetailPayloadDto | null>;
   updateClientSummary: (
     id: string,

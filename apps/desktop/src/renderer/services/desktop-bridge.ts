@@ -1,5 +1,6 @@
 import type {
   AuthUserProfile,
+  ClientTagDto,
   CreateClientRequest,
   TempPassSummary,
 } from '@contabcore/shared/contracts/api';
@@ -309,6 +310,56 @@ export function createDesktopBridge(
         : fb.buildFallbackSaveTemplate(i),
     loadClientsRaw: async () =>
       live() ? tr.request('GET', '/api/v1/clients?limit=500') : { items: [], total: 0 },
+    listTags: async () =>
+      live()
+        ? ((await tr.request<{ items: ClientTagDto[] }>('GET', '/api/v1/tags')).items ?? [])
+        : [],
+    listAssignableUsers: async () =>
+      live()
+        ? ((
+            await tr.request<{
+              items: Array<{ id: string; fullName: string; role: string; isActive: boolean }>;
+            }>('GET', '/api/v1/users')
+          ).items ?? [])
+        : [],
+    assignClientRuc: async (p) =>
+      live()
+        ? tr.request<Record<string, unknown>>('PATCH', `/api/v1/clients/${enc(p.clientId)}`, {
+            ruc: p.ruc,
+            activateFromTramite: p.activateFromTramite,
+          })
+        : {
+            id: p.clientId,
+            ruc: p.ruc,
+            ultimo_digito: Number(p.ruc[10]),
+            ...(p.activateFromTramite ? { lifecycle_status: 'ACTIVO', posible_retorno: 0 } : {}),
+          },
+    assignClientsBatch: async (p) =>
+      live()
+        ? tr.request('POST', '/api/v1/clients/assign', {
+            clientIds: p.clientIds,
+            userId: p.userId,
+            assignmentRole: 'PRIMARY_ACCOUNTANT',
+            replacePrimary: p.replacePrimary ?? true,
+          })
+        : { assignedCount: p.clientIds.length, userId: p.userId },
+    updateClientsLifecycleBatch: async (p) =>
+      live()
+        ? tr.request('POST', '/api/v1/clients/batch-lifecycle', p)
+        : {
+            updatedCount: p.clientIds.length,
+            newStatus: p.newStatus,
+            posibleRetorno: p.newStatus === 'SUSPENDIDO_TEMPORAL' && p.posibleRetorno,
+            updatedClientIds: p.clientIds,
+          },
+    addTagToClientsBatch: async (p) =>
+      live()
+        ? tr.request('POST', '/api/v1/clients/batch-tags', p)
+        : {
+            tag: { id: `tag-${Date.now()}`, name: p.tagName.trim(), colorHex: '#1E40AF' },
+            taggedCount: p.clientIds.length,
+            clientIds: p.clientIds,
+          },
     loadClientDetailRaw: async (id) => {
       if (!live()) return null;
       const c = enc(id);
