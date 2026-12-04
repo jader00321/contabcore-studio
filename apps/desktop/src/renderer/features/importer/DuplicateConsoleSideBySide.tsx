@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, GitMerge } from 'lucide-react';
 import {
   formatClientStatusLabel,
+  formatPlameModeLabel,
   formatTaxRegimeLabel,
   formatVaultPortalLabel,
   resolveHexColorLabel,
@@ -102,6 +103,7 @@ const fmtField = (rec: DuplicateSideBySideRecord, key: keyof DuplicateSideBySide
   if (key === 'vaultSummary') return fmtVault(rec.vaultSummary);
   if (key === 'lifecycleStatus') return formatClientStatusLabel(rec.lifecycleStatus);
   if (key === 'regimen') return formatTaxRegimeLabel(rec.regimen);
+  if (key === 'plameMode') return formatPlameModeLabel(rec.plameMode);
   if (key === 'tags') return rec.tags.join(', ') || '(Ninguna)';
   if (typeof rec[key] === 'boolean') return rec[key] ? 'Sí' : 'No';
   return rec[key] === null ? '(Vacío)' : String(rec[key]);
@@ -235,9 +237,15 @@ export function DuplicateConsoleSideBySide({
   const originA = active ? extractOriginAndColor(active.sideA) : null;
   const originB = active ? extractOriginAndColor(active.sideB) : null;
 
+  const visibleButtons = active
+    ? BTNS.filter(
+        ([act]) => !(act === 'UPSERT_ACTUALIZAR_EXISTENTE' && active.sourceKind === 'INTRA_FILE'),
+      )
+    : BTNS;
+
   return (
-    <div data-testid="importer-dup-console" className="grid gap-4 lg:grid-cols-12">
-      <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 lg:col-span-4">
+    <div data-testid="importer-dup-console" className="grid min-w-0 gap-4 lg:grid-cols-12">
+      <div className="min-w-0 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 lg:col-span-4">
         <p className="text-xs font-bold text-slate-800">
           Cola de Duplicados ({pendingCount} pendientes / {groups.length})
         </p>
@@ -267,7 +275,7 @@ export function DuplicateConsoleSideBySide({
       </div>
 
       {active && originA && originB && (
-        <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 lg:col-span-8">
+        <div className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white p-4 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 text-xs">
             <div>
               <span className="tabular-fiscal font-bold text-slate-900">RUC: {active.ruc}</span>
@@ -325,11 +333,19 @@ export function DuplicateConsoleSideBySide({
             </div>
           )}
 
+          <p
+            data-testid="importer-dup-merge-guide"
+            className="rounded-lg border border-brand-border bg-brand-soft px-2.5 py-1.5 text-[11px] font-medium text-brand-text"
+          >
+            Fusionar Inteligente (Recomendado): Une el mejor nombre, el estado más reciente y todas
+            las claves sin perder ningún dato.
+          </p>
+
           <div
             data-testid="importer-dup-sticky-actions"
             className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-slate-200 bg-white pb-2 pt-1"
           >
-            {BTNS.map(([act, label, testId, tooltip]) => {
+            {visibleButtons.map(([act, label, testId, tooltip]) => {
               const sel = activeAction === act;
               const cls = sel
                 ? 'bg-brand text-white border-brand'

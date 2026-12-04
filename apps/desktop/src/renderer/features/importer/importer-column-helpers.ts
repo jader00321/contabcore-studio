@@ -44,8 +44,8 @@ export const MAPPING_OPTION_GROUPS: ReadonlyArray<MappingOptionGroup> = [
       ['ruc', 'RUC'],
       ['razon_social', 'Razón Social'],
       ['nombre_comercial', 'Nombre Comercial'],
-      ['dni_titular', 'DNI Titular'],
-      ['ultimo_digito_ignored', 'Último Dígito SUNAT'],
+      ['dni_titular', 'DNI del Titular / Representante'],
+      ['ultimo_digito_ignored', 'Último Dígito del RUC (calculado automáticamente)'],
     ],
   },
   {
@@ -77,12 +77,12 @@ export const MAPPING_OPTION_GROUPS: ReadonlyArray<MappingOptionGroup> = [
       ['telefono', 'Teléfono'],
       ['direccion', 'Dirección'],
       ['cuentas_bancarias', 'Cuentas Bancarias'],
-      ['observations_overloaded', 'Observaciones / Etiquetas'],
+      ['observations_overloaded', 'Observaciones y notas del cliente'],
     ],
   },
   {
     label: 'Acciones Especiales',
-    options: [['ignore', 'Ignorar']],
+    options: [['ignore', 'No importar esta columna']],
   },
 ];
 
@@ -101,7 +101,7 @@ const SIMPLE_HEADER_RULES: ReadonlyArray<[RegExp, ImpliedTargetField, number]> =
   [/ACREDIT.*MYPE|\bMYPE\b/, 'acreditacion_mype_fecha', 0.95],
   [/\bPDT\s*710\b/, 'pdt_710_estado', 0.95],
   [/RENTA\s*ANUAL/, 'renta_anual_monto', 0.94],
-  [/BENEFICIARIO\s*FINAL/, 'beneficiario_final', 0.95],
+  [/BENEFICIARIO(?:\s*>\s*|\s+)FINAL|\bBENEF\.\s*FINAL\b/, 'beneficiario_final', 0.95],
   [/\bFRACC(?:\.|IONAMIENTO)?\b/, 'fraccionamiento_info', 0.94],
   [/\bPRICO\b/, 'es_prico', 0.94],
   [

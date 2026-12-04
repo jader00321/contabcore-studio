@@ -7,9 +7,9 @@ import {
   LayoutGrid,
   Loader2,
   Palette,
-  RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { DesktopBridge } from '../../services/desktop-bridge';
@@ -46,10 +46,10 @@ export interface ImportWizardCoordinatorProps {
 }
 
 const STEPS = [
-  [1, 'Hojas y Cabeceras', FileSpreadsheet],
-  [2, 'Colores y Divisores', Palette],
-  [3, 'Mapeo y Plantillas', Columns3],
-  [4, 'Revisión Final y Duplicados', ShieldCheck],
+  [1, 'Hojas y Títulos', FileSpreadsheet],
+  [2, 'Colores y Secciones', Palette],
+  [3, 'Columnas del Excel', Columns3],
+  [4, 'Revisión Final', ShieldCheck],
 ] as const;
 const PRI =
   'cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white';
@@ -219,7 +219,7 @@ export function ImportWizardCoordinator({
   const needsDiscardConfirm = hasPendingWizardDraftChanges(work, st.step);
 
   return (
-    <div data-testid="importer-wizard-root" className="space-y-4">
+    <div data-testid="importer-wizard-root" className="flex min-w-0 flex-col gap-4 pb-8">
       <ol
         data-testid="importer-step-indicator"
         className={`grid grid-cols-2 gap-2 p-3 sm:grid-cols-4 ${CARD}`}
@@ -236,7 +236,7 @@ export function ImportWizardCoordinator({
             <li
               key={id}
               data-step-active={active ? 'true' : 'false'}
-              className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold ${cls}`}
+              className={`flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold ${cls}`}
             >
               <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span className="truncate">
@@ -250,27 +250,37 @@ export function ImportWizardCoordinator({
       {st.phase === 'wizard' && work.inspection && (
         <div
           data-testid="importer-active-draft-bar"
-          className={`space-y-2 px-3 py-2 text-xs ${CARD}`}
+          className={`min-w-0 space-y-2 px-3 py-2.5 text-xs ${CARD}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-slate-700">
-              <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                Borrador en curso
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-slate-700">
+              <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-700" strokeWidth={1.75} />
+              <span className="min-w-0 break-words font-semibold text-slate-900">
+                {work.inspection.fileName}
               </span>
-              <span className="font-semibold text-slate-900">{work.inspection.fileName}</span>
-              <span className="tabular-fiscal text-slate-500">· Paso {st.step} de 4</span>
+              <span className="tabular-fiscal text-slate-600">
+                · {work.inspection.sheetCount}{' '}
+                {work.inspection.sheetCount === 1 ? 'hoja detectada' : 'hojas detectadas'} · Paso{' '}
+                {st.step} de 4
+              </span>
+              {needsDiscardConfirm && (
+                <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                  Borrador en curso
+                </span>
+              )}
             </div>
             <button
               type="button"
               data-testid="importer-discard-draft-btn"
+              title="Cambiar archivo o descartar el borrador actual"
               onClick={() =>
                 !needsDiscardConfirm
                   ? (setConfirmDiscardOpen(false), st.resetWizard())
                   : setConfirmDiscardOpen((v) => !v)
               }
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Descartar e importar otro archivo
+              <Upload className="h-3.5 w-3.5" /> Cambiar archivo
             </button>
           </div>
           {confirmDiscardOpen && (

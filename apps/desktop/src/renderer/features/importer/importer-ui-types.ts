@@ -80,6 +80,7 @@ export interface SheetInspectionReport {
     values: string[];
     fillHex: string | null;
     fillFamily: FillColorFamily;
+    isSubHeaderRow?: boolean;
   }>;
   columns: ColumnMappingRule[];
   colorPalette: Array<{
@@ -186,6 +187,7 @@ export interface PendingRucRowReport {
   sheetName: string;
   rowNumber: number;
   razonSocial: string;
+  rowSnippet?: string | null;
   sourceSheet: 'PRINCIPAL' | 'EN_TRAMITE' | 'RTA_4TA' | 'OTRO_ESTUDIO';
   reason: 'MISSING' | 'INVALID_MOD11';
   rawRucValue?: string | null;

@@ -97,16 +97,39 @@ export function resolveColorHex(fill: ExcelJS.Fill | undefined): string | null {
 
 export function classifyHexColor(hex: string | null): FillColorFamily {
   if (!hex || hex === '#FFFFFF' || hex === '#000000') return 'NONE';
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
+  const clean = hex.replace(/^#/, '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 'OTHER';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
   if (r >= 248 && g >= 248 && b >= 248) return 'NONE';
-  if (r >= 170 && g <= 95 && b <= 95 && r - g >= 75) return 'RED';
-  if (r >= 190 && g >= 165 && b <= 170) return 'YELLOW';
-  if (r >= 200 && g >= 100 && g < 165 && b <= 95) return 'ORANGE';
-  if (g >= 145 && r <= 185 && g > r + 15 && g > b + 15) return 'GREEN';
-  if (b >= 150 && b > r + 35) return 'BLUE';
-  if (Math.abs(r - g) < 18 && Math.abs(g - b) < 18) return 'GRAY';
+  if (Math.max(r, g, b) - Math.min(r, g, b) <= 16) return 'GRAY';
+  if (
+    (r >= 170 && g <= 95 && b <= 95 && r - g >= 75) ||
+    (r >= 200 && r - g >= 28 && Math.abs(g - b) <= 22 && b >= g - 12)
+  ) {
+    return 'RED';
+  }
+  if (
+    (r >= 200 && g >= 100 && g < 165 && b <= 95) ||
+    (r >= 220 &&
+      g >= 145 &&
+      g < 235 &&
+      b >= 110 &&
+      b < g - 8 &&
+      r - b >= 30 &&
+      r - g >= (g - b) * 0.7)
+  ) {
+    return 'ORANGE';
+  }
+  if (g >= 140 && g > r + 6 && g > b + 10) return 'GREEN';
+  if (
+    (r >= 190 && g >= 165 && b <= 170 && r >= g - 6) ||
+    (r >= 225 && g >= 210 && b <= 218 && g - b >= 20 && r >= g - 6 && r - g <= 25)
+  ) {
+    return 'YELLOW';
+  }
+  if (b >= 150 && b > r + 18 && b >= g) return 'BLUE';
   return 'OTHER';
 }
 

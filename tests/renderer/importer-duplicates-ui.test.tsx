@@ -322,12 +322,14 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
 
     expect(await screen.findByTestId('importer-step-2')).toBeInTheDocument();
     click('importer-ignore-colors-checkbox');
+    click('importer-divider-toggle-btn');
     setVal('importer-divider-input', 'INACTIVOS HISTORICOS');
     click('importer-next-btn');
 
     expect(await screen.findByTestId('importer-step-3')).toBeInTheDocument();
     expect(container.innerHTML).not.toContain(SECRET_PLAIN);
     expect(container.innerHTML).toContain('••••••');
+    click('importer-optional-tools-toggle');
     click('importer-add-custom-field-btn');
     setVal('importer-custom-field-label', 'Sector Economico');
     setVal('importer-custom-field-type', 'SELECT');
@@ -382,6 +384,8 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
     expect(container.innerHTML).toContain('Presente — Cifrada al grabar');
     expect(screen.getByTestId('importer-dup-color-chip-a')).toHaveTextContent('Amarillo');
     expect(screen.getByTestId('importer-dup-console')).not.toHaveTextContent('[#FFFF00]');
+    expect(screen.queryByTestId('importer-dup-btn-upsert')).toBeNull();
+    click(`importer-dup-item-${fixture.duplicateGroups[19]!.ruc}`);
     expect(screen.getByTestId('importer-dup-btn-upsert')).toBeInTheDocument();
     expect(screen.getByTestId('importer-dup-btn-omit')).toBeInTheDocument();
 
@@ -511,6 +515,7 @@ describe('F1-S8 Pantalla 4 Wizard Importador 4 Pasos y Consola de Duplicados', (
     fireEvent.drop(dropzone, { dataTransfer: { files: [validFile] } });
     expect(await screen.findByTestId('importer-step-1')).toBeInTheDocument();
 
+    click('importer-manual-adjust-toggle');
     setVal('importer-header-row-select', '9');
     expect(screen.getByTestId('importer-header-span-badge')).toHaveTextContent('Filas 9-10');
     await waitFor(() =>

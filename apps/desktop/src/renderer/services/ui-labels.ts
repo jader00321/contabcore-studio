@@ -323,28 +323,106 @@ export function formatSunatScheduleTypeLabel(scheduleType: string): string {
 /** Formatea en singular/plural correcto el botón de columnas vacías del Paso 3. */
 export function formatEmptyColumnsToggleLabel(count: number, expanded: boolean): string {
   const noun = count === 1 ? '1 columna vacía' : `${count} columnas vacías`;
-  return expanded ? `Ocultar ${noun} sin datos` : `Mostrar ${noun} sin datos (COL_XX)`;
+  return expanded ? `Ocultar ${noun} sin datos` : `Mostrar ${noun} sin datos`;
 }
 
-/** Resuelve un nombre legible en español para un color hexadecimal de Excel. */
+const EXACT_HEX_COLOR_LABELS: Readonly<Record<string, string>> = {
+  FFFF00: 'Amarillo',
+  FFF2CC: 'Amarillo suave',
+  FFFFCC: 'Amarillo claro',
+  FFE699: 'Amarillo cálido',
+  FF0000: 'Rojo',
+  F4CCCC: 'Rojo suave',
+  FADBD8: 'Rojo claro',
+  E2EFD9: 'Verde claro',
+  E2EFDA: 'Verde claro',
+  D9EAD3: 'Verde menta',
+  C6E0B4: 'Verde medio',
+  A9D08E: 'Verde oliva',
+  '00B050': 'Verde intenso',
+  '66FF66': 'Verde intenso',
+  D9E1F2: 'Celeste',
+  DDEBF7: 'Celeste',
+  B4C6E7: 'Azul suave',
+  '8EA9DB': 'Azul medio',
+  '0070C0': 'Azul intenso',
+  FCE4D6: 'Naranja suave',
+  F8CBAD: 'Naranja suave',
+  F4B084: 'Naranja medio',
+  F79646: 'Naranja',
+  D9D9D9: 'Gris',
+  DADADA: 'Gris',
+  EDEDED: 'Gris',
+  BFBFBF: 'Gris medio',
+  A6A6A6: 'Gris oscuro',
+};
+
+/** Resuelve un nombre legible y diferenciado en español para un color hexadecimal de Excel. */
 export function resolveHexColorLabel(
   hex: string | null | undefined,
   family?: string | null,
 ): string {
-  if (family && family !== 'OTHER' && COLOR_FAMILY_LABELS[family]) {
-    if (family !== 'NONE' || !hex) return COLOR_FAMILY_LABELS[family]!;
+  const clean = (hex ?? '').replace(/^#/, '').trim().toUpperCase();
+  if (/^[0-9A-F]{6}$/.test(clean)) {
+    const exact = EXACT_HEX_COLOR_LABELS[clean];
+    if (exact) return exact;
+    const r = Number.parseInt(clean.slice(0, 2), 16);
+    const g = Number.parseInt(clean.slice(2, 4), 16);
+    const b = Number.parseInt(clean.slice(4, 6), 16);
+    if (r >= 248 && g >= 248 && b >= 248) return 'Sin relleno';
+    if (Math.max(r, g, b) - Math.min(r, g, b) <= 16) {
+      const avg = (r + g + b) / 3;
+      return avg >= 220 ? 'Gris claro' : avg >= 170 ? 'Gris' : 'Gris oscuro';
+    }
+    if (r >= 170 && g <= 95 && b <= 95 && r - g >= 75) return 'Rojo';
+    if (r >= 200 && r - g >= 25 && Math.abs(g - b) <= 22 && b >= g - 12) return 'Rojo suave';
+    if (r >= 200 && g >= 100 && g < 165 && b <= 95) return 'Naranja';
+    if (r >= 220 && g >= 145 && g < 235 && b >= 105 && r - b >= 30 && r - g >= (g - b) * 0.7) {
+      return 'Naranja suave';
+    }
+    if (g >= 140 && g > r + 6 && g > b + 10) {
+      if (r >= 210) return 'Verde claro';
+      if (r >= 180) return 'Verde medio';
+      if (g - r >= 70 && b <= 115) return 'Verde intenso';
+      return 'Verde';
+    }
+    if (r >= 190 && g >= 165 && b <= 170 && r >= g - 6) return 'Amarillo';
+    if (r >= 220 && g >= 205 && b <= 220 && g - b >= 18 && r >= g - 6) return 'Amarillo suave';
+    if (b >= 150 && b > r + 18 && b >= g) {
+      return (r + g) / 2 >= 205 ? 'Celeste' : 'Azul';
+    }
+    if (r > g + 18 && b > g + 18) {
+      return (r + b) / 2 >= 205 ? 'Lila suave' : 'Morado';
+    }
+    const avg = (r + g + b) / 3;
+    return avg >= 215 ? 'Tono claro suave' : avg >= 155 ? 'Tono medio suave' : 'Tono oscuro';
   }
-  const clean = (hex ?? '').replace(/^#/, '').trim();
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 'Otro tono';
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  if (r >= 245 && g >= 245 && b >= 245) return 'Sin relleno';
-  if (Math.max(r, g, b) - Math.min(r, g, b) <= 18) return 'Gris';
-  if (r > 180 && g < 110 && b < 110) return 'Rojo';
-  if (r > 200 && g > 185 && b < 145) return 'Amarillo';
-  if (r > 200 && g >= 110 && g <= 185 && b < 110) return 'Naranja';
-  if (g >= r && g >= b && g > 120) return 'Verde';
-  if (b > r + 20 && b > 130) return 'Azul';
-  return 'Otro tono';
+  if (family && COLOR_FAMILY_LABELS[family]) return COLOR_FAMILY_LABELS[family]!;
+  return 'Tono claro suave';
+}
+
+/** Construye etiquetas humanas únicas para cada tono de una paleta Excel sin exponer códigos hex. */
+export function buildPaletteColorLabels(
+  items: ReadonlyArray<{ hex: string; family?: string | null }>,
+): Record<string, string> {
+  const baseLabels = items.map((item) => ({
+    hex: item.hex,
+    label: resolveHexColorLabel(item.hex, item.family),
+  }));
+  const counts = new Map<string, number>();
+  for (const item of baseLabels) {
+    counts.set(item.label, (counts.get(item.label) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  const out: Record<string, string> = {};
+  for (const item of baseLabels) {
+    if ((counts.get(item.label) ?? 0) <= 1) {
+      out[item.hex] = item.label;
+      continue;
+    }
+    const idx = (seen.get(item.label) ?? 0) + 1;
+    seen.set(item.label, idx);
+    out[item.hex] = idx === 1 ? item.label : `${item.label} (tono ${idx})`;
+  }
+  return out;
 }

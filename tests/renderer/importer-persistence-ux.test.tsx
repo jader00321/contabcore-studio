@@ -236,6 +236,7 @@ describe('UAT-07B Persistencia Zustand entre pestañas y UX universal Pasos 1-4'
     fireEvent.click(await screen.findByTestId('importer-select-file-btn'));
 
     expect(await screen.findByTestId('importer-step-1')).toBeInTheDocument();
+    clk('importer-manual-adjust-toggle');
     clk('importer-template-infotip');
     expect(screen.getByRole('tooltip')).toHaveTextContent('Detección automática');
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -262,7 +263,7 @@ describe('UAT-07B Persistencia Zustand entre pestañas y UX universal Pasos 1-4'
       'Banco de la Nación Detracciones — Usuario',
     );
     expect(has('importer-empty-cols-toggle')).toHaveTextContent(
-      'Mostrar 1 columna vacía sin datos (COL_XX)',
+      'Mostrar 1 columna vacía sin datos',
     );
     clk('importer-empty-cols-toggle');
     expect(has('importer-empty-cols-toggle')).toHaveTextContent(

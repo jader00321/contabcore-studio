@@ -455,5 +455,97 @@ export async function reinspectWorkbookHeader(
   return fresh.sheets.length > 0 ? fresh : null;
 }
 
+/** Construye el mensaje de tranquilidad para Paso 1 cuando hojas y títulos fueron detectados sin alertas. */
+export function buildStep1TranquilityBanner(sheets: readonly SheetInspectionReport[]): {
+  ready: boolean;
+  message: string;
+} {
+  const count = sheets.length;
+  const hasAlert =
+    count === 0 || sheets.some((s) => s.columns.length === 0 || s.headerRowIndex < 1);
+  if (hasAlert) {
+    return {
+      ready: false,
+      message:
+        'Revisa en qué fila empiezan los títulos de tus columnas usando "Ajustar manualmente (opcional)".',
+    };
+  }
+  const noun = count === 1 ? '1 hoja' : `${count} hojas`;
+  return {
+    ready: true,
+    message: `Listo. Detectamos ${noun} y sus títulos automáticamente. Verifica que las empresas aparezcan debajo de la franja verde y continúa.`,
+  };
+}
+
+/** Calcula el banner de tranquilidad para Paso 3 y el indicador Listo/Revisar por hoja. */
+export function buildStep3StatusSummary(
+  totalCollisions: number,
+  sheetCollisionCount: number,
+): {
+  bannerReady: boolean;
+  bannerMessage: string;
+  sheetReady: boolean;
+  sheetBadgeLabel: 'Listo' | 'Revisar';
+} {
+  const sheetReady = sheetCollisionCount === 0;
+  const bannerReady = totalCollisions === 0;
+  return {
+    bannerReady,
+    bannerMessage: bannerReady
+      ? 'Todas tus columnas fueron reconocidas sin conflictos. Solo cambia una fila si deseas enviar esa columna a otro campo; si la asignación se ve bien, continúa.'
+      : 'Detectamos columnas repetidas apuntando al mismo campo. Corrige las filas resaltadas en rojo para habilitar la revisión final.',
+    sheetReady,
+    sheetBadgeLabel: sheetReady ? 'Listo' : 'Revisar',
+  };
+}
+
+export interface Step4SummaryModel {
+  readyTotalCount: number;
+  newClientsCount: number;
+  updateClientsCount: number;
+  unresolvedDuplicatesCount: number;
+  duplicatesDetected: number;
+  unresolvedRucsCount: number;
+  pendingRucTotal: number;
+  dniAlertsCount: number;
+  formulaAlertsCount: number;
+  autoCleanTotalCount: number;
+  autoCleanItems: ReadonlyArray<{ label: string; count: number }>;
+}
+
+/** Resume las métricas del Dry-Run en 3 tarjetas limpias más detalle desplegable de limpieza automática. */
+export function buildStep4SummaryModel(
+  report: DryRunReport,
+  unresolvedDuplicatesCount: number,
+  unresolvedRucsCount: number,
+): Step4SummaryModel {
+  const m = report.metrics;
+  const formulaAlertsCount = report.warnings.filter(
+    (w) => w.code === 'FORMULA_ERROR_DISCARDED',
+  ).length;
+  const dniAlertsCount = report.warnings.filter(
+    (w) => w.code === 'DNI_MISSING_LEADING_ZERO_7',
+  ).length;
+  const autoCleanItems = [
+    { label: 'Comentarios rescatados', count: m.commentsRescued },
+    { label: 'Espacios limpios', count: m.spacesTrimmed },
+    { label: 'Fórmulas limpiadas', count: m.formulasHandled },
+    { label: 'Dígitos de RUC corregidos', count: m.rucErrorsFixed },
+  ];
+  return {
+    readyTotalCount: m.newClientsCount + m.updateClientsCount,
+    newClientsCount: m.newClientsCount,
+    updateClientsCount: m.updateClientsCount,
+    unresolvedDuplicatesCount,
+    duplicatesDetected: m.duplicatesDetected,
+    unresolvedRucsCount,
+    pendingRucTotal: report.pendingRucRows.length,
+    dniAlertsCount,
+    formulaAlertsCount,
+    autoCleanTotalCount: m.commentsRescued + m.spacesTrimmed + m.formulasHandled + m.rucErrorsFixed,
+    autoCleanItems,
+  };
+}
+
 export const wizardErrText = (err: unknown, fallback: string) =>
   err instanceof Error ? err.message : fallback;

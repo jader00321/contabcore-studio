@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { HardDrive, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ChevronRight, HardDrive, ShieldCheck } from 'lucide-react';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import type {
   DryRunReport,
   DuplicateResolutionDecision,
   RucPendingResolution,
 } from './importer-ui-types';
+import { buildStep4SummaryModel } from './importer-wizard-helpers';
 import { DuplicateConsoleSideBySide } from './DuplicateConsoleSideBySide';
 import { MissingRucAndDniTray } from './MissingRucAndDniTray';
 
@@ -28,15 +29,19 @@ export interface Step4DryRunSummaryProps {
   onCommit: () => void;
 }
 
-/** Paso 4: metricas Dry-Run, consola de duplicados, sub-bandeja RUC/DNI y compuerta PRE_IMPORT. */
+/** Paso 4: 3 tarjetas resumen limpias, detalle desplegable, duplicados, bandeja RUC y Respaldo Preventivo. */
 export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
   const [tab, setTab] = useState<'dups' | 'rucs'>(
     p.unresolvedDuplicatesCount > 0 ? 'dups' : 'rucs',
   );
-  const m = p.report.metrics;
-  const formulaCount = p.report.warnings.filter((w) => w.code === 'FORMULA_ERROR_DISCARDED').length;
-  const dniCount = p.report.warnings.filter((w) => w.code === 'DNI_MISSING_LEADING_ZERO_7').length;
-  const pendingTabCount = p.unresolvedRucsCount + dniCount + formulaCount;
+  const [showAutoCleanDetails, setShowAutoCleanDetails] = useState(false);
+  const summary = buildStep4SummaryModel(
+    p.report,
+    p.unresolvedDuplicatesCount,
+    p.unresolvedRucsCount,
+  );
+  const pendingTabCount =
+    p.unresolvedRucsCount + summary.dniAlertsCount + summary.formulaAlertsCount;
   const commitDisabled =
     !p.canCommit ||
     p.unresolvedDuplicatesCount > 0 ||
@@ -44,60 +49,97 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
     p.isOffline ||
     p.isCommitting;
 
-  const chips: Array<[string, string]> = [
-    [`+${m.newClientsCount} Nuevos`, 'bg-emerald-50 text-emerald-900 border-emerald-200'],
-    [
-      `~${m.updateClientsCount} Por actualizar`,
-      'bg-brand-soft text-brand-text border-brand-border',
-    ],
-    [`${m.commentsRescued} Comentarios Rescatados`, 'bg-slate-100 text-slate-800 border-slate-200'],
-    [`${m.spacesTrimmed} Espacios Limpios`, 'bg-slate-100 text-slate-800 border-slate-200'],
-    [`${m.formulasHandled} Fórmulas corregidas`, 'bg-slate-100 text-slate-800 border-slate-200'],
-    [`${m.rucErrorsFixed} Dígitos Corregidos`, 'bg-slate-100 text-slate-800 border-slate-200'],
-    [
-      `${p.unresolvedDuplicatesCount} Duplicados Pend.`,
-      p.unresolvedDuplicatesCount > 0
-        ? 'bg-amber-100 text-amber-950 border-amber-300'
-        : 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    ],
-    [
-      `${p.unresolvedRucsCount} RUC Pendientes (Bloqueante)`,
-      p.unresolvedRucsCount > 0
-        ? 'bg-amber-100 text-amber-950 border-amber-300'
-        : 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    ],
-    ...(dniCount + formulaCount > 0
-      ? [
-          [
-            `${dniCount} DNI · ${formulaCount} Fórmulas (Alertas informativas)`,
-            'bg-slate-100 text-slate-800 border-slate-200',
-          ] as [string, string],
-        ]
-      : []),
-  ];
-
   return (
-    <div data-testid="importer-step-4" className="space-y-4">
+    <div data-testid="importer-step-4" className="min-w-0 space-y-4">
       <p
         data-testid="importer-step-guide"
-        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+        className="min-w-0 break-words rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
       >
-        Paso 4 de 4: Resuelve los registros duplicados y los RUC observados para habilitar la
-        importación.
+        Paso 4 de 4: Revisa el resumen, decide los duplicados y completa las filas sin RUC para
+        confirmar la importación.
       </p>
-      <div className="rounded-lg border border-slate-200 bg-white p-3">
-        <p className="mb-2 text-[11px] font-bold uppercase text-slate-700">
-          Resumen de Revisión y Limpieza Automática
-        </p>
-        <div className="flex flex-wrap gap-1.5">
-          {chips.map(([label, cls]) => (
-            <span
-              key={label}
-              className={`tabular-fiscal rounded border px-2 py-1 text-[11px] font-semibold ${cls}`}
+
+      <div className="grid min-w-0 gap-3 md:grid-cols-3">
+        <div
+          data-testid="importer-step4-card-ready"
+          className="min-w-0 space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs"
+        >
+          <p className="font-bold text-emerald-950">Listas para guardar</p>
+          <p className="tabular-fiscal text-2xl font-bold text-emerald-900">
+            {summary.readyTotalCount}
+          </p>
+          <p className="tabular-fiscal text-[11px] font-medium text-emerald-900">
+            +{summary.newClientsCount} nuevas · ~{summary.updateClientsCount} por actualizar
+          </p>
+          <button
+            type="button"
+            data-testid="importer-autoclean-details-toggle"
+            aria-expanded={showAutoCleanDetails}
+            onClick={() => setShowAutoCleanDetails((v) => !v)}
+            className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-semibold text-emerald-900 underline-offset-2 hover:underline"
+          >
+            {showAutoCleanDetails ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
+            Ver detalle de limpieza automática ({summary.autoCleanTotalCount})
+          </button>
+          {showAutoCleanDetails && (
+            <ul
+              data-testid="importer-autoclean-details-box"
+              className="mt-1 space-y-0.5 rounded-lg border border-emerald-200 bg-white/90 px-2.5 py-2 text-[11px] text-slate-700"
             >
-              {label}
-            </span>
-          ))}
+              {summary.autoCleanItems.map((item) => (
+                <li key={item.label} className="tabular-fiscal flex justify-between gap-2">
+                  <span>{item.label}</span>
+                  <span className="font-semibold text-slate-900">{item.count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div
+          data-testid="importer-step4-card-duplicates"
+          className={`min-w-0 space-y-1.5 rounded-xl border p-3.5 text-xs ${
+            summary.unresolvedDuplicatesCount > 0
+              ? 'border-amber-300 bg-amber-50/70 text-amber-950'
+              : 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+          }`}
+        >
+          <p className="font-bold">Duplicados por decidir</p>
+          <p className="tabular-fiscal text-xl font-bold">
+            {summary.unresolvedDuplicatesCount > 0
+              ? `${summary.unresolvedDuplicatesCount} pendientes`
+              : 'Todos resueltos'}
+          </p>
+          <p className="text-[11px] opacity-90">
+            {summary.duplicatesDetected === 0
+              ? 'Sin RUC repetidos en este archivo ni en el estudio.'
+              : `${summary.duplicatesDetected} grupos detectados para comparar.`}
+          </p>
+        </div>
+
+        <div
+          data-testid="importer-step4-card-rucs"
+          className={`min-w-0 space-y-1.5 rounded-xl border p-3.5 text-xs ${
+            summary.unresolvedRucsCount > 0
+              ? 'border-amber-300 bg-amber-50/70 text-amber-950'
+              : 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+          }`}
+        >
+          <p className="font-bold">Filas sin RUC o con RUC errado</p>
+          <p className="tabular-fiscal text-xl font-bold">
+            {summary.unresolvedRucsCount > 0
+              ? `${summary.unresolvedRucsCount} pendientes`
+              : 'Todas resueltas'}
+          </p>
+          <p className="text-[11px] opacity-90">
+            {summary.dniAlertsCount + summary.formulaAlertsCount > 0
+              ? `Además: ${summary.dniAlertsCount} alertas de DNI · ${summary.formulaAlertsCount} fórmulas limpiadas.`
+              : `${summary.pendingRucTotal} filas observadas en esta revisión.`}
+          </p>
         </div>
       </div>
 
@@ -116,8 +158,8 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
           onClick={() => setTab('rucs')}
           className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'rucs' ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'}`}
         >
-          Observaciones ({pendingTabCount}: {p.unresolvedRucsCount} RUC · {dniCount} DNI ·{' '}
-          {formulaCount} Fórmulas)
+          Observaciones ({pendingTabCount}: {p.unresolvedRucsCount} RUC · {summary.dniAlertsCount}{' '}
+          DNI · {summary.formulaAlertsCount} Fórmulas)
         </button>
       </div>
 
@@ -143,23 +185,28 @@ export function Step4DryRunSummary(p: Step4DryRunSummaryProps) {
 
       <div
         data-testid="importer-pre-import-notice"
-        className="flex items-center gap-2 rounded-lg border border-brand-border bg-brand-soft px-3 py-2 text-xs font-medium text-brand-text"
+        className="flex min-w-0 items-start gap-2 rounded-lg border border-brand-border bg-brand-soft px-3 py-2.5 text-xs text-brand-text"
       >
-        <HardDrive className="h-4 w-4 shrink-0 text-brand" strokeWidth={1.75} />
-        <span>
-          Al confirmar se creará automáticamente un Respaldo Preventivo obligatorio antes de guardar
-          los clientes en la base de datos y en la bóveda cifrada.
-        </span>
+        <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-brand" strokeWidth={1.75} />
+        <div className="min-w-0 space-y-0.5 break-words">
+          <p className="font-semibold">
+            Respaldo Preventivo obligatorio antes de guardar los clientes y sus claves cifradas.
+          </p>
+          <p className="text-[11px] opacity-90">
+            Así podrás restaurar el estudio al estado previo en cualquier momento si necesitas
+            deshacer esta importación.
+          </p>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 pb-2">
         <button
           type="button"
           data-testid="importer-prev-btn"
           onClick={p.onPrev}
-          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
+          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
-          Paso 3
+          ← Volver al Paso 3
         </button>
         <button
           type="button"

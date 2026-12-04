@@ -49,6 +49,7 @@ function describePendingRucReason(row: PendingRucRowReport): string {
 /** Sub-bandeja interactiva de filas sin RUC / Módulo 11, alertas DNI 7 dígitos y separadores omitidos. */
 export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [editingRows, setEditingRows] = useState<Record<string, boolean>>({});
   const [confirmBatchAction, setConfirmBatchAction] = useState<
     null | 'IMPORT_AS_EN_TRAMITE' | 'SKIP'
   >(null);
@@ -84,8 +85,8 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
   };
 
   return (
-    <div data-testid="importer-missing-ruc-tray" className="space-y-4">
-      <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+    <div data-testid="importer-missing-ruc-tray" className="min-w-0 space-y-4">
+      <section className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
             <ShieldAlert className="h-4 w-4 text-amber-700" />
@@ -157,6 +158,9 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
           <div className="space-y-2">
             {p.pendingRucRows.map((row) => {
               const res = p.rucResolutions[row.rowKey] ?? row.resolution;
+              const isResolved = Boolean(res);
+              const isEditing = Boolean(editingRows[row.rowKey]);
+              const calmResolved = isResolved && !isEditing;
               const draft =
                 drafts[row.rowKey] ??
                 (res?.action === 'FIX_RUC' ? res.fixedRuc : (row.rawRucValue ?? ''));
@@ -169,71 +173,112 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
                   : res.action === 'IMPORT_AS_EN_TRAMITE'
                     ? 'En Trámite'
                     : 'Omitida';
+              const resolveRow = (nextRes: RucPendingResolution) => {
+                p.onResolveRuc(row.rowKey, nextRes);
+                setEditingRows((prev) => ({ ...prev, [row.rowKey]: false }));
+              };
               return (
                 <div
                   key={row.rowKey}
-                  className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
+                  data-testid={`importer-ruc-row-${row.rowKey}`}
+                  data-resolved={isResolved ? 'true' : 'false'}
+                  className={`min-w-0 space-y-2 rounded-lg border border-slate-200 p-3 text-xs transition-opacity ${
+                    calmResolved ? 'bg-slate-50 opacity-75' : 'bg-white'
+                  }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 break-words">
                       <span className="font-bold text-slate-900">{row.razonSocial}</span>
                       <span className="ml-2 text-slate-600">
                         {row.sheetName} · Fila {row.rowNumber} · {describePendingRucReason(row)}
                       </span>
                     </div>
                     <span
-                      className={`rounded px-2 py-0.5 text-[11px] font-semibold ${res ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}
+                      className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold ${res ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}
                     >
                       {badge}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      maxLength={11}
-                      data-testid={`importer-ruc-input-${row.rowKey}`}
-                      value={draft}
-                      onChange={(e) =>
-                        setDrafts((prev) => ({ ...prev, [row.rowKey]: e.target.value }))
-                      }
-                      placeholder="Corregir RUC (11 dígitos)"
-                      className="tabular-fiscal w-60 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-                    />
-                    {cleaned.length > 0 && (
-                      <span
-                        className={`text-[11px] font-semibold ${modOk ? 'text-emerald-700' : 'text-red-700'}`}
-                      >
-                        {modOk ? 'RUC válido SUNAT' : 'Dígito verificador inválido'}
+                  {row.rowSnippet && (
+                    <p
+                      data-testid={`importer-ruc-snippet-${row.rowKey}`}
+                      className="break-words rounded border border-slate-200 bg-slate-50/80 px-2 py-1 text-[11px] text-slate-700"
+                    >
+                      Extracto seguro: {row.rowSnippet}
+                    </p>
+                  )}
+                  {calmResolved ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[11px] font-medium text-slate-600">
+                        Decisión aplicada: {badge}.
                       </span>
-                    )}
-                    <button
-                      type="button"
-                      data-testid={`importer-ruc-fix-btn-${row.rowKey}`}
-                      disabled={!modOk}
-                      onClick={() =>
-                        p.onResolveRuc(row.rowKey, { action: 'FIX_RUC', fixedRuc: cleaned })
-                      }
-                      className={`${BTN} border-brand bg-brand text-white`}
-                    >
-                      Aplicar RUC
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`importer-ruc-tramite-btn-${row.rowKey}`}
-                      onClick={() => p.onResolveRuc(row.rowKey, { action: 'IMPORT_AS_EN_TRAMITE' })}
-                      className={`${BTN} border-slate-300 bg-white text-slate-800`}
-                    >
-                      Importar como En Trámite (Sin RUC)
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`importer-ruc-skip-btn-${row.rowKey}`}
-                      onClick={() => p.onResolveRuc(row.rowKey, { action: 'SKIP' })}
-                      className={`${BTN} border-red-300 bg-white text-red-800`}
-                    >
-                      Omitir Fila
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        data-testid={`importer-ruc-change-btn-${row.rowKey}`}
+                        onClick={() => setEditingRows((prev) => ({ ...prev, [row.rowKey]: true }))}
+                        className={`${BTN} border-slate-300 bg-white text-slate-700 hover:bg-slate-100`}
+                      >
+                        Cambiar decisión
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={11}
+                        data-testid={`importer-ruc-input-${row.rowKey}`}
+                        value={draft}
+                        onChange={(e) =>
+                          setDrafts((prev) => ({ ...prev, [row.rowKey]: e.target.value }))
+                        }
+                        placeholder="Corregir RUC (11 dígitos)"
+                        className="tabular-fiscal w-60 max-w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                      />
+                      {cleaned.length > 0 && (
+                        <span
+                          className={`text-[11px] font-semibold ${modOk ? 'text-emerald-700' : 'text-red-700'}`}
+                        >
+                          {modOk ? 'RUC válido SUNAT' : 'Dígito verificador inválido'}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        data-testid={`importer-ruc-fix-btn-${row.rowKey}`}
+                        disabled={!modOk}
+                        onClick={() => resolveRow({ action: 'FIX_RUC', fixedRuc: cleaned })}
+                        className={`${BTN} border-brand bg-brand text-white`}
+                      >
+                        Aplicar RUC
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`importer-ruc-tramite-btn-${row.rowKey}`}
+                        onClick={() => resolveRow({ action: 'IMPORT_AS_EN_TRAMITE' })}
+                        className={`${BTN} border-slate-300 bg-white text-slate-800`}
+                      >
+                        Importar como En Trámite (Sin RUC)
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`importer-ruc-skip-btn-${row.rowKey}`}
+                        onClick={() => resolveRow({ action: 'SKIP' })}
+                        className={`${BTN} border-red-300 bg-white text-red-800`}
+                      >
+                        Omitir Fila
+                      </button>
+                      {isResolved && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingRows((prev) => ({ ...prev, [row.rowKey]: false }))
+                          }
+                          className={`${BTN} border-slate-300 bg-white text-slate-600`}
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -283,6 +328,10 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
           <AlertTriangle className="h-4 w-4 text-amber-700" />
           Alertas de DNI numérico de 7 dígitos ({dniWarnings.length})
         </h3>
+        <p className="text-[11px] text-amber-900">
+          Excel suele quitar el cero inicial a los DNIs que empiezan con 0 (ej. 04567891 queda como
+          4567891). Confirma si corresponde restaurarlo antes de guardar.
+        </p>
         {dniWarnings.length === 0 ? (
           <p className="text-xs text-slate-700">Sin alertas de cero inicial perdido en DNIs.</p>
         ) : (
@@ -327,6 +376,10 @@ export function MissingRucAndDniTray(p: MissingRucAndDniTrayProps) {
         <p className="flex items-center gap-1.5 font-bold text-slate-900">
           <FileWarning className="h-4 w-4 text-slate-600" />
           Fórmulas inválidas (#REF! / #VALUE!) limpiadas automáticamente ({formulaWarnings.length})
+        </p>
+        <p className="mt-0.5 text-[11px] text-slate-600">
+          Se descartaron errores de fórmula propios del Excel para no dañar tus datos; la empresa y
+          el resto de sus columnas válidas se importan normalmente.
         </p>
         {formulaWarnings.length > 0 && (
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[11px] text-slate-600">

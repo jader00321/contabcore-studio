@@ -6,6 +6,7 @@ export interface InfoTipProps {
   label: string;
   content: string;
   testId?: string;
+  tooltipTestId?: string;
   align?: 'start' | 'end';
   placement?: 'bottom' | 'top';
   nativeTitleOnly?: boolean;
@@ -16,6 +17,7 @@ export function InfoTip({
   label,
   content,
   testId,
+  tooltipTestId,
   align = 'start',
   placement = 'bottom',
   nativeTitleOnly = false,
@@ -78,6 +80,7 @@ export function InfoTip({
       {open && (
         <span
           role="tooltip"
+          data-testid={tooltipTestId}
           className={`animate-popover-enter absolute z-40 w-64 max-w-[85vw] rounded-lg border border-brand-border bg-white p-2.5 text-left text-[11px] font-normal leading-relaxed text-slate-700 shadow-lg ${posCls}`}
         >
           {content}
