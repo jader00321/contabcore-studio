@@ -232,4 +232,102 @@ describe('UAT-07A Motor Forense Universal (Desempate BN, 1. Resumen, Sub-tablas,
       '2024-08-01',
     ]);
   });
+
+  it('UAT-11A mapea BENEFICIARIO > FINAL (95%), no enmascara sub-cabecera repetida en fila 15 y genera rowSnippet seguro', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('EN TRAMITE');
+    ws.addRow(['ITEM', 'RUC', 'RAZON SOCIAL', 'BENEFICIARIO', 'OBSERVACIONES', 'SUNAT SOL', '']);
+    ws.addRow(['', '', '', 'FINAL', '', 'USUARIO', 'CLAVE']);
+    ws.mergeCells('F1:G1');
+
+    for (let r = 3; r <= 12; r++) {
+      if (r === 8) {
+        ws.addRow([
+          r,
+          '10999',
+          '',
+          '',
+          'Regularizar expediente municipal en Ventanilla',
+          'SOL_SIN_NOM',
+          'SecretoMuyPrivado88',
+        ]);
+      } else if (r === 9) {
+        ws.addRow([r, '', '', '', 'CLAVE SOL Secreta 999888', '', '']);
+      } else {
+        ws.addRow([
+          r,
+          validRuc(500 + r),
+          `CONTRIBUYENTE ${r} SAC`,
+          'SI',
+          'Regimen MYPE activo',
+          `USR_${r}`,
+          `ClaveSecreta_${r}`,
+        ]);
+      }
+    }
+    // Fila 13 y 14 de relleno, fila 15 sub-encabezado repetido con literal CONTRASEÑA
+    ws.addRow([11, validRuc(511), 'CONTRIBUYENTE 11 SAC', 'NO', 'Ok', 'USR_11', 'ClaveSecreta_11']);
+    ws.addRow([12, validRuc(512), 'CONTRIBUYENTE 12 SAC', 'SI', 'Ok', 'USR_12', 'ClaveSecreta_12']);
+    ws.addRow([
+      'ITEM',
+      'RUC',
+      'RAZON SOCIAL',
+      'BENEFICIARIO',
+      'OBSERVACIONES',
+      'USUARIO',
+      'CONTRASEÑA',
+    ]);
+    ws.addRow([
+      13,
+      validRuc(513),
+      'CONTRIBUYENTE 13 SAC',
+      'SI',
+      'Nuevo bloque',
+      'USR_13',
+      'ClaveBloque2',
+    ]);
+
+    const { inspection, sanitized } = await inspectAndSanitize(wb);
+    const sheet = inspection.sheets[0]!;
+    const benefCol = sheet.columns.find((c) => c.columnIndex === 4)!;
+    expect(benefCol.rawHeader).toBe('BENEFICIARIO > FINAL');
+    expect(benefCol.target).toBe('beneficiario_final');
+    expect(benefCol.confidence).toBe(0.95);
+
+    expect(sheet.repeatedHeaderRows).toContain(15);
+    const row15 = sheet.previewRows.find((p) => p.rowNumber === 15)!;
+    expect(row15.isSubHeaderRow).toBe(true);
+    expect(row15.values).toEqual([
+      'ITEM',
+      'RUC',
+      'RAZON SOCIAL',
+      'BENEFICIARIO',
+      'OBSERVACIONES',
+      'USUARIO',
+      'CONTRASEÑA',
+    ]);
+    const row13 = sheet.previewRows.find((p) => p.rowNumber === 13)!;
+    expect(row13.isSubHeaderRow).toBeUndefined();
+    expect(row13.values[6]).toBe('••••••');
+
+    const memDb = new Database(':memory:');
+    memDb.exec(
+      'CREATE TABLE clients (id TEXT PRIMARY KEY, ruc TEXT, razon_social TEXT, dni_titular TEXT, lifecycle_status TEXT, posible_retorno INTEGER, regimen TEXT, plame_mode TEXT, sire_afecto INTEGER, es_prico INTEGER, direccion TEXT, telefono TEXT); CREATE TABLE vault_entries (client_id TEXT, portal_code TEXT, username_plain TEXT, secret_ciphertext BLOB); CREATE TABLE client_tags (id TEXT, name TEXT); CREATE TABLE client_tag_links (client_id TEXT, tag_id TEXT);',
+    );
+    const plan = buildImportDryRunPlan(memDb, sanitized);
+    memDb.close();
+
+    const firstRow = sanitized.rows.find((r) => r.rowNumber === 3)!;
+    expect(firstRow.beneficiarioFinal).toBe(true);
+
+    const row8 = plan.report.pendingRucRows.find((p) => p.rowNumber === 8)!;
+    expect(row8.razonSocial).toBe('CONTRIBUYENTE SIN NOMBRE (EN TRAMITE:8)');
+    expect(row8.rowSnippet).toContain('Regularizar expediente municipal');
+    expect(row8.rowSnippet?.length ?? 0).toBeLessThanOrEqual(90);
+    expect(row8.rowSnippet).not.toContain('SecretoMuyPrivado88');
+    expect(row8.rowSnippet).not.toContain('SOL_SIN_NOM');
+
+    expect(JSON.stringify(plan.report)).not.toContain('ClaveSecreta_');
+    expect(JSON.stringify(plan.report)).not.toContain('999888');
+  });
 });

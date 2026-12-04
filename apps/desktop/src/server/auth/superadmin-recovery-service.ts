@@ -4,6 +4,7 @@ import type { FastifyReply } from 'fastify';
 import { appendAuditEvent } from '../audit/audit-service';
 import { nextSyncSeq, parseOr400, type ServerRuntimeContext } from './auth-middleware';
 import { hashPassword, hashPin } from '../crypto/password-hasher';
+import { saveVmkAdminPasswordWrapFile } from '../crypto/admin-password-wrap';
 import { normalizeRecoveryKey, unwrapVmkWithRecoveryKey } from '../crypto/recovery-key';
 import { readVmkRecoveryWrapFile } from '../crypto/recovery-wrap-store';
 import { wipeBuffer } from '../crypto/vault-cipher';
@@ -167,6 +168,10 @@ export async function handleRecoverSuperadminRoute(input: {
       createdAt: nowIso,
     });
   });
+
+  if (ctx.keysDir) {
+    saveVmkAdminPasswordWrapFile(ctx.keysDir, ctx.vmk, admin.username, data.newPassword, nowIso);
+  }
 
   return { ok: true, mode: 'RESET', recovered: true, username: admin.username };
 }

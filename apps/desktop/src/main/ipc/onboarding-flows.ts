@@ -1,9 +1,17 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type {
+  BackupRestoreIpcResult,
   ClientPairingIpcRequest,
+  RestoreCcbakMode,
   ServerBootstrapIpcRequest,
 } from '@contabcore/shared/contracts/ipc';
+import {
+  ADMIN_PASSWORD_WRAP_FILENAME,
+  saveVmkAdminPasswordWrapFile,
+} from '../../server/crypto/admin-password-wrap';
 import { saveVmkRecoveryWrapFile } from '../../server/crypto/recovery-wrap-store';
 import { restoreFromCcbak } from '../../server/backups/disaster-restore';
 import { generateRecoveryKey } from '../../server/crypto/recovery-key';
@@ -35,6 +43,7 @@ export async function executeServerOnboardingFlow(input: {
   const { vmk } = loadOrCreateVmk(paths.vmkPath, dpapi);
   try {
     saveVmkRecoveryWrapFile(paths.keysDir, vmk, recoveryKey);
+    saveVmkAdminPasswordWrapFile(paths.keysDir, vmk, request.username, request.password);
   } finally {
     wipeBuffer(vmk);
   }
@@ -172,43 +181,103 @@ export async function executeClientPairingFlow(input: {
   return { pinnedCertSha256: paired.pinnedCertSha256 };
 }
 
-/** Restaura respaldo cifrado .ccbak hacia userData/data y reinicia el servidor local WAL. */
-export async function executeCcbakRestoreFlow(input: {
+export type ExecuteCcbakRestoreFlowInput = (
+  | { mode?: 'RECOVERY_KEY'; recoveryKey: string }
+  | { mode: 'ADMIN_PASSWORD'; adminUsername: string; adminPassword: string }
+) & {
   filePath: string;
-  recoveryKey: string;
   nodeConfigStore: NodeConfigStore;
   serverRuntimeHost: ServerRuntimeHost;
   apiProxy: MainApiProxyService;
   dpapi: DpapiBackend;
-}) {
+};
+
+/** Restaura respaldo cifrado .ccbak hacia userData/data y reinicia el servidor local WAL. */
+export async function executeCcbakRestoreFlow(
+  input: ExecuteCcbakRestoreFlowInput,
+): Promise<BackupRestoreIpcResult> {
   const cfg = input.nodeConfigStore.load();
   const paths = input.serverRuntimeHost.getPaths();
   await input.serverRuntimeHost.stop();
+  const mode: RestoreCcbakMode = input.mode ?? 'RECOVERY_KEY';
+  const restoreCreds =
+    mode === 'ADMIN_PASSWORD'
+      ? {
+          mode: 'ADMIN_PASSWORD' as const,
+          adminUsername: (input as { adminUsername: string }).adminUsername,
+          adminPassword: (input as { adminPassword: string }).adminPassword,
+        }
+      : {
+          mode: 'RECOVERY_KEY' as const,
+          recoveryKey: (input as { recoveryKey: string }).recoveryKey,
+        };
   const restored = await restoreFromCcbak({
+    ...restoreCreds,
     ccbakPath: input.filePath,
-    recoveryKey: input.recoveryKey,
     targetDbPath: paths.dbPath,
     targetVmkDpapiPath: paths.vmkPath,
     dpapiBackend: input.dpapi,
     preRestoreBackupDir: paths.backupDir,
   });
-  saveWrappedRecoveryKey(
-    path.join(paths.keysDir, 'recovery_key.dpapi'),
-    input.recoveryKey,
-    input.dpapi,
-  );
+
+  if (!restored.hasAdminPasswordWrap) {
+    const staleAdminWrap = path.join(paths.keysDir, ADMIN_PASSWORD_WRAP_FILENAME);
+    if (fs.existsSync(staleAdminWrap)) fs.rmSync(staleAdminWrap, { force: true });
+  }
+
+  const recoveryKeyPath = path.join(paths.keysDir, 'recovery_key.dpapi');
+  const shouldGenerateNewRecoveryKey = mode === 'ADMIN_PASSWORD';
+  const activeRecoveryKey = shouldGenerateNewRecoveryKey
+    ? generateRecoveryKey()
+    : (restoreCreds as { recoveryKey: string }).recoveryKey;
+
+  saveWrappedRecoveryKey(recoveryKeyPath, activeRecoveryKey, input.dpapi);
   const { vmk: restoredVmk } = loadOrCreateVmk(paths.vmkPath, input.dpapi);
   try {
-    saveVmkRecoveryWrapFile(paths.keysDir, restoredVmk, input.recoveryKey);
+    saveVmkRecoveryWrapFile(paths.keysDir, restoredVmk, activeRecoveryKey);
   } finally {
     wipeBuffer(restoredVmk);
   }
   const startOut = await input.serverRuntimeHost.start({
     port: input.serverRuntimeHost.getState().port,
-    backupRecoveryKey: input.recoveryKey,
+    backupRecoveryKey: activeRecoveryKey,
   });
+  const handle = input.serverRuntimeHost.getState().handle;
   if (startOut.ok && startOut.startInfo) {
     input.apiProxy.setLocalServerTarget(startOut.startInfo);
+    if (handle) {
+      const nowIso = new Date().toISOString();
+      const exDev = handle.db
+        .prepare('SELECT id FROM paired_devices WHERE device_id = ?')
+        .get(cfg.deviceId) as { id: string } | undefined;
+      if (!exDev) {
+        handle.db
+          .prepare(
+            "UPDATE paired_devices SET is_revoked = 1, revoked_at = ?, updated_at = ? WHERE node_role = 'SERVER_MAIN' AND is_revoked = 0",
+          )
+          .run(nowIso, nowIso);
+        handle.db
+          .prepare(
+            "INSERT INTO paired_devices (id, device_id, device_name, node_role, public_key_ed25519, is_revoked, last_seen_at, app_version, created_at, updated_at, sync_seq) VALUES (?, ?, ?, 'SERVER_MAIN', ?, 0, ?, ?, ?, ?, (SELECT COALESCE(MAX(sync_seq), 0) + 1 FROM paired_devices))",
+          )
+          .run(
+            crypto.randomUUID(),
+            cfg.deviceId,
+            cfg.deviceName,
+            handle.tlsIdentity.serverIdentityPubBase64,
+            nowIso,
+            '0.1.0',
+            nowIso,
+            nowIso,
+          );
+      } else {
+        handle.db
+          .prepare(
+            'UPDATE paired_devices SET is_revoked = 0, public_key_ed25519 = ?, last_seen_at = ?, updated_at = ? WHERE id = ?',
+          )
+          .run(handle.tlsIdentity.serverIdentityPubBase64, nowIso, nowIso, exDev.id);
+      }
+    }
   }
   input.nodeConfigStore.save({
     ...cfg,
@@ -225,5 +294,6 @@ export async function executeCcbakRestoreFlow(input: {
   return {
     ok: true,
     message: `Respaldo restaurado (${restored.clientsCount} clientes). Reinicie sesion para continuar.`,
+    ...(shouldGenerateNewRecoveryKey ? { generatedRecoveryKey: activeRecoveryKey } : {}),
   };
 }

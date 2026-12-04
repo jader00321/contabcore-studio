@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { UserRole } from '@contabcore/shared';
+import type { AdminPasswordWrapPayload } from '../crypto/admin-password-wrap';
 import type { WrappedVmkRecoveryPayload } from '../crypto/recovery-key';
 
 const CCBAK_FILE_RE = /^contabcore_(\d{8}_\d{6})_.*\.ccbak$/i;
@@ -44,6 +45,8 @@ export function pruneLocalCcbakBackups(backupDir: string, retentionLimit: number
   });
 }
 
+export type CcbakPayloadKeyMode = 'RECOVERY_KEY_V1' | 'VMK_HKDF_V2';
+
 export type BackupTriggerMode =
   'AUTO_SCHEDULED' | 'AUTO_USB_INSERT' | 'PRE_IMPORT' | 'PRE_RESTORE' | 'MANUAL_SUPERADMIN';
 
@@ -65,6 +68,7 @@ export interface CcbakHeaderMetadata {
   format: 'CCBAK1';
   formatVersion: 1;
   kdf: 'PBKDF2-HMAC-SHA256';
+  payloadKeyMode?: CcbakPayloadKeyMode;
   pbkdf2Iterations: number;
   saltBase64: string;
   ivLength: 12;
@@ -77,6 +81,7 @@ export interface CcbakHeaderMetadata {
   dbBytes: number;
   dbSha256: string;
   wrappedVmkRecovery: WrappedVmkRecoveryPayload;
+  adminPasswordWrap?: AdminPasswordWrapPayload | null;
 }
 
 export interface InspectedCcbakFile {
@@ -102,6 +107,9 @@ export interface CreateCcbakBackupOptions {
   pbkdf2Iterations?: number;
   recordHistory?: boolean;
   recordAudit?: boolean;
+  keysDir?: string;
+  adminPasswordWrap?: AdminPasswordWrapPayload | null;
+  legacyPayloadMode?: CcbakPayloadKeyMode;
 }
 
 export interface CcbakBackupReceipt {

@@ -230,6 +230,7 @@ export function buildImportDryRunPlan(
       sheetName: row.sheetName,
       rowNumber: row.rowNumber,
       razonSocial: row.razonSocial,
+      rowSnippet: row.rowSnippet ?? null,
       sourceSheet: row.sourceSheet,
       reason: row.rucStatus === 'INVALID_MOD11' ? 'INVALID_MOD11' : 'MISSING',
       rawRucValue: row.rawRucValue ?? null,

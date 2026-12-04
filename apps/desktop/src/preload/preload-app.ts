@@ -1,8 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+  AnyBackupRestoreIpcRequestSchema,
   ApiRequestIpcPayloadSchema,
   AuthLoginIpcRequestSchema,
   AuthUnlockPinIpcRequestSchema,
+  BackupRestoreIpcRequestSchema,
   ClientPairingIpcRequestSchema,
   IPC_CHANNELS,
   ImporterSelectInspectIpcRequestSchema,
@@ -122,7 +124,16 @@ const bridgeApi: ContabCoreBridgeApi = {
     ),
 
   restoreFromBackupFile: (filePath, recoveryKey) =>
-    ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE_CCBAK, { filePath, recoveryKey }),
+    ipcRenderer.invoke(
+      IPC_CHANNELS.BACKUP_RESTORE_CCBAK,
+      AnyBackupRestoreIpcRequestSchema.parse({ filePath, recoveryKey }),
+    ),
+
+  restoreCcbak: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.BACKUP_RESTORE_CCBAK,
+      BackupRestoreIpcRequestSchema.parse(payload),
+    ),
 
   resizePortalBounds: (payload): Promise<void> =>
     ipcRenderer.invoke(

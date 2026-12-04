@@ -369,16 +369,21 @@ export function inspectLoadedWorkbook(
       }
     }
 
+    const repeatedHeaderSet = new Set(repeatedHeaderRows);
     const previewRows: SheetInspectionReport['previewRows'] = [];
     const previewLimit = Math.min(15, ws.rowCount);
     for (let r = 1; r <= previewLimit; r++) {
       const row = ws.getRow(r);
       const fill = rowFills.get(r) ?? getRowDominantFill(row, maxCol);
+      const isSubHeaderRow = repeatedHeaderSet.has(r);
       const vals: string[] = [];
       for (let c = 1; c <= maxCol; c++) {
         const val = readCellPropagatingRowMerge(row, c, r);
         const mask =
-          val && r >= dataStartRow && (secretCols.has(c) || containsSensitiveSecretText(val));
+          val &&
+          r >= dataStartRow &&
+          !isSubHeaderRow &&
+          (secretCols.has(c) || containsSensitiveSecretText(val));
         vals.push(mask ? '••••••' : val);
       }
       previewRows.push({
@@ -386,6 +391,7 @@ export function inspectLoadedWorkbook(
         values: vals,
         fillHex: fill.hex,
         fillFamily: fill.family,
+        ...(isSubHeaderRow ? { isSubHeaderRow: true } : {}),
       });
     }
 

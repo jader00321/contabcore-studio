@@ -34,6 +34,7 @@ import {
   parseOverloadedObservations,
   type DirectTaxSummaryAccumulator,
 } from './observation-tokenizer';
+import { buildSafeRowSnippet, isExcludedSecretColumnForSnippet } from './row-snippet-builder';
 import {
   detectRepeatedSubHeaderAtRow,
   isMergedSlaveCell,
@@ -232,6 +233,7 @@ export function runForensicSanitization(
       >();
       const customValues: SanitizedImportRow['customValues'] = [];
       const obsChunks: string[] = [];
+      const safeCellSnippets: string[] = [];
 
       let rucRaw = '';
       let manualDigitRaw = '';
@@ -287,6 +289,9 @@ export function runForensicSanitization(
           if (hybridFallbackSecretCols.includes(c) && unwrapped.raw) {
             const candidate = cleanControlSpaces(unwrapped.raw).value;
             if (candidate) hybridSecretFallback = hybridSecretFallback ?? candidate;
+          } else if (rule && unwrapped.raw && !isExcludedSecretColumnForSnippet(rule)) {
+            const candidate = cleanControlSpaces(unwrapped.raw).value;
+            if (candidate && candidate !== '-') safeCellSnippets.push(candidate);
           }
           continue;
         }
@@ -307,6 +312,15 @@ export function runForensicSanitization(
         }
         const val = cleaned.value;
         if (!val) continue;
+        if (
+          rule.target !== 'ruc' &&
+          rule.target !== 'ultimo_digito_ignored' &&
+          rule.target !== 'razon_social' &&
+          !isExcludedSecretColumnForSnippet(rule) &&
+          !hybridFallbackSecretCols.includes(c)
+        ) {
+          safeCellSnippets.push(val);
+        }
 
         if (rule.target === 'ruc') rucRaw = val.replace(/\s+/g, '');
         else if (rule.target === 'ultimo_digito_ignored') manualDigitRaw = val;
@@ -483,6 +497,9 @@ export function runForensicSanitization(
         rawRucValue: rucRaw || null,
         rucStatus,
         razonSocial: razonSocial || `CONTRIBUYENTE SIN NOMBRE (${ws.name}:${r})`,
+        rowSnippet: !razonSocial
+          ? buildSafeRowSnippet({ safeCellSnippets, notes: rowNotes })
+          : null,
         nombreComercial,
         dniTitular,
         dni7DigitAlert,

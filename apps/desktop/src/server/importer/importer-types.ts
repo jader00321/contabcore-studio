@@ -80,6 +80,7 @@ export interface SheetInspectionReport {
     values: string[];
     fillHex: string | null;
     fillFamily: FillColorFamily;
+    isSubHeaderRow?: boolean;
   }>;
   columns: ColumnMappingRule[];
   colorPalette: ColorRuleSummary[];
@@ -157,6 +158,7 @@ export interface SanitizedImportRow {
   rawRucValue?: string | null;
   rucStatus: 'VALID' | 'MISSING' | 'INVALID_MOD11';
   razonSocial: string;
+  rowSnippet?: string | null;
   nombreComercial: string | null;
   dniTitular: string | null;
   dni7DigitAlert: boolean;
@@ -271,6 +273,7 @@ export interface PendingRucRowReport {
   sheetName: string;
   rowNumber: number;
   razonSocial: string;
+  rowSnippet?: string | null;
   sourceSheet: SanitizedImportRow['sourceSheet'];
   reason: 'MISSING' | 'INVALID_MOD11';
   rawRucValue?: string | null;

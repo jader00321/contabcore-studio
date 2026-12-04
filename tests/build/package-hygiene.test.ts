@@ -63,15 +63,17 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
     expect(bad.missingExclusions.length).toBeGreaterThan(0);
   });
 
-  it('aprueba arbol compilado limpio con 001+002 y rechaza residuos prohibidos', () => {
+  it('aprueba arbol compilado limpio con 001+002+003 y rechaza residuos prohibidos', () => {
     workspace.writeFile('clean-out/main/index.js', 'console.log("ok");\n');
     workspace.writeFile('clean-out/main/migrations/001_init.sql', 'SELECT 1;\n');
     workspace.writeFile('clean-out/main/migrations/002_commercial_branding.sql', 'SELECT 2;\n');
+    workspace.writeFile('clean-out/main/migrations/003_worker_portfolio_scope.sql', 'SELECT 3;\n');
     workspace.writeFile('clean-out/renderer/index.html', '<html></html>\n');
     const okRep = auditBuildOutputDirectory(workspace.resolvePath('clean-out'));
     expect(okRep.passed).toBe(true);
     expect(okRep.hasMigration001).toBe(true);
     expect(okRep.hasMigration002).toBe(true);
+    expect(okRep.hasMigration003).toBe(true);
 
     workspace.writeFile('missing-sql/main/index.js', 'console.log("ok");\n');
     expect(auditBuildOutputDirectory(workspace.resolvePath('missing-sql')).passed).toBe(false);
@@ -87,6 +89,7 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
       const base = `dirty-${idx}`;
       workspace.writeFile(`${base}/main/migrations/001_init.sql`, 'SELECT 1;\n');
       workspace.writeFile(`${base}/main/migrations/002_commercial_branding.sql`, 'SELECT 2;\n');
+      workspace.writeFile(`${base}/main/migrations/003_worker_portfolio_scope.sql`, 'SELECT 3;\n');
       workspace.writeFile(`${base}/${rel}`, 'prohibido\n');
       expect(auditBuildOutputDirectory(workspace.resolvePath(base)).passed).toBe(false);
     });
@@ -129,7 +132,7 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
     expect(wb.worksheets.map((s) => s.name)).toEqual(['CLAVE 26', 'EN TRAMITE', 'RTA 4TA']);
   });
 
-  it('bloquea keygen, .enc.json, ledger, .pem, BEGIN PRIVATE KEY y exige SHA-256 real de 001+002', () => {
+  it('bloquea keygen, .enc.json, ledger, .pem, BEGIN PRIVATE KEY y exige SHA-256 real de 001+002+003', () => {
     const srcMig = path.resolve(process.cwd(), 'apps/desktop/src/server/db/migrations');
     const mkClean = (name: string) => {
       workspace.writeFile(`${name}/main/index.js`, 'console.log("safe");\n');
@@ -141,11 +144,16 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
         `${name}/migrations/002_commercial_branding.sql`,
         fs.readFileSync(path.join(srcMig, '002_commercial_branding.sql'), 'utf8'),
       );
+      workspace.writeFile(
+        `${name}/migrations/003_worker_portfolio_scope.sql`,
+        fs.readFileSync(path.join(srcMig, '003_worker_portfolio_scope.sql'), 'utf8'),
+      );
       return workspace.resolvePath(name);
     };
 
     const okRep = auditBuildOutputDirectory(mkClean('valid-mig'), { sourceMigrationsDir: srcMig });
     expect(okRep.passed).toBe(true);
+    expect(okRep.hasMigration003).toBe(true);
     expect(okRep.migrationsHashMatch).toBe(true);
 
     workspace.writeFile(
@@ -157,6 +165,20 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
         sourceMigrationsDir: srcMig,
       }).hasMigration002,
     ).toBe(false);
+
+    workspace.writeFile(
+      'missing-003/migrations/001_init.sql',
+      fs.readFileSync(path.join(srcMig, '001_init.sql'), 'utf8'),
+    );
+    workspace.writeFile(
+      'missing-003/migrations/002_commercial_branding.sql',
+      fs.readFileSync(path.join(srcMig, '002_commercial_branding.sql'), 'utf8'),
+    );
+    const missing003Rep = auditBuildOutputDirectory(workspace.resolvePath('missing-003'), {
+      sourceMigrationsDir: srcMig,
+    });
+    expect(missing003Rep.passed).toBe(false);
+    expect(missing003Rep.hasMigration003).toBe(false);
 
     mkClean('bad-hash');
     workspace.writeFile('bad-hash/migrations/002_commercial_branding.sql', '-- altered\n');
@@ -252,6 +274,10 @@ describe('F1-S9 & F4-S3 Higiene Dual, Provider Factory y Upgrade FUNDADOR', () =
     workspace.writeFile(
       'dpapi-leak/migrations/002_commercial_branding.sql',
       fs.readFileSync(path.join(srcMig, '002_commercial_branding.sql'), 'utf8'),
+    );
+    workspace.writeFile(
+      'dpapi-leak/migrations/003_worker_portfolio_scope.sql',
+      fs.readFileSync(path.join(srcMig, '003_worker_portfolio_scope.sql'), 'utf8'),
     );
     workspace.writeFile('dpapi-leak/keys/recovery_key.dpapi', 'sealed-bytes');
     const dpapiReport = auditBuildOutputDirectory(workspace.resolvePath('dpapi-leak'), {

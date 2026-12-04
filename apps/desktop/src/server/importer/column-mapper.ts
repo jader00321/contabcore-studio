@@ -63,7 +63,9 @@ function classifyByHeaderAndSamples(
   if (/ACREDIT.*MYPE|\bMYPE\b/.test(h)) return mk('acreditacion_mype_fecha', 0.95);
   if (/\bPDT\s*710\b/.test(h)) return mk('pdt_710_estado', 0.95);
   if (/RENTA\s*ANUAL/.test(h)) return mk('renta_anual_monto', 0.94);
-  if (/BENEFICIARIO\s*FINAL/.test(h)) return mk('beneficiario_final', 0.95);
+  if (/BENEFICIARIO(?:\s*>\s*|\s*)FINAL|\bBENEF\.\s*FINAL\b/i.test(h)) {
+    return mk('beneficiario_final', 0.95);
+  }
   if (/\bFRACC(?:\.|IONAMIENTO)?\b/.test(h)) return mk('fraccionamiento_info', 0.94);
   if (/\bPRICO\b/.test(h)) return mk('es_prico', 0.94);
   if (/OBSERV|ESTADO|SITUACION|COMENTARIO|DETALLE|NOTAS/.test(h)) {

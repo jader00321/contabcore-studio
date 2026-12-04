@@ -1,6 +1,7 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import {
+  AnyBackupRestoreIpcRequestSchema,
   AuthLoginIpcRequestSchema,
   AuthUnlockPinIpcRequestSchema,
   BootstrapResponseSchema,
@@ -16,7 +17,7 @@ import {
   RecoverSuperadminRequestSchema,
   type RecoverSuperadminResponse,
 } from '@contabcore/shared/contracts/auth-recovery';
-import { z } from 'zod';
+import { DisasterRestoreError } from '../../server/backups/disaster-restore';
 import type { NodeConfigStore, PersistedNodeConfig } from '../runtime/node-config-store';
 import type { ServerRuntimeHost } from '../runtime/server-lifecycle';
 import { createElectronDpapiBackend, type DpapiBackend } from '../security/dpapi-vmk-store';
@@ -288,22 +289,31 @@ export function registerOnboardingAuthIpcHandlers(deps: OnboardingAuthIpcDeps): 
   });
 
   ipcMain.handle(IPC_CHANNELS.BACKUP_RESTORE_CCBAK, async (_evt, raw: unknown) => {
-    const parsed = z
-      .object({ filePath: z.string().trim().min(1), recoveryKey: z.string().min(1) })
-      .safeParse(raw);
+    const parsed = AnyBackupRestoreIpcRequestSchema.safeParse(raw);
     if (!parsed.success) {
-      return { ok: false, message: 'Indique la ruta del archivo .ccbak y la Recovery Key.' };
+      return {
+        ok: false,
+        message: 'Indique el archivo .ccbak y las credenciales de restauración válidas.',
+      };
     }
+    const normalized =
+      'mode' in parsed.data ? parsed.data : { mode: 'RECOVERY_KEY' as const, ...parsed.data };
     try {
       return await executeCcbakRestoreFlow({
-        filePath: parsed.data.filePath,
-        recoveryKey: parsed.data.recoveryKey,
+        ...normalized,
         nodeConfigStore,
         serverRuntimeHost,
         apiProxy,
         dpapi,
       });
     } catch (err) {
+      if (err instanceof DisasterRestoreError) {
+        return {
+          ok: false,
+          error: err.code,
+          message: err.message,
+        };
+      }
       return {
         ok: false,
         message: err instanceof Error ? err.message : 'No se pudo restaurar el archivo .ccbak.',

@@ -3,12 +3,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import type { RestoreCcbakMode } from '@contabcore/shared';
 import Database from 'better-sqlite3';
 import {
   createElectronDpapiBackend,
   saveWrappedVmk,
   type DpapiBackend,
 } from '../../main/security/dpapi-vmk-store';
+import {
+  AdminPasswordWrapError,
+  unwrapVmkWithAdminPassword,
+  writeAdminPasswordWrapPayload,
+} from '../crypto/admin-password-wrap';
 import {
   normalizeRecoveryKey,
   RecoveryKeyError,
@@ -22,6 +28,7 @@ import {
   CcbakPackagerError,
   computeFileSha256Hex,
   deriveCcbakPayloadKey,
+  deriveCcbakPayloadKeyV2,
   inspectCcbakHeader,
   verifyCcbakSha256,
   type InspectedCcbakFile,
@@ -31,6 +38,8 @@ export type DisasterRestoreErrorCode =
   | 'CCBAK_NOT_FOUND'
   | 'CCBAK_INTEGRITY_FAILED'
   | 'INVALID_RECOVERY_KEY'
+  | 'INVALID_ADMIN_CREDENTIALS'
+  | 'CCBAK_LEGACY_RECOVERY_KEY_ONLY'
   | 'CCBAK_CORRUPT_DATABASE'
   | 'DPAPI_UNAVAILABLE';
 
@@ -45,9 +54,12 @@ export class DisasterRestoreError extends Error {
   }
 }
 
-export interface RestoreFromCcbakInput {
+export type RestoreCredentialsInput =
+  | { mode?: 'RECOVERY_KEY'; recoveryKey: string }
+  | { mode: 'ADMIN_PASSWORD'; adminUsername: string; adminPassword: string };
+
+export interface RestoreFromCcbakBaseInput {
   ccbakPath: string;
-  recoveryKey: string;
   targetDbPath: string;
   targetVmkDpapiPath: string;
   dpapiBackend?: DpapiBackend;
@@ -55,6 +67,12 @@ export interface RestoreFromCcbakInput {
   preRestoreBackupDir?: string;
   now?: Date;
 }
+
+export type LegacyRestoreFromCcbakInput = RestoreFromCcbakBaseInput & {
+  recoveryKey: string;
+};
+
+export type RestoreFromCcbakInput = RestoreCredentialsInput & RestoreFromCcbakBaseInput;
 
 export interface RestoreFromCcbakResult {
   restoredDbPath: string;
@@ -66,6 +84,7 @@ export interface RestoreFromCcbakResult {
   schemaVersion: string;
   restoredFromCreatedAt: string;
   ccbakSha256: string;
+  hasAdminPasswordWrap: boolean;
 }
 
 function readEncryptedParts(inspected: InspectedCcbakFile) {
@@ -83,10 +102,46 @@ function readEncryptedParts(inspected: InspectedCcbakFile) {
   }
 }
 
-function decryptAndExtractCcbakSqlite(
+function unwrapCcbakVmkAndOuterKey(
   inspected: InspectedCcbakFile,
-  recoveryKey: string,
-): { sqliteBytes: Buffer; vmk: Buffer } {
+  credentials: RestoreCredentialsInput,
+): { vmk: Buffer; outerKey: Buffer } {
+  const mode: RestoreCcbakMode = credentials.mode ?? 'RECOVERY_KEY';
+  const salt = Buffer.from(inspected.header.saltBase64, 'base64');
+
+  if (mode === 'ADMIN_PASSWORD') {
+    if (inspected.header.payloadKeyMode !== 'VMK_HKDF_V2' || !inspected.header.adminPasswordWrap) {
+      throw new DisasterRestoreError(
+        'CCBAK_LEGACY_RECOVERY_KEY_ONLY',
+        'Este respaldo fue creado con una versión anterior y solo admite la Hoja de Resguardo de 16 códigos. Los respaldos nuevos ya permiten restaurar con Usuario y Contraseña Maestra',
+      );
+    }
+    const adminCreds = credentials as { adminUsername: string; adminPassword: string };
+    let vmk: Buffer;
+    try {
+      vmk = unwrapVmkWithAdminPassword(
+        inspected.header.adminPasswordWrap,
+        adminCreds.adminUsername,
+        adminCreds.adminPassword,
+      );
+    } catch (err) {
+      if (err instanceof AdminPasswordWrapError) {
+        throw new DisasterRestoreError(
+          'INVALID_ADMIN_CREDENTIALS',
+          'Usuario o contraseña maestra incorrectos para este respaldo .ccbak.',
+        );
+      }
+      throw err;
+    }
+    try {
+      return { vmk, outerKey: deriveCcbakPayloadKeyV2(vmk, salt) };
+    } catch (err) {
+      wipeBuffer(vmk);
+      throw err;
+    }
+  }
+
+  const recoveryKey = (credentials as { recoveryKey: string }).recoveryKey;
   if (normalizeRecoveryKey(recoveryKey).length < 16) {
     throw new DisasterRestoreError('INVALID_RECOVERY_KEY', 'Recovery Key invalida o incompleta.');
   }
@@ -99,12 +154,25 @@ function decryptAndExtractCcbakSqlite(
     }
     throw err;
   }
+  try {
+    const outerKey =
+      inspected.header.payloadKeyMode === 'VMK_HKDF_V2'
+        ? deriveCcbakPayloadKeyV2(vmk, salt)
+        : deriveCcbakPayloadKey(recoveryKey, salt, inspected.header.pbkdf2Iterations);
+    return { vmk, outerKey };
+  } catch (err) {
+    wipeBuffer(vmk);
+    throw err;
+  }
+}
 
-  const salt = Buffer.from(inspected.header.saltBase64, 'base64');
-  let outerKey: Buffer | undefined;
+function decryptAndExtractCcbakSqlite(
+  inspected: InspectedCcbakFile,
+  credentials: RestoreCredentialsInput,
+): { sqliteBytes: Buffer; vmk: Buffer } {
+  const { vmk, outerKey } = unwrapCcbakVmkAndOuterKey(inspected, credentials);
   let decompressed: Buffer | undefined;
   try {
-    outerKey = deriveCcbakPayloadKey(recoveryKey, salt, inspected.header.pbkdf2Iterations);
     const { iv, authTag, ciphertext } = readEncryptedParts(inspected);
     let compressed: Buffer;
     try {
@@ -211,6 +279,12 @@ function cleanupSqliteSidecars(dbPath: string): void {
 /** Restaura atomicamente SQLite y re-envuelve VMK con DPAPI del nuevo equipo (< 15 min, OBJ-06). */
 export async function restoreFromCcbak(
   input: RestoreFromCcbakInput,
+): Promise<RestoreFromCcbakResult>;
+export async function restoreFromCcbak(
+  input: LegacyRestoreFromCcbakInput,
+): Promise<RestoreFromCcbakResult>;
+export async function restoreFromCcbak(
+  input: RestoreFromCcbakInput | LegacyRestoreFromCcbakInput,
 ): Promise<RestoreFromCcbakResult> {
   const resolvedCcbak = path.resolve(input.ccbakPath);
   const resolvedTargetDb = path.resolve(input.targetDbPath);
@@ -244,7 +318,7 @@ export async function restoreFromCcbak(
   }
 
   const ccbakSha256 = computeFileSha256Hex(resolvedCcbak);
-  const { sqliteBytes, vmk } = decryptAndExtractCcbakSqlite(inspected, input.recoveryKey);
+  const { sqliteBytes, vmk } = decryptAndExtractCcbakSqlite(inspected, input);
   const tempVerifyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'contabcore-restore-'));
   const verifyDbPath = path.join(tempVerifyDir, 'verify.sqlite');
   let stageTargetPath: string | null = null;
@@ -264,6 +338,12 @@ export async function restoreFromCcbak(
     }
 
     saveWrappedVmk(resolvedTargetDpapi, vmk, dpapiBackend);
+    if (inspected.header.adminPasswordWrap) {
+      writeAdminPasswordWrapPayload(
+        path.dirname(resolvedTargetDpapi),
+        inspected.header.adminPasswordWrap,
+      );
+    }
     fs.mkdirSync(path.dirname(resolvedTargetDb), { recursive: true });
     cleanupSqliteSidecars(resolvedTargetDb);
     stageTargetPath = `${resolvedTargetDb}.${crypto.randomUUID()}.tmp`;
@@ -282,6 +362,7 @@ export async function restoreFromCcbak(
       schemaVersion: inspected.header.schemaVersion,
       restoredFromCreatedAt: inspected.header.createdAt,
       ccbakSha256,
+      hasAdminPasswordWrap: Boolean(inspected.header.adminPasswordWrap),
     };
   } finally {
     wipeBuffer(sqliteBytes);

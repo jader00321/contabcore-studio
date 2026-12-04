@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import type Database from 'better-sqlite3';
+import {
+  isValidAdminPasswordWrapPayload,
+  readVmkAdminPasswordWrapFile,
+} from '../crypto/admin-password-wrap';
 import { normalizeRecoveryKey, wrapVmkWithRecoveryKey } from '../crypto/recovery-key';
 import { wipeBuffer } from '../crypto/vault-cipher';
 import { createHotSqliteBackup } from '../db/connection';
@@ -27,6 +31,7 @@ export const CCBAK_IV_BYTES = 12;
 export const CCBAK_AUTH_TAG_BYTES = 16;
 export const CCBAK_HEADER_SHA_BYTES = 32;
 export const DEFAULT_LOCAL_BACKUP_RETENTION = 14;
+const CCBAK_PAYLOAD_HKDF_INFO = Buffer.from('contabcore-ccbak-payload-v2', 'utf8');
 const MAX_HEADER_BYTES = 1_048_576;
 
 /** Calcula SHA-256 en streaming por bloques de 64 KiB sobre un archivo en disco. */
@@ -67,12 +72,30 @@ export function deriveCcbakPayloadKey(
   return crypto.pbkdf2Sync(normalized, salt, iterations, 32, 'sha256');
 }
 
+/** Deriva la llave AES-256 del contenedor .ccbak (v2) mediante HKDF-SHA256 sobre la VMK. */
+export function deriveCcbakPayloadKeyV2(vmk: Buffer, salt: Buffer): Buffer {
+  if (!Buffer.isBuffer(vmk) || vmk.length !== 32) {
+    throw new CcbakPackagerError('INVALID_VMK', 'La VMK debe tener exactamente 32 bytes.');
+  }
+  return Buffer.from(crypto.hkdfSync('sha256', vmk, salt, CCBAK_PAYLOAD_HKDF_INFO, 32));
+}
+
 function assertValidHeader(raw: unknown): CcbakHeaderMetadata {
   const h = raw as Partial<CcbakHeaderMetadata> | null;
+  const modeOk =
+    h?.payloadKeyMode === undefined ||
+    h.payloadKeyMode === 'RECOVERY_KEY_V1' ||
+    h.payloadKeyMode === 'VMK_HKDF_V2';
+  const adminWrapOk =
+    h?.adminPasswordWrap === undefined ||
+    h.adminPasswordWrap === null ||
+    isValidAdminPasswordWrapPayload(h.adminPasswordWrap);
   const ok =
     h?.format === 'CCBAK1' &&
     h.formatVersion === 1 &&
     h.kdf === 'PBKDF2-HMAC-SHA256' &&
+    modeOk &&
+    adminWrapOk &&
     Number.isInteger(h.pbkdf2Iterations) &&
     (h.pbkdf2Iterations ?? 0) >= 1000 &&
     typeof h.saltBase64 === 'string' &&
@@ -233,10 +256,19 @@ export async function createCcbakBackup(
 
     const salt = crypto.randomBytes(CCBAK_SALT_BYTES);
     const iv = crypto.randomBytes(CCBAK_IV_BYTES);
+    const payloadKeyMode = options?.legacyPayloadMode ?? 'VMK_HKDF_V2';
+    const inferredKeysDir = options?.keysDir ?? path.join(path.dirname(resolvedDir), 'keys');
+    const adminPasswordWrap =
+      payloadKeyMode === 'VMK_HKDF_V2'
+        ? options?.adminPasswordWrap !== undefined
+          ? options.adminPasswordWrap
+          : readVmkAdminPasswordWrapFile(inferredKeysDir)
+        : null;
     const headerMeta: CcbakHeaderMetadata = {
       format: 'CCBAK1',
       formatVersion: 1,
       kdf: 'PBKDF2-HMAC-SHA256',
+      ...(payloadKeyMode === 'VMK_HKDF_V2' ? { payloadKeyMode } : {}),
       pbkdf2Iterations,
       saltBase64: salt.toString('base64'),
       ivLength: 12,
@@ -249,6 +281,7 @@ export async function createCcbakBackup(
       dbBytes,
       dbSha256,
       wrappedVmkRecovery: wrapVmkWithRecoveryKey(vmk, recoveryKey),
+      ...(adminPasswordWrap ? { adminPasswordWrap } : {}),
     };
     const headerJsonBytes = Buffer.from(JSON.stringify(headerMeta), 'utf8');
     const headerLenBuf = Buffer.allocUnsafe(4);
@@ -256,7 +289,10 @@ export async function createCcbakBackup(
     const headerHashBuf = crypto.createHash('sha256').update(headerJsonBytes).digest();
     const aad = Buffer.concat([CCBAK_MAGIC_BUF, headerLenBuf, headerJsonBytes]);
 
-    outerKey = deriveCcbakPayloadKey(recoveryKey, salt, pbkdf2Iterations);
+    outerKey =
+      payloadKeyMode === 'VMK_HKDF_V2'
+        ? deriveCcbakPayloadKeyV2(vmk, salt)
+        : deriveCcbakPayloadKey(recoveryKey, salt, pbkdf2Iterations);
     const cipher = crypto.createCipheriv('aes-256-gcm', outerKey, iv, {
       authTagLength: CCBAK_AUTH_TAG_BYTES,
     });

@@ -118,6 +118,7 @@ export async function registerBackupsRoutes(
       triggeredBy: actor.userId,
       actorRole: actor.role,
       originDeviceId: actor.deviceId,
+      keysDir: ctx.keysDir,
       now: ctx.now(),
     });
     return reply.code(201).send({ ...receipt, targetType: 'LOCAL', status: 'EXITOSO' });
@@ -246,6 +247,7 @@ export async function registerBackupsRoutes(
           triggeredBy: actor.userId,
           actorRole: actor.role,
           originDeviceId: actor.deviceId,
+          keysDir: ctx.keysDir,
           now: ctx.now(),
         });
         targetPath = created.filePath;
@@ -289,10 +291,23 @@ export async function registerBackupsRoutes(
       ? path.resolve(body.targetVmkDpapiPath)
       : path.join(path.dirname(targetDbPath), 'keys', 'vmk.dpapi');
 
+    const restoreMode = body.mode ?? 'RECOVERY_KEY';
+    const restoreCreds =
+      restoreMode === 'ADMIN_PASSWORD'
+        ? {
+            mode: 'ADMIN_PASSWORD' as const,
+            adminUsername: body.adminUsername!,
+            adminPassword: body.adminPassword!,
+          }
+        : {
+            mode: 'RECOVERY_KEY' as const,
+            recoveryKey: body.recoveryKey!,
+          };
+
     try {
       const result = await restoreFromCcbak({
+        ...restoreCreds,
         ccbakPath: resolvedCcbak,
-        recoveryKey: body.recoveryKey,
         targetDbPath,
         targetVmkDpapiPath,
         dpapiBackend,
@@ -308,6 +323,7 @@ export async function registerBackupsRoutes(
         entityType: 'backup_history',
         summary: `Restauracion verificada desde .ccbak (${path.basename(resolvedCcbak)})`,
         metadata: {
+          mode: restoreMode,
           ccbakPath: resolvedCcbak,
           restoredDbPath: result.restoredDbPath,
           clientsCount: result.clientsCount,
@@ -325,7 +341,7 @@ export async function registerBackupsRoutes(
           deviceId: actor.deviceId,
           entityType: 'backup_history',
           summary: `Fallo restauracion .ccbak (${err.code})`,
-          metadata: { code: err.code },
+          metadata: { mode: restoreMode, code: err.code },
           createdAt: ctx.now().toISOString(),
         });
         return reply

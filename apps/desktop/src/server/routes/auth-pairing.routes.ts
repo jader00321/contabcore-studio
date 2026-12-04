@@ -29,6 +29,7 @@ import {
   handleRecoverSuperadminRoute,
   type RecoveryAttemptBucket,
 } from '../auth/superadmin-recovery-service';
+import { ensureAdminPasswordWrapOnLogin } from '../crypto/admin-password-wrap';
 import {
   resetUserPinLockout,
   verifyPassword,
@@ -385,6 +386,15 @@ export async function registerAuthPairingRoutes(
     }
 
     loginBuckets.delete(bucketKey);
+    ensureAdminPasswordWrapOnLogin({
+      keysDir: ctx.keysDir,
+      vmk: ctx.vmk,
+      role: user.role,
+      isPinMode,
+      username: user.username,
+      password: isPinMode ? undefined : String(raw.password),
+      nowIso,
+    });
     const transportMode =
       device.node_role === 'SERVER_MAIN'
         ? 'LOCAL_SERVER'

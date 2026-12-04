@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { UserRole } from '@contabcore/shared';
+import type { RestoreCcbakMode, UserRole } from '@contabcore/shared';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { appendAuditEvent } from '../audit/audit-service';
@@ -45,17 +45,48 @@ export const DriveUploadBodySchema = z
   .object({ ccbakPath: z.string().min(1).optional(), recoveryKey: z.string().min(16).optional() })
   .default({});
 
-export const RestoreBackupBodySchema = z.object({
-  ccbakPath: z.string().min(1),
-  recoveryKey: z.string().min(1),
-  expectedSha256: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/i)
-    .optional(),
-  targetDbPath: z.string().min(1).optional(),
-  targetVmkDpapiPath: z.string().min(1).optional(),
-  preRestoreBackupDir: z.string().min(1).optional(),
-});
+export const RestoreBackupBodySchema = z
+  .object({
+    ccbakPath: z.string().min(1),
+    mode: z.enum(['RECOVERY_KEY', 'ADMIN_PASSWORD']).optional(),
+    recoveryKey: z.string().min(1).optional(),
+    adminUsername: z.string().trim().min(1).optional(),
+    adminPassword: z.string().min(1).optional(),
+    expectedSha256: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/i)
+      .optional(),
+    targetDbPath: z.string().min(1).optional(),
+    targetVmkDpapiPath: z.string().min(1).optional(),
+    preRestoreBackupDir: z.string().min(1).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const mode: RestoreCcbakMode = val.mode ?? 'RECOVERY_KEY';
+    if (mode === 'RECOVERY_KEY') {
+      if (!val.recoveryKey?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['recoveryKey'],
+          message: 'recoveryKey requerido para restaurar con Hoja de Resguardo.',
+        });
+      }
+      return;
+    }
+    if (!val.adminUsername?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['adminUsername'],
+        message: 'adminUsername requerido para restaurar con Contraseña Maestra.',
+      });
+    }
+    if (!val.adminPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['adminPassword'],
+        message: 'adminPassword requerido para restaurar con Contraseña Maestra.',
+      });
+    }
+  });
 
 export interface RecordBackupEventInput {
   targetType: BackupTargetType;

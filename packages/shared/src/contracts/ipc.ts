@@ -406,6 +406,40 @@ export const IpcEventPushPayloadSchema = z.discriminatedUnion('type', [
 ]);
 export type IpcEventPushPayload = z.infer<typeof IpcEventPushPayloadSchema>;
 
+export type RestoreCcbakMode = 'RECOVERY_KEY' | 'ADMIN_PASSWORD';
+
+export const BackupRestoreIpcRequestSchema = z.discriminatedUnion('mode', [
+  z.object({
+    mode: z.literal('RECOVERY_KEY'),
+    filePath: z.string().trim().min(1),
+    recoveryKey: z.string().trim().min(1),
+  }),
+  z.object({
+    mode: z.literal('ADMIN_PASSWORD'),
+    filePath: z.string().trim().min(1),
+    adminUsername: z.string().trim().min(1),
+    adminPassword: z.string().min(1),
+  }),
+]);
+export type BackupRestoreIpcRequest = z.infer<typeof BackupRestoreIpcRequestSchema>;
+
+export const LegacyBackupRestoreIpcRequestSchema = z.object({
+  filePath: z.string().trim().min(1),
+  recoveryKey: z.string().trim().min(1),
+});
+
+export const AnyBackupRestoreIpcRequestSchema = z.union([
+  BackupRestoreIpcRequestSchema,
+  LegacyBackupRestoreIpcRequestSchema,
+]);
+
+export interface BackupRestoreIpcResult {
+  ok: boolean;
+  message: string;
+  error?: string;
+  generatedRecoveryKey?: string;
+}
+
 export interface ContabCoreBridgeApi {
   getBootstrap: () => Promise<BootstrapResponse>;
   apiRequest?: <T = unknown>(payload: ApiRequestIpcPayload) => Promise<ApiProxyResponse<T>>;
@@ -441,7 +475,8 @@ export interface ContabCoreBridgeApi {
   restoreFromBackupFile?: (
     filePath: string,
     recoveryKey: string,
-  ) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<BackupRestoreIpcResult>;
+  restoreCcbak?: (payload: BackupRestoreIpcRequest) => Promise<BackupRestoreIpcResult>;
   resizePortalBounds: (payload: PortalResizeBoundsRequest) => Promise<void>;
   setPortalOverlayState: (payload: PortalSetOverlayStateRequest) => Promise<void>;
   setPortalWorkspaceVisible?: (payload: PortalSetWorkspaceVisibleRequest) => Promise<void>;

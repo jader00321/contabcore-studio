@@ -106,7 +106,7 @@ function matchForbiddenReason(/** @type {string} */ relPath) {
   return null;
 }
 
-/** Audita un directorio compilado o desempaquetado verificando cero residuos, cero fugas y migraciones 001+002. */
+/** Audita un directorio compilado o desempaquetado verificando cero residuos, cero fugas y migraciones 001+002+003. */
 export function auditBuildOutputDirectory(
   /** @type {string} */ dirPath,
   /** @type {{ sourceMigrationsDir?: string }} */ options = {},
@@ -120,6 +120,7 @@ export function auditBuildOutputDirectory(
       contentLeakFiles: [],
       hasMigration001: false,
       hasMigration002: false,
+      hasMigration003: false,
       migrationsHashMatch: false,
       errors: [`Directorio inexistente: ${resolved}`],
     };
@@ -134,12 +135,14 @@ export function auditBuildOutputDirectory(
   const contentLeakFiles = [];
   let mig001Path = null;
   let mig002Path = null;
+  let mig003Path = null;
 
   for (const relPath of files) {
     const baseName = path.basename(relPath);
     const absPath = path.join(resolved, relPath);
     if (baseName === '001_init.sql') mig001Path = absPath;
     if (baseName === '002_commercial_branding.sql') mig002Path = absPath;
+    if (baseName === '003_worker_portfolio_scope.sql') mig003Path = absPath;
     const reason = matchForbiddenReason(relPath);
     if (reason) forbiddenFiles.push({ file: relPath, reason });
     if (TEXT_SCAN_EXTS.has(path.extname(relPath).toLowerCase())) {
@@ -153,7 +156,8 @@ export function auditBuildOutputDirectory(
 
   const hasMigration001 = mig001Path !== null;
   const hasMigration002 = mig002Path !== null;
-  let migrationsHashMatch = hasMigration001 && hasMigration002;
+  const hasMigration003 = mig003Path !== null;
+  let migrationsHashMatch = hasMigration001 && hasMigration002 && hasMigration003;
   /** @type {string[]} */
   const errors = [];
   if (forbiddenFiles.length > 0)
@@ -166,15 +170,19 @@ export function auditBuildOutputDirectory(
     );
   if (!hasMigration001) errors.push(`Falta 001_init.sql dentro de ${resolved}`);
   if (!hasMigration002) errors.push(`Falta 002_commercial_branding.sql dentro de ${resolved}`);
+  if (!hasMigration003) errors.push(`Falta 003_worker_portfolio_scope.sql dentro de ${resolved}`);
 
-  if (options.sourceMigrationsDir && mig001Path && mig002Path) {
+  if (options.sourceMigrationsDir && mig001Path && mig002Path && mig003Path) {
     const src001 = path.join(options.sourceMigrationsDir, '001_init.sql');
     const src002 = path.join(options.sourceMigrationsDir, '002_commercial_branding.sql');
+    const src003 = path.join(options.sourceMigrationsDir, '003_worker_portfolio_scope.sql');
     migrationsHashMatch =
       fs.existsSync(src001) &&
       sha256Hex(src001) === sha256Hex(mig001Path) &&
       fs.existsSync(src002) &&
-      sha256Hex(src002) === sha256Hex(mig002Path);
+      sha256Hex(src002) === sha256Hex(mig002Path) &&
+      fs.existsSync(src003) &&
+      sha256Hex(src003) === sha256Hex(mig003Path);
     if (!migrationsHashMatch)
       errors.push(`SHA-256 de migraciones en ${resolved} no coincide con origen.`);
   }
@@ -186,6 +194,7 @@ export function auditBuildOutputDirectory(
     contentLeakFiles,
     hasMigration001,
     hasMigration002,
+    hasMigration003,
     migrationsHashMatch,
     errors,
   };
@@ -275,6 +284,7 @@ function runCli() {
   const totalLeaks = reports.reduce((s, r) => s + r.report.contentLeakFiles.length, 0);
   const allMig001 = reports.every((r) => r.report.hasMigration001);
   const allMig002 = reports.every((r) => r.report.hasMigration002);
+  const allMig003 = reports.every((r) => r.report.hasMigration003);
   const allHashMatch = reports.every((r) => r.report.migrationsHashMatch);
   const overallPassed = cfg.passed && reports.every((r) => r.report.passed) && bakedAudit.passed;
 
@@ -283,6 +293,7 @@ function runCli() {
   console.log(`CONTENT_LEAK_FILES=${totalLeaks}`);
   console.log(`MIGRATION_001_PACKAGED=${allMig001 ? 'True' : 'False'}`);
   console.log(`MIGRATION_002_PACKAGED=${allMig002 ? 'True' : 'False'}`);
+  console.log(`MIGRATION_003_PACKAGED=${allMig003 ? 'True' : 'False'}`);
   console.log(`MIGRATIONS_HASH_MATCH=${allHashMatch ? 'True' : 'False'}`);
   if (expectedModeRaw) {
     console.log(`BAKED_LICENSE_AUDIT=${bakedAudit.passed ? 'True' : 'False'}`);

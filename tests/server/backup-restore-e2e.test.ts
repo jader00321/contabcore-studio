@@ -26,6 +26,10 @@ import {
   GoogleDriveBackupClient,
   GOOGLE_DRIVE_SCOPE,
 } from '../../apps/desktop/src/server/backups/google-drive-client';
+import {
+  readVmkAdminPasswordWrapFile,
+  saveVmkAdminPasswordWrapFile,
+} from '../../apps/desktop/src/server/crypto/admin-password-wrap';
 import { generateRecoveryKey } from '../../apps/desktop/src/server/crypto/recovery-key';
 import {
   readDecryptedVaultEntry,
@@ -394,4 +398,111 @@ describe('F2-S4 Triple Respaldo .ccbak (Local, USB Autorizada, Drive PKCE) y Res
     expect(plan.keep).toHaveLength(18);
     expect(plan.deleteIds).toHaveLength(27);
   });
+
+  it('UAT-11A dual key-wrapping .ccbak: restaura por ADMIN_PASSWORD y RECOVERY_KEY y rechaza PIN/legacy', async () => {
+    const { ws, db, vmk, rec } = await initTestEnv('cc-uat11a-dual-');
+    const keysDir = ws.resolvePath('keys');
+    const backupDir = ws.resolvePath('backups');
+    const recoveryKey = generateRecoveryKey();
+
+    saveVmkAdminPasswordWrapFile(keysDir, vmk, '  Boss_Piura ', 'MasterPass#2026', NOW_ISO);
+    const savedWrap = readVmkAdminPasswordWrapFile(keysDir);
+    expect(savedWrap).toMatchObject({
+      version: 1,
+      kdf: 'PBKDF2-HMAC-SHA512',
+      iterations: 600_000,
+      usernameNormalized: 'boss_piura',
+    });
+    expect(
+      fs.readFileSync(path.join(keysDir, 'vmk_admin_password_wrap.json'), 'utf8'),
+    ).not.toContain('MasterPass#2026');
+
+    const dualCcbak = await createCcbakBackup(db, vmk, recoveryKey, backupDir, {
+      keysDir,
+      now: new Date(NOW_ISO),
+    });
+    const legacyCcbak = await createCcbakBackup(db, vmk, recoveryKey, backupDir, {
+      keysDir,
+      legacyPayloadMode: 'RECOVERY_KEY_V1',
+      now: new Date('2026-11-30T14:01:00.000Z'),
+    });
+
+    const dualHeader = inspectCcbakHeader(dualCcbak.filePath).header;
+    expect(dualHeader.payloadKeyMode).toBe('VMK_HKDF_V2');
+    expect(dualHeader.adminPasswordWrap?.usernameNormalized).toBe('boss_piura');
+    expect(
+      fs.readFileSync(dualCcbak.filePath).includes(Buffer.from('MasterPass#2026', 'utf8')),
+    ).toBe(false);
+
+    const legacyHeader = inspectCcbakHeader(legacyCcbak.filePath).header;
+    expect(legacyHeader.payloadKeyMode).toBeUndefined();
+    expect(legacyHeader.adminPasswordWrap).toBeUndefined();
+
+    const dpapiBackend = createTaggedDpapi('uat11a-pc');
+    const restoreAdminTarget = ws.resolvePath('pc-admin/data/contabcore.sqlite');
+    const restoreAdminVmkPath = ws.resolvePath('pc-admin/keys/vmk.dpapi');
+
+    await expect(
+      restoreFromCcbak({
+        ccbakPath: legacyCcbak.filePath,
+        mode: 'ADMIN_PASSWORD',
+        adminUsername: 'boss_piura',
+        adminPassword: 'MasterPass#2026',
+        targetDbPath: restoreAdminTarget,
+        targetVmkDpapiPath: restoreAdminVmkPath,
+        dpapiBackend,
+      }),
+    ).rejects.toMatchObject({
+      name: 'DisasterRestoreError',
+      code: 'CCBAK_LEGACY_RECOVERY_KEY_ONLY',
+    });
+
+    await expect(
+      restoreFromCcbak({
+        ccbakPath: dualCcbak.filePath,
+        mode: 'ADMIN_PASSWORD',
+        adminUsername: 'boss_piura',
+        adminPassword: '1234',
+        targetDbPath: restoreAdminTarget,
+        targetVmkDpapiPath: restoreAdminVmkPath,
+        dpapiBackend,
+      }),
+    ).rejects.toMatchObject({ name: 'DisasterRestoreError', code: 'INVALID_ADMIN_CREDENTIALS' });
+
+    const adminRes = await restoreFromCcbak({
+      ccbakPath: dualCcbak.filePath,
+      mode: 'ADMIN_PASSWORD',
+      adminUsername: ' BOSS_PIURA ',
+      adminPassword: 'MasterPass#2026',
+      targetDbPath: restoreAdminTarget,
+      targetVmkDpapiPath: restoreAdminVmkPath,
+      dpapiBackend,
+    });
+    expect(adminRes.integrityOk).toBe(true);
+    expect(adminRes.hasAdminPasswordWrap).toBe(true);
+    expect(readVmkAdminPasswordWrapFile(ws.resolvePath('pc-admin/keys'))?.usernameNormalized).toBe(
+      'boss_piura',
+    );
+
+    const dbAdmin = openDatabase(restoreAdminTarget);
+    rec.dbs.push(dbAdmin);
+    const vmkAdmin = loadWrappedVmk(restoreAdminVmkPath, dpapiBackend);
+    try {
+      const dec = readDecryptedVaultEntry(dbAdmin, vmkAdmin, 've-001');
+      expect(dec.secretBuffer.toString('utf8')).toBe(SOL_SECRET);
+      wipeBuffer(dec.secretBuffer);
+    } finally {
+      wipeBuffer(vmkAdmin);
+    }
+
+    const legRes = await restoreFromCcbak({
+      ccbakPath: legacyCcbak.filePath,
+      recoveryKey,
+      targetDbPath: ws.resolvePath('pc-leg/data/contabcore.sqlite'),
+      targetVmkDpapiPath: ws.resolvePath('pc-leg/keys/vmk.dpapi'),
+      dpapiBackend,
+    });
+    expect(legRes.integrityOk).toBe(true);
+    expect(legRes.hasAdminPasswordWrap).toBe(false);
+  }, 15_000);
 });

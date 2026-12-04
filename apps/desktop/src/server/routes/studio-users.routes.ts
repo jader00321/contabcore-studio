@@ -20,6 +20,10 @@ import {
   parseOr400,
   type ServerRuntimeContext,
 } from '../auth/auth-middleware';
+import {
+  readVmkAdminPasswordWrapFile,
+  saveVmkAdminPasswordWrapFile,
+} from '../crypto/admin-password-wrap';
 import { hashPassword, hashPin, resetUserPinLockout } from '../crypto/password-hasher';
 import { runImmediateTransaction } from '../db/connection';
 import { requireLicenseWriteAccess } from '../middleware/license-guards';
@@ -102,6 +106,10 @@ export async function registerStudioUsersRoutes(
         .prepare(INSERT_DEV_SQL)
         .run(...d1, ctx.appVersion, nowIso, nowIso, nextSyncSeq(ctx.db));
     });
+
+    if (ctx.keysDir) {
+      saveVmkAdminPasswordWrapFile(ctx.keysDir, ctx.vmk, admin.username, admin.password, nowIso);
+    }
 
     const session = issueUserSession(ctx.db, {
       userId,
@@ -266,6 +274,13 @@ export async function registerStudioUsersRoutes(
       ];
       ctx.db.prepare(INSERT_USER_SQL).run(...a, ...b);
     });
+    if (
+      d.role === 'SUPERADMIN' &&
+      ctx.keysDir &&
+      readVmkAdminPasswordWrapFile(ctx.keysDir) === null
+    ) {
+      saveVmkAdminPasswordWrapFile(ctx.keysDir, ctx.vmk, d.username, d.password, nowIso);
+    }
     auditStudioEvent(ctx, actor, 'USER_CREATED', id, `Usuario: ${d.username}`, {
       role: d.role,
       secretScope: d.secretScope,
@@ -378,6 +393,10 @@ export async function registerStudioUsersRoutes(
           .run(nowIso, id);
       }
     });
+
+    if (role === 'SUPERADMIN' && isActive === 1 && d.password !== undefined && ctx.keysDir) {
+      saveVmkAdminPasswordWrapFile(ctx.keysDir, ctx.vmk, String(ex.username), d.password, nowIso);
+    }
 
     auditStudioEvent(
       ctx,

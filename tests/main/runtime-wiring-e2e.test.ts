@@ -22,7 +22,13 @@ import {
 import { createNodeConfigStore } from '../../apps/desktop/src/main/runtime/node-config-store';
 import { ServerRuntimeHost } from '../../apps/desktop/src/main/runtime/server-lifecycle';
 import type { DpapiBackend } from '../../apps/desktop/src/main/security/dpapi-vmk-store';
+import {
+  createCcbakBackup,
+  inspectCcbakHeader,
+} from '../../apps/desktop/src/server/backups/ccbak-packager';
+import { readVmkAdminPasswordWrapFile } from '../../apps/desktop/src/server/crypto/admin-password-wrap';
 import { verifyRecoveryKeyLastFour } from '../../apps/desktop/src/server/crypto/recovery-key';
+import { readVmkRecoveryWrapFile } from '../../apps/desktop/src/server/crypto/recovery-wrap-store';
 import { createTempWorkspace, type TempWorkspaceHandle } from '../helpers/temp-workspace';
 
 const memoryDpapi: DpapiBackend = {
@@ -354,4 +360,118 @@ describe('UAT-01A Runtime Wiring E2E: ServerRuntimeHost, Proxy TLS, Excel IPC, R
     expect(bootRetried.serverState).toBe('RUNNING');
     expect(bootRetried.serverError).toBeNull();
   });
+
+  it('UAT-11A IPC BACKUP_RESTORE_CCBAK restaura por ADMIN_PASSWORD en PC nueva regenerando Recovery Key 256-bit y rechaza legacy', async () => {
+    const wsOrigin = createTempWorkspace('cc-uat11a-ipc-src-');
+    const wsTarget = createTempWorkspace('cc-uat11a-ipc-dst-');
+    cleanups.push(
+      () => wsOrigin.cleanup(),
+      () => wsTarget.cleanup(),
+    );
+
+    const src = wireRuntimeStack(wsOrigin, 0);
+    const onboarded = await src.invoke<{ recoveryKey: string }>(
+      IPC_CHANNELS.ONBOARDING_COMPLETE_SERVER,
+      {
+        studioName: 'Estudio IPC Dual SAC',
+        studioRuc: '20601234565',
+        commercialBrand: 'Dual Brand',
+        brandAccentHex: '#047857',
+        downloadsRootPath: wsOrigin.resolvePath('dl'),
+        fullName: 'Jefe IPC',
+        username: 'jefe_ipc',
+        password: 'MasterIpc#2026',
+        pin: '135790',
+      },
+    );
+    expect(
+      readVmkAdminPasswordWrapFile(path.join(src.userDataDir, 'keys'))?.usernameNormalized,
+    ).toBe('jefe_ipc');
+
+    const cli = await src.invoke<ApiProxyResponse<{ id: string }>>(IPC_CHANNELS.API_REQUEST, {
+      method: 'POST',
+      path: '/api/v1/clients',
+      body: {
+        ruc: '20601234565',
+        razonSocial: 'CLIENTE IPC DUAL SAC',
+        lifecycleStatus: 'ACTIVO',
+        regimen: 'RG',
+      },
+    });
+    expect(cli.ok).toBe(true);
+
+    const bak = await src.invoke<ApiProxyResponse<{ filePath: string }>>(IPC_CHANNELS.API_REQUEST, {
+      method: 'POST',
+      path: '/api/v1/backups/local',
+      body: {},
+    });
+    expect(bak.ok).toBe(true);
+
+    const h = src.serverRuntimeHost.getState().handle!;
+    const legacyBak = await createCcbakBackup(
+      h.db,
+      Buffer.alloc(32, 7),
+      onboarded.recoveryKey,
+      wsOrigin.resolvePath('legacy-baks'),
+      {
+        legacyPayloadMode: 'RECOVERY_KEY_V1',
+        recordHistory: false,
+        recordAudit: false,
+        pbkdf2Iterations: 1000,
+      },
+    );
+    await src.serverRuntimeHost.stop();
+
+    const dst = wireRuntimeStack(wsTarget, 0);
+    expect(fs.existsSync(path.join(dst.userDataDir, 'keys', 'recovery_key.dpapi'))).toBe(false);
+
+    const legErr = await dst.invoke<{ ok: boolean; error?: string; message: string }>(
+      IPC_CHANNELS.BACKUP_RESTORE_CCBAK,
+      {
+        mode: 'ADMIN_PASSWORD',
+        filePath: legacyBak.filePath,
+        adminUsername: 'jefe_ipc',
+        adminPassword: 'MasterIpc#2026',
+      },
+    );
+    expect(legErr.ok).toBe(false);
+    expect(legErr.error).toBe('CCBAK_LEGACY_RECOVERY_KEY_ONLY');
+
+    const okRes = await dst.invoke<{ ok: boolean; generatedRecoveryKey?: string; message: string }>(
+      IPC_CHANNELS.BACKUP_RESTORE_CCBAK,
+      {
+        mode: 'ADMIN_PASSWORD',
+        filePath: bak.data.filePath,
+        adminUsername: ' JEFE_IPC ',
+        adminPassword: 'MasterIpc#2026',
+      },
+    );
+    expect(okRes.ok).toBe(true);
+    expect(okRes.generatedRecoveryKey).toMatch(/^[0-9A-F]{8}(-[0-9A-F]{8}){7}$/);
+    const dstKeysDir = path.join(dst.userDataDir, 'keys');
+    expect(fs.existsSync(path.join(dstKeysDir, 'recovery_key.dpapi'))).toBe(true);
+    expect(readVmkRecoveryWrapFile(dstKeysDir)).not.toBeNull();
+    expect(readVmkAdminPasswordWrapFile(dstKeysDir)?.usernameNormalized).toBe('jefe_ipc');
+
+    await dst.invoke(IPC_CHANNELS.AUTH_LOGIN, { username: 'jefe_ipc', password: 'MasterIpc#2026' });
+    const clients = await dst.invoke<ApiProxyResponse<{ items: Array<{ razon_social: string }> }>>(
+      IPC_CHANNELS.API_REQUEST,
+      { method: 'GET', path: '/api/v1/clients' },
+    );
+    expect(clients.data.items.some((c) => c.razon_social === 'CLIENTE IPC DUAL SAC')).toBe(true);
+
+    // Nuevo respaldo automatico en la PC restaurada usa la nueva generatedRecoveryKey y conserva adminPasswordWrap
+    const nextBak = await dst.invoke<ApiProxyResponse<{ filePath: string }>>(
+      IPC_CHANNELS.API_REQUEST,
+      {
+        method: 'POST',
+        path: '/api/v1/backups/local',
+        body: {},
+      },
+    );
+    expect(nextBak.ok).toBe(true);
+    const nextHdr = inspectCcbakHeader(nextBak.data.filePath).header;
+    expect(nextHdr.payloadKeyMode).toBe('VMK_HKDF_V2');
+    expect(nextHdr.adminPasswordWrap?.usernameNormalized).toBe('jefe_ipc');
+  }, 15_000);
 });
