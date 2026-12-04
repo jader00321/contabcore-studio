@@ -2,8 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, FolderOpen, Info, RotateCcw } from 'lucide-react';
 import { PasswordInput } from '../../components/PasswordInput';
 import { formatUiErrorMessage } from '../../services/error-messages';
+import {
+  formatRecoveryKeyInput,
+  RECOVERY_KEY_PLACEHOLDER_16,
+} from '../../services/recovery-key-format';
 
-const PLACEHOLDER_16 = Array.from({ length: 16 }, () => 'XXXX').join('-');
+export { formatRecoveryKeyInput };
 const CLS_BROWSE =
   'inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50';
 const CLS_SUBMIT =
@@ -11,12 +15,6 @@ const CLS_SUBMIT =
 const CLS_NOTE =
   'flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950';
 const CLS_FB = 'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium';
-
-/** Normaliza pegados y escritura a 16 bloques hexadecimales de 4 caracteres (256 bits). */
-export function formatRecoveryKeyInput(raw: string): string {
-  const cleaned = raw.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
-  return (cleaned.slice(0, 64).match(/.{1,4}/g) ?? []).join('-');
-}
 
 export interface RestoreCcbakStepProps {
   onBack: () => void;
@@ -94,58 +92,71 @@ export function RestoreCcbakStep({ onBack, onBrowseCcbak, onRestore }: RestoreCc
       <div data-testid="onboarding-restore-usage-note" className={CLS_NOTE}>
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
         <p>
-          Use esta opción solo si formateó la PC o migró a un equipo nuevo y cuenta con su archivo
-          .ccbak y su Hoja de Resguardo impresa.
+          Un archivo <strong>.ccbak</strong> contiene todas sus empresas, usuarios y bóveda cifrada.
+          Úselo solo si formateó la PC o migró a un equipo nuevo y cuenta con su Hoja de Resguardo
+          impresa.
         </p>
       </div>
-      <label className="block text-xs font-medium text-slate-700">
-        Archivo de Respaldo (.ccbak)
-        <div className="mt-1 flex items-center gap-2">
-          <input
-            type="text"
-            required
-            data-testid="onboarding-restore-path-input"
-            title={path}
-            value={path}
-            onChange={(e) => setField(setPath, e.target.value)}
-            placeholder="Ej.: D:\ContabCore_Respaldo\estudio-backup.ccbak"
-            className="tabular-fiscal cc-input mt-0 min-w-0 flex-1 text-xs"
-          />
-          <button
-            type="button"
-            data-testid="onboarding-restore-browse-btn"
-            disabled={busy !== null}
-            onClick={() => void runTask('browse', pickFile, 'No se pudo abrir el archivo .ccbak.')}
-            className={CLS_BROWSE}
-          >
-            <FolderOpen className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} /> Examinar archivo
-            .ccbak...
-          </button>
-        </div>
-      </label>
-      <label className="block text-xs font-medium text-slate-700">
-        <span className="flex flex-wrap items-center justify-between gap-2">
-          <span>Llave de Recuperación Física (256 bits)</span>
-          <span data-testid="onboarding-restore-key-counter" className={counterCls}>
-            {hexCount}/64 caracteres hex (16 bloques)
+      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-brand-text">
+          Paso 1 de 2 — Seleccione su archivo de respaldo (.ccbak)
+        </p>
+        <label className="block text-xs font-medium text-slate-700">
+          Archivo de Respaldo (.ccbak)
+          <div className="mt-1 flex items-center gap-2">
+            <input
+              type="text"
+              required
+              data-testid="onboarding-restore-path-input"
+              title={path}
+              value={path}
+              onChange={(e) => setField(setPath, e.target.value)}
+              placeholder="Ej.: D:\ContabCore_Respaldo\estudio-backup.ccbak"
+              className="tabular-fiscal cc-input mt-0 min-w-0 flex-1 text-xs"
+            />
+            <button
+              type="button"
+              data-testid="onboarding-restore-browse-btn"
+              disabled={busy !== null}
+              onClick={() =>
+                void runTask('browse', pickFile, 'No se pudo abrir el archivo .ccbak.')
+              }
+              className={CLS_BROWSE}
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} /> Examinar archivo
+              .ccbak...
+            </button>
+          </div>
+        </label>
+      </div>
+      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-brand-text">
+          Paso 2 de 2 — Ingrese los 16 bloques de su Hoja de Resguardo
+        </p>
+        <label className="block text-xs font-medium text-slate-700">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span>Llave de Recuperación Física (256 bits)</span>
+            <span data-testid="onboarding-restore-key-counter" className={counterCls}>
+              {hexCount}/64 caracteres hex (16 bloques)
+            </span>
           </span>
-        </span>
-        <PasswordInput
-          required
-          testId="onboarding-restore-key-input"
-          toggleTestId="onboarding-restore-key-toggle"
-          autoComplete="off"
-          value={key}
-          onChange={(e) => setField(setKey, formatRecoveryKeyInput(e.target.value))}
-          placeholder={PLACEHOLDER_16}
-          inputClassName="tabular-fiscal cc-input mt-0 pr-9 text-xs"
-          showLabel="Mostrar llave de recuperación"
-          hideLabel="Ocultar llave de recuperación"
-        />
-        <span className="mt-1 block text-[11px] font-normal text-slate-500">
-          Puede pegar los 16 bloques con guiones o espacios; se normalizan automáticamente.
-        </span>
-      </label>
+          <PasswordInput
+            required
+            testId="onboarding-restore-key-input"
+            toggleTestId="onboarding-restore-key-toggle"
+            autoComplete="off"
+            value={key}
+            onChange={(e) => setField(setKey, formatRecoveryKeyInput(e.target.value))}
+            placeholder={RECOVERY_KEY_PLACEHOLDER_16}
+            inputClassName="tabular-fiscal cc-input mt-0 pr-9 text-xs"
+            showLabel="Mostrar llave de recuperación"
+            hideLabel="Ocultar llave de recuperación"
+          />
+          <span className="mt-1 block text-[11px] font-normal text-slate-500">
+            Puede pegar los 16 bloques con guiones o espacios; se normalizan automáticamente.
+          </span>
+        </label>
+      </div>
       {feedback && (
         <p
           role={feedback.ok ? 'status' : 'alert'}

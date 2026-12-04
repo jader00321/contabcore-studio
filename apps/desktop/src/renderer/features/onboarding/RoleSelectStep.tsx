@@ -18,6 +18,10 @@ export function RoleSelectStep({
         <p className="text-sm text-slate-600">
           Bienvenido a ContabCore Studio. Seleccione cómo operará este equipo Windows:
         </p>
+        <p className="mt-1 text-xs font-medium text-slate-500">
+          Importante: en cada estudio contable existe solo <strong>1 PC Principal</strong>; las
+          demás computadoras se conectan como <strong>PC de Trabajo</strong>.
+        </p>
       </div>
 
       <div className="grid gap-5 md:grid-cols-2">
@@ -41,7 +45,7 @@ export function RoleSelectStep({
               </div>
             </div>
             <ul className="space-y-2 text-xs text-slate-700">
-              <li>Aloja la base de datos del estudio y la bóveda cifrada de claves</li>
+              <li>Es la única PC Principal del estudio y guarda la bóveda cifrada de claves</li>
               <li>Recomendado en PC fija con cable de red en oficina</li>
               <li>Opera también como estación contable en el estudio</li>
             </ul>

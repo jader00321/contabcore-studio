@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Eye, Search, Unlock, Users } from 'lucide-react';
+import { Copy, Eye, HelpCircle, Search, Unlock, Users } from 'lucide-react';
 import { USER_ROLES, type UserRole } from '@contabcore/shared';
+import { pushToast } from '../../hooks/useToastStore';
 import type {
   AdminUserRecord,
   CreateAdminUserInput,
@@ -122,6 +123,21 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
   const inspectorReady =
     inspectedUser !== null && (!occlusion || occlusion.isOverlayReady(INSPECTOR_ID));
 
+  const copyUsername = (username: string) => {
+    void navigator.clipboard
+      ?.writeText(username)
+      .then(() => {
+        pushToast({ tone: 'success', title: 'Usuario copiado', description: `@${username}` });
+      })
+      .catch(() => {
+        pushToast({
+          tone: 'info',
+          title: 'Usuario de acceso',
+          description: `Copie manualmente: ${username}`,
+        });
+      });
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <UserCreateForm
@@ -129,6 +145,30 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
         onCreateUser={p.onCreateUser}
         onOpenGuide={openGuide}
       />
+
+      <section
+        data-testid="admin-forgot-credentials-guide"
+        className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-800"
+      >
+        <div className="flex items-center gap-2 font-bold text-slate-900">
+          <HelpCircle className="h-4 w-4 shrink-0 text-brand" strokeWidth={1.75} />
+          <h3>¿Un trabajador olvidó su usuario, contraseña o PIN?</h3>
+        </div>
+        <ol className="mt-1.5 grid gap-1.5 pl-4 text-[11px] text-slate-700 sm:grid-cols-3 sm:gap-3 sm:pl-5 list-decimal">
+          <li>
+            Ubique al contador en la lista y pulse <strong>Copiar usuario</strong> para confirmar su
+            acceso exacto sin espacios.
+          </li>
+          <li>
+            Abra <strong>Inspeccionar / Editar</strong> para asignarle una nueva contraseña o
+            cambiar/desbloquear su PIN rápido.
+          </li>
+          <li>
+            Avise al trabajador para que ingrese en segundos sin perder empresas asignadas ni
+            historial.
+          </li>
+        </ol>
+      </section>
 
       <section className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
@@ -232,6 +272,14 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid={`admin-user-copy-btn-${u.id}`}
+                    onClick={() => copyUsername(u.username)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Copy className="h-3 w-3" /> Copiar usuario
+                  </button>
                   <button
                     type="button"
                     data-testid={`admin-user-inspect-btn-${u.id}`}

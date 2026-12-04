@@ -27,6 +27,10 @@ import {
   type ContabCoreBridgeApi,
   type IpcEventPushPayload,
 } from '@contabcore/shared/contracts/ipc';
+import {
+  NetworkTestConnectionRequestSchema,
+  RecoverSuperadminRequestSchema,
+} from '@contabcore/shared/contracts/auth-recovery';
 
 const bridgeApi: ContabCoreBridgeApi = {
   getBootstrap: (): Promise<BootstrapResponse> =>
@@ -57,6 +61,18 @@ const bridgeApi: ContabCoreBridgeApi = {
 
   unlockPin: (payload) =>
     ipcRenderer.invoke(IPC_CHANNELS.AUTH_UNLOCK_PIN, AuthUnlockPinIpcRequestSchema.parse(payload)),
+
+  recoverSuperadmin: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.AUTH_RECOVER_SUPERADMIN,
+      RecoverSuperadminRequestSchema.parse(payload),
+    ),
+
+  testServerConnection: (payload) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.NETWORK_TEST_CONNECTION,
+      NetworkTestConnectionRequestSchema.parse(payload),
+    ),
 
   toggleServerState: (action) =>
     ipcRenderer.invoke(IPC_CHANNELS.SERVER_TOGGLE_STATE, action === 'STOP' ? 'STOP' : 'START'),

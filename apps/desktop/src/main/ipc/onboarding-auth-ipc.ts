@@ -12,6 +12,10 @@ import {
   type BootstrapResponse,
   type SelectDirectoryIpcResult,
 } from '@contabcore/shared/contracts/ipc';
+import {
+  RecoverSuperadminRequestSchema,
+  type RecoverSuperadminResponse,
+} from '@contabcore/shared/contracts/auth-recovery';
 import { z } from 'zod';
 import type { NodeConfigStore, PersistedNodeConfig } from '../runtime/node-config-store';
 import type { ServerRuntimeHost } from '../runtime/server-lifecycle';
@@ -22,6 +26,7 @@ import {
   executeClientPairingFlow,
   executeServerOnboardingFlow,
 } from './onboarding-flows';
+import { probeServerHealthConnection } from './network-probe';
 
 export interface OnboardingAuthIpcDeps {
   ipcMain: Pick<IpcMain, 'handle'>;
@@ -211,6 +216,36 @@ export function registerOnboardingAuthIpcHandlers(deps: OnboardingAuthIpcDeps): 
     });
     return { ok: res.ok && Boolean(res.data.ok) };
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.AUTH_RECOVER_SUPERADMIN,
+    async (_evt: IpcMainInvokeEvent, raw: unknown) => {
+      const cfg = nodeConfigStore.load();
+      if (!cfg.isConfigured || cfg.nodeRole !== 'SERVER_MAIN') {
+        throw new Error('RECOVERY_NOT_ALLOWED_REMOTE');
+      }
+      const input = RecoverSuperadminRequestSchema.parse(raw);
+      if (!apiProxy.getTarget()) pointProxyToConfig(apiProxy, cfg);
+      const res = await apiProxy.request<
+        RecoverSuperadminResponse | { error?: string; message?: string }
+      >({
+        method: 'POST',
+        path: '/api/v1/auth/recover-superadmin',
+        omitSessionToken: true,
+        body: input,
+      });
+      if (!res.ok) {
+        const errData = res.data as { error?: string; message?: string };
+        throw new Error(errData.error ?? errData.message ?? 'INVALID_RECOVERY_KEY');
+      }
+      return res.data as RecoverSuperadminResponse;
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.NETWORK_TEST_CONNECTION,
+    async (_evt: IpcMainInvokeEvent, raw: unknown) => probeServerHealthConnection(raw),
+  );
 
   ipcMain.handle(IPC_CHANNELS.SERVER_TOGGLE_STATE, async (_evt: IpcMainInvokeEvent, action) => {
     const cfg = nodeConfigStore.load();

@@ -219,6 +219,8 @@ describe('F1-S6 WebContents Z-Order Guard, Onboarding 1-Clic y Roles Shell', () 
     await user.clear(confirmPwInput);
     await user.type(confirmPwInput, 'PiuraFuerte2026');
     await user.click(screen.getByTestId('onboarding-server-submit-btn'));
+    expect(await screen.findByTestId('onboarding-confirm-modal')).toBeInTheDocument();
+    await user.click(screen.getByTestId('onboarding-confirm-create-btn'));
 
     const finishCeremonyBtn = await screen.findByTestId('onboarding-recovery-finish-btn');
     expect(finishCeremonyBtn).toBeDisabled();
@@ -237,6 +239,12 @@ describe('F1-S6 WebContents Z-Order Guard, Onboarding 1-Clic y Roles Shell', () 
   });
 
   it('Onboarding Cliente completa pairing 6 digitos TLS y oculta topbar-server-1click-btn', async () => {
+    const testServerConnection = vi.fn(async () => ({
+      reachable: true,
+      status: 'RUNNING' as const,
+      latencyMs: 3,
+      message: 'PC Principal respondió correctamente en el puerto 4820 (3 ms).',
+    }));
     const completeClientPairing = vi.fn(async () => ({
       pinnedCertSha256: 'abc123fingerprint',
       bootstrap: buildBootstrap({ nodeRole: 'CLIENT_LAN' as const, transportMode: 'LAN' as const }),
@@ -254,7 +262,7 @@ describe('F1-S6 WebContents Z-Order Guard, Onboarding 1-Clic y Roles Shell', () 
     const user = userEvent.setup();
     render(
       <App
-        bridge={createDesktopBridge({ completeClientPairing })}
+        bridge={createDesktopBridge({ completeClientPairing, testServerConnection })}
         initialBootstrap={buildBootstrap({
           isConfigured: false,
           nodeRole: 'UNCONFIGURED',
@@ -272,6 +280,10 @@ describe('F1-S6 WebContents Z-Order Guard, Onboarding 1-Clic y Roles Shell', () 
     ).toBeInTheDocument();
     expect(screen.getByText(/Administración → Red y Servidor/i)).toBeInTheDocument();
     await user.type(hostInput, '10.46.84.180');
+    await user.click(screen.getByTestId('onboarding-test-connection-btn'));
+    expect(await screen.findByTestId('onboarding-connection-test-result')).toHaveTextContent(
+      /respondió correctamente/i,
+    );
     await user.type(screen.getByTestId('onboarding-pairing-code-input'), '654321');
     await user.click(screen.getByTestId('onboarding-pairing-submit-btn'));
 

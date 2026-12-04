@@ -78,23 +78,27 @@ export function RecoveryKeyCeremonyStep({
             Paso 3 de 3 — Llave de Recuperación
           </span>
           <span className="text-[11px] font-medium text-slate-600">
-            El estudio y la bóveda cifrada ya fueron inicializados; complete este resguardo físico
-            para continuar.
+            Su estudio y bóveda cifrada ya están activos; guarde estos códigos para finalizar.
           </span>
         </div>
 
-        <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
-          <div>
-            <p className="font-semibold">
-              Ceremonia Obligatoria de Llave de Recuperación Física (256 bits)
-            </p>
-            <p className="mt-0.5">
-              La llave maestra quedó protegida en este equipo Windows. Guárdela impresa o fuera del
-              equipo para recuperar el estudio si el disco falla o cambia de PC.
-            </p>
-          </div>
+        <div className="space-y-1.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+          <p className="flex items-center gap-2 text-sm font-bold text-amber-950">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
+            Su Seguro Maestro de Bóveda — Guarde estos 16 códigos ahora
+          </p>
+          <ul className="list-disc space-y-0.5 pl-5 text-[11px] text-amber-900">
+            <li>
+              Es la única llave física para recuperar acceso si olvida su contraseña o cambia de PC.
+            </li>
+            <li>No se envía a internet ni podemos recuperarla por usted desde soporte.</li>
+            <li>Imprímala o guárdela fuera de este equipo antes de activar su oficina.</li>
+          </ul>
         </div>
+
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+          1. Imprima o copie estos 16 bloques de seguridad
+        </p>
 
         <div
           data-testid="onboarding-recovery-key-blocks"
@@ -139,6 +143,9 @@ export function RecoveryKeyCeremonyStep({
         </div>
 
         <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+            2. Guárdela fuera de esta PC · 3. Confirme los últimos 4 caracteres
+          </p>
           <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-slate-800">
             <input
               type="checkbox"

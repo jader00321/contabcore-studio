@@ -25,7 +25,7 @@ const RAW_SPECS: Readonly<Record<AuditEventCategory, CategoryDef>> = {
     label: 'Acceso y Sesiones',
     superadminOnly: false,
     events:
-      'AUTH_LOGIN_SUCCESS AUTH_LOGIN_FAILED AUTH_LOGOUT AUTH_PIN_UNLOCK_SUCCESS AUTH_PIN_UNLOCK_FAILED PAIRING_CODE_ISSUED PAIRING_FAILED PAIRING_CODE_LOCKED DEVICE_PAIRED DEVICE_REVOKED OFFLINE_SYNC_SNAPSHOT',
+      'AUTH_LOGIN_SUCCESS AUTH_LOGIN_FAILED AUTH_LOGOUT AUTH_PIN_UNLOCK_SUCCESS AUTH_PIN_UNLOCK_FAILED SUPERADMIN_RECOVERY_KEY_RESET PAIRING_CODE_ISSUED PAIRING_FAILED PAIRING_CODE_LOCKED DEVICE_PAIRED DEVICE_REVOKED OFFLINE_SYNC_SNAPSHOT',
   },
   CLIENTS: {
     label: 'Contribuyentes y Cartera',
@@ -98,6 +98,7 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
   AUTH_LOGOUT: 'Cierre de sesión',
   AUTH_PIN_UNLOCK_SUCCESS: 'Desbloqueo por PIN exitoso',
   AUTH_PIN_UNLOCK_FAILED: 'Fallo al validar PIN',
+  SUPERADMIN_RECOVERY_KEY_RESET: 'Acceso del Jefe restablecido con Hoja de Resguardo',
   PAIRING_CODE_ISSUED: 'Código de vinculación emitido',
   PAIRING_FAILED: 'Error en vinculación de equipo',
   PAIRING_CODE_LOCKED: 'Código de vinculación bloqueado',

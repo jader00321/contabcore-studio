@@ -183,6 +183,7 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     expect(screen.getByTestId('onboarding-primary-start-badge')).toHaveTextContent(
       /primera computadora del estudio/i,
     );
+    expect(screen.getByText(/1 PC Principal/i)).toBeInTheDocument();
 
     await user.click(screen.getByTestId('onboarding-select-server-btn'));
     expect(screen.getByTestId('onboarding-setup-stepper')).toHaveTextContent('1. Estudio');
@@ -234,9 +235,20 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     expect(screen.getByText(/Clave de Soporte Técnico \(Opcional\)/i)).toBeInTheDocument();
 
     await user.click(screen.getByTestId('onboarding-server-submit-btn'));
+    const confirmModal = await screen.findByTestId('onboarding-confirm-modal');
+    expect(confirmModal).toHaveTextContent('Estudio Norte S.A.C.');
+    expect(confirmModal).toHaveTextContent('Administración → Marca Blanca');
+    await user.click(screen.getByTestId('onboarding-confirm-cancel-btn'));
+    expect(screen.queryByTestId('onboarding-confirm-modal')).toBeNull();
+    expect((screen.getByTestId('onboarding-admin-username-input') as HTMLInputElement).value).toBe(
+      'lgomez',
+    );
+    await user.click(screen.getByTestId('onboarding-server-submit-btn'));
+    await user.click(await screen.findByTestId('onboarding-confirm-create-btn'));
     await waitFor(() =>
       expect(screen.getByTestId('onboarding-step-3-badge')).toHaveTextContent('Paso 3 de 3'),
     );
+    expect(screen.getByText(/Su Seguro Maestro de Bóveda/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Volver/i })).toBeNull();
     expect(screen.getByTestId('onboarding-recovery-print-sheet')).toBeInTheDocument();
 
@@ -260,6 +272,8 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     const pathDd = summary.querySelector(`dd[title="${pickedFolder.replace(/\\/g, '\\\\')}"]`);
     expect(pathDd).not.toBeNull();
     expect(pathDd).not.toHaveClass('truncate');
+    expect(pathDd).toHaveClass('break-words');
+    expect(summary).toHaveTextContent(/PC de Trabajo/i);
     expect(screen.getByTestId('onboarding-next-step-recommendation')).toHaveTextContent(
       /importe ahora su libro Excel/i,
     );
@@ -321,6 +335,7 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     );
 
     await user.click(screen.getByTestId('onboarding-select-client-btn'));
+    expect(screen.getByText(/Paso 1 de 3/i)).toBeInTheDocument();
     const hostInput = screen.getByTestId('onboarding-pairing-host-input') as HTMLInputElement;
     expect(hostInput.value).toBe('');
     await user.click(await screen.findByText('PC-PRINCIPAL-OFICINA'));
@@ -328,6 +343,8 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     await user.click(screen.getByRole('button', { name: /Volver/i }));
 
     await user.click(screen.getByTestId('onboarding-restore-ccbak-btn'));
+    expect(screen.getByText(/Paso 1 de 2/i)).toBeInTheDocument();
+    expect(screen.getByText(/Paso 2 de 2/i)).toBeInTheDocument();
     expect(screen.getByTestId('onboarding-restore-usage-note')).toHaveTextContent(
       /formateó la PC o migró a un equipo nuevo/i,
     );

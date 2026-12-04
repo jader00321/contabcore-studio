@@ -25,6 +25,10 @@ import {
   type ServerRuntimeContext,
 } from '../auth/auth-middleware';
 import {
+  handleRecoverSuperadminRoute,
+  type RecoveryAttemptBucket,
+} from '../auth/superadmin-recovery-service';
+import {
   resetUserPinLockout,
   verifyPassword,
   verifyUserPinWithLockout,
@@ -85,6 +89,7 @@ export async function registerAuthPairingRoutes(
 ): Promise<void> {
   let activePairing: ActivePairingRecord | null = null;
   const loginBuckets = new Map<string, LoginAttemptBucket>();
+  const recoveryBuckets = new Map<string, RecoveryAttemptBucket>();
   const logEvt = (
     eventType: string,
     entityType: 'paired_devices' | 'user_sessions',
@@ -494,4 +499,14 @@ export async function registerAuthPairingRoutes(
     });
     return { ok: true };
   });
+
+  app.post('/api/v1/auth/recover-superadmin', async (req, reply) =>
+    handleRecoverSuperadminRoute({
+      ctx,
+      rawBody: req.body,
+      clientIp: req.ip,
+      buckets: recoveryBuckets,
+      reply,
+    }),
+  );
 }

@@ -14,7 +14,7 @@ import { ClientPairingSteps } from './ClientPairingSteps';
 import { RecoveryKeyCeremonyStep } from './RecoveryKeyCeremonyStep';
 import { RestoreCcbakStep } from './RestoreCcbakStep';
 import { RoleSelectStep } from './RoleSelectStep';
-import { ServerSetupSteps } from './ServerSetupSteps';
+import { ServerSetupSteps, type ServerSetupFormDraft } from './ServerSetupSteps';
 
 type OnboardingStage =
   | 'role-select'
@@ -48,6 +48,7 @@ export function OnboardingWizardCoordinator({
   const [submittedServerInput, setSubmittedServerInput] = useState<ServerBootstrapInput | null>(
     null,
   );
+  const [serverDraft, setServerDraft] = useState<ServerSetupFormDraft | undefined>(undefined);
   const [copiedLanIp, setCopiedLanIp] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -184,6 +185,8 @@ export function OnboardingWizardCoordinator({
               submitting={submitting}
               errorMessage={errorMessage}
               defaultDownloadsPath={initialBootstrap.downloadsRootPath ?? undefined}
+              initialDraft={serverDraft}
+              onDraftChange={setServerDraft}
               onSelectDirectory={handleSelectDirectory}
               onClearError={() => errorMessage && setErrorMessage(null)}
               onBack={() => {
@@ -241,7 +244,7 @@ export function OnboardingWizardCoordinator({
                   <dt className="font-medium text-slate-500">Carpeta de Descargas</dt>
                   <dd
                     title={readyDownloadsPath}
-                    className="tabular-fiscal mt-0.5 break-all font-semibold text-slate-900"
+                    className="tabular-fiscal mt-0.5 break-words font-semibold text-slate-900"
                   >
                     {readyDownloadsPath || 'Predeterminada del sistema'}
                   </dd>
@@ -270,6 +273,12 @@ export function OnboardingWizardCoordinator({
                       </button>
                     )}
                   </dd>
+                  {readyLanIp && (
+                    <p className="mt-1 text-[11px] font-normal text-slate-500">
+                      Comparta esta dirección con las demás computadoras de su estudio para que se
+                      conecten como PC de Trabajo.
+                    </p>
+                  )}
                 </div>
               </dl>
               <p
@@ -305,6 +314,7 @@ export function OnboardingWizardCoordinator({
           {stage === 'client-pairing' && (
             <ClientPairingSteps
               discoverServers={() => bridge.discoverMdnsServers()}
+              testConnection={(req) => bridge.testServerConnection!(req)}
               submitPairing={(input) => bridge.completeClientPairing(input)}
               onBack={() => setStage('role-select')}
               onPairedSuccess={(result) => {

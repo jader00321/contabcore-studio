@@ -5,6 +5,11 @@ import type {
   TempPassSummary,
 } from '@contabcore/shared/contracts/api';
 import type {
+  NetworkTestConnectionRequest,
+  RecoverSuperadminRequest,
+  RecoverSuperadminResponse,
+} from '@contabcore/shared/contracts/auth-recovery';
+import type {
   ApiProxyResponse,
   BootstrapResponse,
   ContabCoreBridgeApi,
@@ -110,6 +115,20 @@ export function createDesktopBridge(
           },
     verifyPinUnlock: async (secretOrPin, asMasterPassword) =>
       d.unlockPin!({ secretOrPin, asMasterPassword }),
+    recoverSuperadmin: async (payload: RecoverSuperadminRequest) =>
+      ipc()?.recoverSuperadmin
+        ? wrapIpcCall(() => ipc()!.recoverSuperadmin!(payload))
+        : live()
+          ? tr.request<RecoverSuperadminResponse>(
+              'POST',
+              '/api/v1/auth/recover-superadmin',
+              payload,
+            )
+          : fb.buildFallbackRecoverSuperadmin(payload),
+    testServerConnection: async (payload: NetworkTestConnectionRequest) =>
+      ipc()?.testServerConnection
+        ? wrapIpcCall(() => ipc()!.testServerConnection!(payload))
+        : fb.buildFallbackTestConnection(payload),
     toggleServerState: async (a) =>
       ipc()?.toggleServerState
         ? wrapIpcCall(() => ipc()!.toggleServerState!(a))

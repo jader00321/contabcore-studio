@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { AlertTriangle, Building2, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  KeyRound,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import { isBrandAccentWcagCompliant } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
@@ -8,6 +15,29 @@ import type { DesktopBridge } from '../../services/desktop-bridge';
 import { formatUiErrorMessage } from '../../services/error-messages';
 import { formatNodeRoleLabel } from '../../services/ui-labels';
 import { applyBrandAccentTheme } from '../../styles/brand-theme';
+import { SuperadminRecoveryModal } from './SuperadminRecoveryModal';
+
+const LAST_USERNAME_KEY = 'contabcore.last_username';
+
+function readStoredUsername(): string {
+  try {
+    return typeof localStorage !== 'undefined'
+      ? (localStorage.getItem(LAST_USERNAME_KEY) ?? '')
+      : '';
+  } catch {
+    return '';
+  }
+}
+
+function saveStoredUsername(username: string): void {
+  try {
+    if (typeof localStorage !== 'undefined' && username.trim()) {
+      localStorage.setItem(LAST_USERNAME_KEY, username.trim());
+    }
+  } catch {
+    // Entorno sin almacenamiento persistente
+  }
+}
 
 export interface LoginScreenProps {
   bridge: DesktopBridge;
@@ -28,14 +58,22 @@ export function LoginScreen({
   onAuthenticated,
   onBootstrapRefreshed,
 }: LoginScreenProps) {
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState<string>(() => readStoredUsername());
   const [secret, setSecret] = useState('');
   const [authMode, setAuthMode] = useState<'password' | 'pin'>('password');
   const [recoveryHelpOpen, setRecoveryHelpOpen] = useState(false);
+  const [recoveryModalOpen, setRecoveryModalOpen] = useState(false);
+  const [recoverySuccessMsg, setRecoverySuccessMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorSeq, setErrorSeq] = useState(0);
   const secretInputRef = useRef<HTMLInputElement | null>(null);
+
+  const showError = (msg: string) => {
+    setErrorMsg(msg);
+    setErrorSeq((s) => s + 1);
+  };
 
   const settings = bootstrap.studioSettingsPublic;
   const brandName = settings?.commercialBrand || settings?.studioName || 'ContabCore Studio';
@@ -66,21 +104,23 @@ export function LoginScreen({
     if (submitting || serverDown) return;
     const u = username.trim();
     const s = authMode === 'pin' ? secret.replace(/\D/g, '').slice(0, 6) : secret.trim();
-    if (!u || !s) return setErrorMsg('Ingrese su usuario y credencial de acceso.');
+    if (!u || !s) return showError('Ingrese su usuario y credencial de acceso.');
     if (authMode === 'pin' && !/^\d{4,6}$/.test(s)) {
-      return setErrorMsg('El PIN rápido debe contener entre 4 y 6 dígitos numéricos.');
+      return showError('El PIN rápido debe contener entre 4 y 6 dígitos numéricos.');
     }
     setSubmitting(true);
     setErrorMsg(null);
+    setRecoverySuccessMsg(null);
     try {
       const res = await bridge.loginWithCredentials({
         username: u,
         ...(authMode === 'pin' ? { pin: s } : { password: s }),
       });
+      saveStoredUsername(res.user.username || u);
       setSecret('');
       onAuthenticated(res);
     } catch (err) {
-      setErrorMsg(formatUiErrorMessage(err, 'Credenciales inválidas o acceso bloqueado.'));
+      showError(formatUiErrorMessage(err, 'Credenciales inválidas o acceso bloqueado.'));
     } finally {
       setSubmitting(false);
     }
@@ -152,7 +192,7 @@ export function LoginScreen({
                   setErrorMsg(null);
                   queueMicrotask(() => secretInputRef.current?.focus());
                 }}
-                className={`rounded-md py-1.5 font-semibold ${authMode === m ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+                className={`rounded-md py-1.5 font-semibold transition-all duration-150 ${authMode === m ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
               >
                 {m === 'password' ? 'Contraseña' : 'PIN Rápido'}
               </button>
@@ -195,11 +235,22 @@ export function LoginScreen({
               hideLabel={authMode === 'pin' ? 'Ocultar PIN' : 'Ocultar contraseña'}
             />
           </label>
+          {recoverySuccessMsg && (
+            <p
+              data-testid="login-recovery-success-banner"
+              role="status"
+              className="animate-view-enter flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+              <span>{recoverySuccessMsg}</span>
+            </p>
+          )}
           {errorMsg && (
             <p
+              key={errorSeq}
               data-testid="login-error-alert"
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+              className="animate-shake rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
             >
               {errorMsg}
             </p>
@@ -208,7 +259,7 @@ export function LoginScreen({
             type="submit"
             data-testid="login-submit-btn"
             disabled={submitting || serverDown}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="cc-btn-press inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
             <span>{submitting ? 'Validando sesión...' : 'Iniciar Sesión Segura'}</span>
@@ -228,20 +279,76 @@ export function LoginScreen({
           {recoveryHelpOpen && (
             <div
               data-testid="login-recovery-help-box"
-              className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-left text-[11px] text-slate-700"
+              className="animate-view-enter mt-2.5 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-left text-[11px] text-slate-700"
             >
               <p>
                 <strong>Contadores y usuarios del estudio:</strong> solicite el restablecimiento al
                 Jefe del Estudio desde <strong>Administración → Usuarios y Roles</strong>.
               </p>
               <p>
-                <strong>Si es el único Jefe del Estudio:</strong> recupere el acceso restaurando su
-                respaldo cifrado <code>.ccbak</code> junto con su Hoja de Resguardo de 256 bits.
+                <strong>Si es el Jefe del Estudio:</strong> recupere el acceso aquí mismo sin perder
+                datos usando su <strong>Hoja de Resguardo de 256 bits</strong>
+                {bootstrap.nodeRole !== 'SERVER_MAIN'
+                  ? ' directamente desde la PC Principal.'
+                  : '.'}
               </p>
+              {bootstrap.nodeRole === 'SERVER_MAIN' && (
+                <button
+                  type="button"
+                  data-testid="login-open-superadmin-recovery-btn"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setRecoveryModalOpen(true);
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-border bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-text hover:bg-brand-soft-hover"
+                >
+                  <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Recuperar acceso con mi Hoja de Resguardo</span>
+                </button>
+              )}
             </div>
           )}
         </div>
       </div>
+
+      <SuperadminRecoveryModal
+        open={recoveryModalOpen}
+        onClose={() => setRecoveryModalOpen(false)}
+        onVerifyKey={async (recoveryKey) => {
+          const res = await bridge.recoverSuperadmin!({ mode: 'VERIFY', recoveryKey });
+          if (res.mode !== 'VERIFY') {
+            throw new Error('Respuesta inesperada al validar Hoja de Resguardo.');
+          }
+          return {
+            superadminUsername: res.superadminUsername,
+            superadminFullName: res.superadminFullName,
+          };
+        }}
+        onResetCredentials={async (input) => {
+          const res = await bridge.recoverSuperadmin!({
+            mode: 'RESET',
+            recoveryKey: input.recoveryKey,
+            newPassword: input.newPassword,
+            ...(input.newPin ? { newPin: input.newPin } : {}),
+          });
+          if (res.mode !== 'RESET') {
+            throw new Error('Respuesta inesperada al restablecer credenciales.');
+          }
+          return { username: res.username };
+        }}
+        onRecovered={(recoveredUsername) => {
+          saveStoredUsername(recoveredUsername);
+          setUsername(recoveredUsername);
+          setSecret('');
+          setErrorMsg(null);
+          setRecoveryModalOpen(false);
+          setRecoveryHelpOpen(false);
+          setRecoverySuccessMsg(
+            `Clave restablecida para @${recoveredUsername}. Ingrese ahora su nueva credencial.`,
+          );
+          queueMicrotask(() => secretInputRef.current?.focus());
+        }}
+      />
     </main>
   );
 }

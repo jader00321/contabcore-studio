@@ -33,6 +33,7 @@ export interface ServerRuntimeContext {
   db: Database.Database;
   dbPath?: string;
   vmk: Buffer;
+  keysDir?: string;
   tlsIdentity: ServerTlsIdentity;
   licenseProvider: ILicenseManager;
   licenseManager: ILicenseManager;

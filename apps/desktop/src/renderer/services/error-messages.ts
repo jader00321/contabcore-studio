@@ -10,6 +10,14 @@ const KNOWN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     'Este usuario no tiene un PIN rápido configurado. Inicie sesión con su contraseña.',
   AUTH_RATE_LIMITED:
     'Demasiados intentos de acceso en poco tiempo. Espere un minuto antes de volver a intentar.',
+  INVALID_RECOVERY_KEY:
+    'La Hoja de Resguardo de 256 bits ingresada no coincide con la bóveda de este estudio.',
+  RECOVERY_RATE_LIMITED:
+    'Demasiados intentos fallidos con Hoja de Resguardo. Espere 5 minutos antes de volver a intentar.',
+  RECOVERY_NOT_ALLOWED_REMOTE:
+    'La recuperación de acceso con Hoja de Resguardo solo está disponible directamente en la PC Principal.',
+  SUPERADMIN_NOT_FOUND:
+    'No se encontró una cuenta activa de Jefe del Estudio para restablecer en este equipo.',
   VAULT_CREDENTIAL_REJECTED:
     'La credencial guardada en bóveda fue rechazada por el portal. Actualice la clave o rehabilítela en Ficha 360°.',
   VAULT_ENTRY_NOT_FOUND:

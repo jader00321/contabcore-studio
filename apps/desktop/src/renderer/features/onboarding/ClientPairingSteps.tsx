@@ -1,5 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, ArrowLeft, RefreshCw, ShieldCheck, Wifi } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  RefreshCw,
+  ShieldCheck,
+  Wifi,
+} from 'lucide-react';
+import type { NetworkTestConnectionResult } from '@contabcore/shared/contracts/auth-recovery';
 import type {
   ClientPairingSubmitInput,
   ClientPairingSubmitResult,
@@ -9,14 +18,16 @@ import type {
 export interface ClientPairingStepsProps {
   discoverServers: () => Promise<DiscoveredServerEntry[]>;
   submitPairing: (input: ClientPairingSubmitInput) => Promise<ClientPairingSubmitResult>;
+  testConnection?: (input: { host: string; port: number }) => Promise<NetworkTestConnectionResult>;
   onBack: () => void;
   onPairedSuccess: (result: ClientPairingSubmitResult) => void;
 }
 
-/** Rama B de Onboarding: Descubrimiento mDNS/Tailscale, perfil cliente y emparejamiento 6 digitos TLS. */
+/** Rama B de Onboarding: Paso 1 IP + sonda en vivo, Paso 2 perfil, Paso 3 código 6 dígitos. */
 export function ClientPairingSteps({
   discoverServers,
   submitPairing,
+  testConnection,
   onBack,
   onPairedSuccess,
 }: ClientPairingStepsProps) {
@@ -27,6 +38,8 @@ export function ClientPairingSteps({
   const [nodeRole, setNodeRole] = useState<ClientPairingSubmitInput['nodeRole']>('CLIENT_LAN');
   const [pairingCode, setPairingCode] = useState('');
   const [attemptsRemaining, setAttemptsRemaining] = useState(3);
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<NetworkTestConnectionResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [verifiedFingerprint, setVerifiedFingerprint] = useState<string | null>(null);
@@ -43,6 +56,41 @@ export function ClientPairingSteps({
   useEffect(() => {
     void scanNetwork();
   }, []);
+
+  const handleTestConnection = async () => {
+    const cleanHost = host.trim();
+    if (!cleanHost) {
+      setProbeResult({
+        reachable: false,
+        status: 'INVALID_INPUT',
+        latencyMs: null,
+        message: 'Ingrese primero la IP o seleccione una PC Principal detectada.',
+      });
+      return;
+    }
+    setProbing(true);
+    setErrorMessage(null);
+    try {
+      const res = testConnection
+        ? await testConnection({ host: cleanHost, port })
+        : {
+            reachable: true,
+            status: 'RUNNING' as const,
+            latencyMs: 2,
+            message: `PC Principal respondió correctamente en el puerto ${port} (2 ms).`,
+          };
+      setProbeResult(res);
+    } catch {
+      setProbeResult({
+        reachable: false,
+        status: 'HOST_UNREACHABLE',
+        latencyMs: null,
+        message: 'No se pudo comprobar la conexión con esa dirección IP.',
+      });
+    } finally {
+      setProbing(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -70,30 +118,36 @@ export function ClientPairingSteps({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
       <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-        <h2 className="text-sm font-semibold text-slate-900">
-          Vincular Estación de Trabajo con la PC Principal
-        </h2>
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Vincular Estación de Trabajo con la PC Principal
+          </h2>
+          <p className="text-[11px] text-slate-600">
+            Complete estos 3 pasos para trabajar conectado a la oficina principal.
+          </p>
+        </div>
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1 text-xs font-medium text-slate-600"
+          className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Volver
         </button>
       </div>
 
-      <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-        <div className="flex items-center justify-between text-xs font-medium text-slate-700">
+      <section className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+        <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
           <span className="inline-flex items-center gap-1.5">
-            <Wifi className="h-4 w-4 text-emerald-700" /> Equipos principales detectados en la red
+            <Wifi className="h-4 w-4 text-emerald-700" />
+            Paso 1 de 3 — Ubicación de la PC Principal y Prueba en Vivo
           </span>
           <button
             type="button"
             onClick={() => void scanNetwork()}
             disabled={scanning}
-            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs"
+            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium"
           >
             <RefreshCw className={`h-3 w-3 ${scanning ? 'animate-spin' : ''}`} /> Buscar de nuevo
           </button>
@@ -112,6 +166,7 @@ export function ClientPairingSteps({
                 onClick={() => {
                   setHost(srv.host);
                   setPort(srv.port);
+                  setProbeResult(null);
                   if (srv.transportHint === 'TAILSCALE') setNodeRole('CLIENT_REMOTE');
                 }}
                 className="flex justify-between rounded border border-slate-300 bg-white px-3 py-2 text-xs hover:border-brand"
@@ -124,46 +179,79 @@ export function ClientPairingSteps({
             ))}
           </div>
         )}
-      </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="block text-xs font-medium text-slate-700 md:col-span-2">
+            Dirección IP de oficina o acceso remoto
+            <input
+              type="text"
+              data-testid="onboarding-pairing-host-input"
+              value={host}
+              onChange={(e) => {
+                setErrorMessage(null);
+                setProbeResult(null);
+                setHost(e.target.value);
+              }}
+              placeholder="Ej.: 10.46.84.180"
+              className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+            />
+          </label>
+          <label className="block text-xs font-medium text-slate-700">
+            Puerto de conexión segura
+            <input
+              type="number"
+              min={1024}
+              max={65535}
+              value={port}
+              onChange={(e) => {
+                setProbeResult(null);
+                setPort(Number(e.target.value) || 4820);
+              }}
+              className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+            />
+            <span className="mt-1 block text-[11px] font-normal text-slate-500">
+              No modifique el puerto salvo indicación técnica
+            </span>
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={probing}
+            data-testid="onboarding-test-connection-btn"
+            onClick={() => void handleTestConnection()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+          >
+            <Activity className="h-3.5 w-3.5 text-brand" />
+            <span>{probing ? 'Probando conexión...' : 'Probar conexión con la PC Principal'}</span>
+          </button>
+          {probeResult && (
+            <span
+              data-testid="onboarding-connection-test-result"
+              role={probeResult.reachable ? 'status' : 'alert'}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
+                probeResult.reachable
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : 'border-red-200 bg-red-50 text-red-800'
+              }`}
+            >
+              {probeResult.reachable ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+              ) : (
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-700" />
+              )}
+              <span>{probeResult.message}</span>
+            </span>
+          )}
+        </div>
+      </section>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <label className="block text-xs font-medium text-slate-700 md:col-span-2">
-          Dirección IP de oficina o acceso remoto
-          <input
-            type="text"
-            data-testid="onboarding-pairing-host-input"
-            value={host}
-            onChange={(e) => {
-              setErrorMessage(null);
-              setHost(e.target.value);
-            }}
-            placeholder="Ej.: 10.46.84.180"
-            className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
-          />
-        </label>
-        <label className="block text-xs font-medium text-slate-700">
-          Puerto de conexión segura
-          <input
-            type="number"
-            min={1024}
-            max={65535}
-            value={port}
-            onChange={(e) => setPort(Number(e.target.value) || 4820)}
-            className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
-          />
-          <span className="mt-1 block text-[11px] font-normal text-slate-500">
-            No modifique el puerto salvo indicación técnica
-          </span>
-        </label>
-      </div>
-
-      <label className="block text-xs font-medium text-slate-700">
-        Perfil del Equipo
+      <label className="block rounded-lg border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-800">
+        Paso 2 de 3 — Tipo de Conexión de esta Computadora
         <select
           data-testid="onboarding-pairing-role-select"
           value={nodeRole}
           onChange={(e) => setNodeRole(e.target.value as ClientPairingSubmitInput['nodeRole'])}
-          className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+          className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900"
         >
           <option value="CLIENT_LAN">Estación de Oficina</option>
           <option value="CLIENT_REMOTE">Estación Remota</option>
@@ -179,8 +267,8 @@ export function ClientPairingSteps({
       </label>
 
       <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-        <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-          <span>Código de Vinculación (6 dígitos)</span>
+        <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
+          <span>Paso 3 de 3 — Código de Vinculación (6 dígitos)</span>
           <span className="tabular-fiscal text-slate-600">
             Intentos restantes: {attemptsRemaining} de 3
           </span>
@@ -220,7 +308,7 @@ export function ClientPairingSteps({
           type="submit"
           disabled={submitting || attemptsRemaining <= 0}
           data-testid="onboarding-pairing-submit-btn"
-          className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+          className="cc-btn-press inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
         >
           <ShieldCheck className="h-4 w-4" />{' '}
           {submitting ? 'Verificando conexión...' : 'Verificar y Vincular Equipo'}

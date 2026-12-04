@@ -1,13 +1,12 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type {
   ClientPairingIpcRequest,
   ServerBootstrapIpcRequest,
 } from '@contabcore/shared/contracts/ipc';
+import { saveVmkRecoveryWrapFile } from '../../server/crypto/recovery-wrap-store';
 import { restoreFromCcbak } from '../../server/backups/disaster-restore';
-import { generateRecoveryKey, wrapVmkWithRecoveryKey } from '../../server/crypto/recovery-key';
+import { generateRecoveryKey } from '../../server/crypto/recovery-key';
 import { wipeBuffer } from '../../server/crypto/vault-cipher';
 import type { NodeConfigStore, PersistedNodeConfig } from '../runtime/node-config-store';
 import type { ServerRuntimeHost } from '../runtime/server-lifecycle';
@@ -22,16 +21,6 @@ import {
   performTofuClientPairing,
 } from './tofu-pairing-client';
 
-function saveRecoveryWrapArtifact(keysDir: string, vmk: Buffer, recoveryKey: string): void {
-  const wrap = wrapVmkWithRecoveryKey(vmk, recoveryKey);
-  fs.mkdirSync(keysDir, { recursive: true });
-  const targetPath = path.join(keysDir, 'vmk_recovery_wrap.json');
-  const tmpPath = `${targetPath}.${crypto.randomUUID()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(wrap, null, 2), 'utf8');
-  fs.renameSync(tmpPath, targetPath);
-}
-
-/** Ejecuta el bootstrap completo de PC Principal con Recovery Key 256-bit DPAPI y usuario tech. */
 export async function executeServerOnboardingFlow(input: {
   request: ServerBootstrapIpcRequest;
   nodeConfigStore: NodeConfigStore;
@@ -45,7 +34,7 @@ export async function executeServerOnboardingFlow(input: {
   const recoveryKey = generateRecoveryKey();
   const { vmk } = loadOrCreateVmk(paths.vmkPath, dpapi);
   try {
-    saveRecoveryWrapArtifact(paths.keysDir, vmk, recoveryKey);
+    saveVmkRecoveryWrapFile(paths.keysDir, vmk, recoveryKey);
   } finally {
     wipeBuffer(vmk);
   }
@@ -208,6 +197,12 @@ export async function executeCcbakRestoreFlow(input: {
     input.recoveryKey,
     input.dpapi,
   );
+  const { vmk: restoredVmk } = loadOrCreateVmk(paths.vmkPath, input.dpapi);
+  try {
+    saveVmkRecoveryWrapFile(paths.keysDir, restoredVmk, input.recoveryKey);
+  } finally {
+    wipeBuffer(restoredVmk);
+  }
   const startOut = await input.serverRuntimeHost.start({
     port: input.serverRuntimeHost.getState().port,
     backupRecoveryKey: input.recoveryKey,

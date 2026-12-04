@@ -103,6 +103,21 @@ body {
   }
 }
 
+@keyframes cc-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
 .animate-view-enter {
   animation: cc-view-enter 180ms ease-out both;
 }
@@ -119,6 +134,10 @@ body {
   animation: cc-toast-enter 180ms ease-out both;
 }
 
+.animate-shake {
+  animation: cc-shake 240ms ease-in-out both;
+}
+
 .cc-btn-press {
   transition: transform 120ms ease;
 }
@@ -132,6 +151,7 @@ body {
   .animate-modal-enter,
   .animate-drawer-enter,
   .animate-toast-enter,
+  .animate-shake,
   .cc-eye-toggle-active,
   .cc-btn-press {
     animation: none !important;

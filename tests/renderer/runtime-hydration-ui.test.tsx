@@ -256,6 +256,7 @@ describe('UAT-01B Runtime Electron Hydration, LoginScreen y Guard Marca Blanca',
     );
     await user.type(screen.getByTestId('onboarding-admin-pin-input'), '4820');
     await user.click(screen.getByTestId('onboarding-server-submit-btn'));
+    await user.click(await screen.findByTestId('onboarding-confirm-create-btn'));
     expect(await screen.findByTestId('onboarding-recovery-key-blocks')).toHaveTextContent('K9M2');
     await user.click(screen.getByTestId('onboarding-recovery-copy-btn'));
     expect(copySecretWithAutoWipe).toHaveBeenCalledWith(key);
@@ -444,6 +445,7 @@ describe('UAT-01B Runtime Electron Hydration, LoginScreen y Guard Marca Blanca',
     const helpBox = screen.getByTestId('login-recovery-help-box');
     expect(helpBox).toHaveTextContent(/Usuarios y Roles/i);
     expect(helpBox).toHaveTextContent(/Hoja de Resguardo de 256 bits/i);
+    expect(screen.getByTestId('login-open-superadmin-recovery-btn')).toBeInTheDocument();
 
     await user.clear(pinInput);
     await user.type(pinInput, '12');

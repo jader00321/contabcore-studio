@@ -13,6 +13,7 @@ import type { FastifyInstance } from 'fastify';
 import fastify from 'fastify';
 import { Server as SocketIoServer } from 'socket.io';
 import { authenticateToken, type ServerRuntimeContext } from './auth/auth-middleware';
+import { ensureVmkRecoveryWrapFile } from './crypto/recovery-wrap-store';
 import {
   loadWrappedRecoveryKey,
   saveWrappedRecoveryKey,
@@ -198,6 +199,9 @@ export async function createEmbeddedServer(
     ) {
       saveWrappedRecoveryKey(recoveryKeyPath, serverRecoveryKey, options.dpapiBackend);
     }
+    if (options.keysDir && serverRecoveryKey) {
+      ensureVmkRecoveryWrapFile(options.keysDir, vmkCopy, serverRecoveryKey);
+    }
     const getLiveNetworkStatus = (): ServerStatusResponse =>
       buildLiveServerStatusSnapshot({
         db,
@@ -221,6 +225,7 @@ export async function createEmbeddedServer(
       db,
       dbPath: options.dbPath,
       vmk: vmkCopy,
+      keysDir: options.keysDir,
       tlsIdentity,
       licenseProvider: licenseManager,
       licenseManager,

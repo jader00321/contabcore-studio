@@ -181,6 +181,7 @@ describe('F2-S2 TransportSwitcher (LAN <-> Tailscale) y OfflineCacheStore (DPAPI
     const workerStore = new OfflineCacheStore({
       cacheFilePath: ws.resolvePath('offline/worker-cache.enc'),
       dpapiBackend: dpapi,
+      nowProvider: () => new Date('2026-11-30T15:00:00.000Z'),
     });
     expect(() =>
       workerStore.saveSnapshot(

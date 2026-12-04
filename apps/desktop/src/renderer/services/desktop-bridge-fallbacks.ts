@@ -13,6 +13,12 @@ import type {
   TempPassSummary,
 } from '@contabcore/shared/contracts/api';
 import type {
+  NetworkTestConnectionRequest,
+  NetworkTestConnectionResult,
+  RecoverSuperadminRequest,
+  RecoverSuperadminResponse,
+} from '@contabcore/shared/contracts/auth-recovery';
+import type {
   ApiProxyResponse,
   BootstrapResponse,
   ContabCoreBridgeApi,
@@ -257,6 +263,42 @@ export const buildFallbackReveal = (p: {
   secretPlain: '',
 });
 
+export function buildFallbackRecoverSuperadmin(
+  p: RecoverSuperadminRequest,
+): RecoverSuperadminResponse {
+  if (p.mode === 'VERIFY') {
+    return {
+      ok: true,
+      mode: 'VERIFY',
+      verified: true,
+      superadminUsername: 'admin',
+      superadminFullName: 'Administrador Principal',
+    };
+  }
+  return { ok: true, mode: 'RESET', recovered: true, username: 'admin' };
+}
+
+export function buildFallbackTestConnection(
+  p: NetworkTestConnectionRequest,
+): NetworkTestConnectionResult {
+  const host = p.host.trim();
+  const port = Number(p.port) || 4820;
+  if (!host || /[\s/\\?#@]/.test(host) || /^https?:/i.test(host)) {
+    return {
+      reachable: false,
+      status: 'INVALID_INPUT',
+      latencyMs: null,
+      message: 'Ingrese una dirección IP o nombre de equipo válido.',
+    };
+  }
+  return {
+    reachable: true,
+    status: 'RUNNING',
+    latencyMs: 3,
+    message: `PC Principal respondió correctamente en el puerto ${port} (3 ms).`,
+  };
+}
+
 export function buildFallbackTempPass(
   passId: string,
   status: 'APROBADO' | 'RECHAZADO' | 'REVOCADO',
@@ -342,6 +384,8 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   }>;
   triggerUpdateAndRestart: () => Promise<{ ok: boolean; message?: string }>;
   verifyPinUnlock: (v: string, asMaster: boolean) => Promise<{ ok: boolean }>;
+  recoverSuperadmin: (p: RecoverSuperadminRequest) => Promise<RecoverSuperadminResponse>;
+  testServerConnection: (p: NetworkTestConnectionRequest) => Promise<NetworkTestConnectionResult>;
   restoreFromBackupFile: (p: string, k: string) => Promise<{ ok: boolean; message: string }>;
   launchBlindPortal: (p: PortalLaunchBlindRequest & { ruc?: string | null }) => Promise<{
     viewId: string;

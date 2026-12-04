@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import type {
+  NetworkTestConnectionRequest,
+  NetworkTestConnectionResult,
+  RecoverSuperadminRequest,
+  RecoverSuperadminResponse,
+} from './auth-recovery';
 import { OFFICIAL_PORTALS_CATALOG } from '../tax/constants';
 import { LicenseStatusSnapshotSchema } from './license';
 
@@ -11,9 +17,11 @@ export const IPC_CHANNELS = {
   SERVER_RETRY_START: 'server:retry-start',
   NETWORK_DISCOVER_AND_PAIR: 'network:discover-and-pair',
   NETWORK_RETRY_CONNECTION: 'network:retry-connection',
+  NETWORK_TEST_CONNECTION: 'network:test-connection',
   AUTH_LOGIN: 'auth:login',
   AUTH_LOGOUT: 'auth:logout',
   AUTH_UNLOCK_PIN: 'auth:unlock-pin',
+  AUTH_RECOVER_SUPERADMIN: 'auth:recover-superadmin',
   PORTAL_LAUNCH_BLIND: 'portal:launch-blind',
   PORTAL_CLOSE_VIEW: 'portal:close-view',
   PORTAL_RESIZE_BOUNDS: 'portal:resize-bounds',
@@ -407,6 +415,10 @@ export interface ContabCoreBridgeApi {
   login?: (payload: AuthLoginIpcRequest) => Promise<unknown>;
   logout?: () => Promise<{ loggedOut: boolean }>;
   unlockPin?: (payload: AuthUnlockPinIpcRequest) => Promise<{ ok: boolean }>;
+  recoverSuperadmin?: (payload: RecoverSuperadminRequest) => Promise<RecoverSuperadminResponse>;
+  testServerConnection?: (
+    payload: NetworkTestConnectionRequest,
+  ) => Promise<NetworkTestConnectionResult>;
   toggleServerState?: (action: 'START' | 'STOP') => Promise<{
     serverState: 'RUNNING' | 'STOPPED' | 'ERROR';
     port: number;
