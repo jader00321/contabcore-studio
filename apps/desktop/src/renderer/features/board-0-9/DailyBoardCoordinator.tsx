@@ -8,7 +8,11 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react';
-import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
+import {
+  isWorkerRestrictedPortfolio,
+  type OfficialPortalCode,
+  type UserRole,
+} from '@contabcore/shared';
 import type { AuthUserProfile, CreateClientRequest } from '@contabcore/shared/contracts/api';
 import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
@@ -89,14 +93,25 @@ export function DailyBoardCoordinator({
   const [creatingClient, setCreatingClient] = useState(false);
   const [createClientError, setCreateClientError] = useState<string | null>(null);
 
+  const workerRestricted = isWorkerRestrictedPortfolio(
+    currentUser.role,
+    currentUser.portfolioScope,
+  );
+
   const tabCounts = useMemo(
-    () => countClientsByTab(clients, filters.onlyMyPortfolio, currentUser.role),
-    [clients, currentUser.role, filters.onlyMyPortfolio],
+    () =>
+      countClientsByTab(
+        clients,
+        filters.onlyMyPortfolio,
+        currentUser.role,
+        currentUser.portfolioScope,
+      ),
+    [clients, currentUser.portfolioScope, currentUser.role, filters.onlyMyPortfolio],
   );
 
   const filteredClients = useMemo(
-    () => filterBoardClients(clients, filters, currentUser.role),
-    [clients, currentUser.role, filters],
+    () => filterBoardClients(clients, filters, currentUser.role, currentUser.portfolioScope),
+    [clients, currentUser.portfolioScope, currentUser.role, filters],
   );
 
   const availableResponsibles = useMemo(() => {
@@ -259,6 +274,7 @@ export function DailyBoardCoordinator({
     <div data-testid="daily-board-screen" className="space-y-3">
       <BoardFiltersBar
         userRole={currentUser.role}
+        portfolioScope={currentUser.portfolioScope}
         filters={filters}
         tabCounts={tabCounts}
         availableTags={actions.allTags}
@@ -267,7 +283,7 @@ export function DailyBoardCoordinator({
         createClientDisabled={!canRegister}
         onOpenCreateClient={openCreateModal}
         onPatchFilters={patchFilters}
-        onResetFilters={() => resetFilters(currentUser.role === 'ACCOUNTANT_WORKER')}
+        onResetFilters={() => resetFilters(workerRestricted)}
       />
 
       {clientsLoading && (
@@ -363,8 +379,9 @@ export function DailyBoardCoordinator({
             </>
           ) : (
             <p className="max-w-md text-xs font-medium text-slate-700">
-              Aún no tiene empresas asignadas en su cartera. Solicite asignación al Contador
-              Principal.
+              {workerRestricted
+                ? 'Aún no tiene empresas asignadas en su cartera. Solicite asignación al Contador Principal.'
+                : 'Aún no hay empresas registradas en el estudio. El Jefe del Estudio o Contador Principal debe importar o registrar las primeras empresas.'}
             </p>
           )}
         </div>
@@ -381,7 +398,7 @@ export function DailyBoardCoordinator({
           <button
             type="button"
             data-testid="board-clear-filters-btn"
-            onClick={() => resetFilters(currentUser.role === 'ACCOUNTANT_WORKER')}
+            onClick={() => resetFilters(workerRestricted)}
             className="mt-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
           >
             Limpiar todos los filtros

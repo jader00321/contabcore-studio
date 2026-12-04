@@ -34,7 +34,10 @@ const makeInitialState = (): CreateUserFormState => ({
   password: '',
   pin: '',
   role: 'ACCOUNTANT_WORKER',
-  policy: reconcilePolicyOnRoleChange('ACCOUNTANT_WORKER'),
+  policy: {
+    ...reconcilePolicyOnRoleChange('ACCOUNTANT_WORKER'),
+    portfolioScope: 'ALL_CLIENTS',
+  },
 });
 
 const INP_CLS =

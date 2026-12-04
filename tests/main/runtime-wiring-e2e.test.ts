@@ -209,7 +209,7 @@ describe('UAT-01A Runtime Wiring E2E: ServerRuntimeHost, Proxy TLS, Excel IPC, R
       ApiProxyResponse<{ schemaVersion: string; journalMode: string; dbLocalPath: string }>
     >(IPC_CHANNELS.API_REQUEST, { method: 'GET', path: '/api/v1/diagnostics/sqlite/status' });
     expect(sqliteRes.ok).toBe(true);
-    expect(sqliteRes.data.schemaVersion).toBe('002');
+    expect(sqliteRes.data.schemaVersion).toBe('003');
     expect(sqliteRes.data.journalMode).toBe('wal');
 
     const auditRes = await stack1.invoke<

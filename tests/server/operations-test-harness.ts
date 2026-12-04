@@ -144,6 +144,7 @@ export async function bootOperationsServer(
       canViewSecretsDirect: v,
       secretScope: s,
       offlineCachePolicy: o,
+      portfolioScope: r === 'ACCOUNTANT_WORKER' ? 'ASSIGNED_ONLY' : undefined,
     });
     if (cr.status !== 201) throw new Error(`Create user ${u} failed: ${cr.status}`);
     userIds[r] = String(cr.data.id);

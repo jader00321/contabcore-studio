@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   OFFLINE_CACHE_POLICIES,
+  PORTFOLIO_SCOPES,
   SECRET_SCOPES,
   TEMP_PASS_DURATIONS,
   USER_ROLES,
@@ -109,6 +110,8 @@ export const BootstrapStudioRequestSchema = z.object({
 });
 export type BootstrapStudioRequest = z.infer<typeof BootstrapStudioRequestSchema>;
 
+export const PortfolioScopeSchema = z.enum(PORTFOLIO_SCOPES);
+
 export const AuthUserProfileSchema = z.object({
   id: z.string().uuid(),
   username: z.string().min(3),
@@ -117,6 +120,7 @@ export const AuthUserProfileSchema = z.object({
   canViewSecretsDirect: z.boolean(),
   secretScope: z.enum(SECRET_SCOPES),
   offlineCachePolicy: z.enum(OFFLINE_CACHE_POLICIES),
+  portfolioScope: PortfolioScopeSchema.optional(),
 });
 export type AuthUserProfile = z.infer<typeof AuthUserProfileSchema>;
 
@@ -145,6 +149,7 @@ export const CreateUserRequestSchema = z.object({
   canViewSecretsDirect: z.boolean(),
   secretScope: z.enum(SECRET_SCOPES),
   offlineCachePolicy: z.enum(OFFLINE_CACHE_POLICIES),
+  portfolioScope: PortfolioScopeSchema.optional(),
 });
 export type CreateUserRequest = z.infer<typeof CreateUserRequestSchema>;
 
@@ -159,6 +164,7 @@ export const UpdateUserRequestSchema = z.object({
   canViewSecretsDirect: z.boolean().optional(),
   secretScope: z.enum(SECRET_SCOPES).optional(),
   offlineCachePolicy: z.enum(OFFLINE_CACHE_POLICIES).optional(),
+  portfolioScope: PortfolioScopeSchema.optional(),
   isActive: z.boolean().optional(),
   password: z
     .string()

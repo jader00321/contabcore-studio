@@ -4,6 +4,7 @@ import {
   SECRET_SCOPES,
   isRolePolicyCombinationValid,
   type OfflineCachePolicy,
+  type PortfolioScope,
   type SecretScope,
   type UserRole,
 } from './roles-matrix';
@@ -12,6 +13,7 @@ export interface RolePolicyValues {
   canViewSecretsDirect: boolean;
   secretScope: SecretScope;
   offlineCachePolicy: OfflineCachePolicy;
+  portfolioScope?: PortfolioScope;
 }
 
 export interface RoleGuidanceSpec {
@@ -114,10 +116,10 @@ export const ROLE_GUIDANCE_CATALOG: Readonly<Record<UserRole, RoleGuidanceSpec>>
   ACCOUNTANT_WORKER: mkRole(
     'ACCOUNTANT_WORKER',
     'Contador de Cartera',
-    'Especialista contable que declara y archiva constancias de sus empresas asignadas bajo Cero Confianza.',
-    'Tablero 0-9 (solo su cartera)|Multi-Sesión|Campañas y Semáforo|Centro Jerárquico',
-    'Consultar fichas, notas e historial únicamente de las empresas asignadas a su cartera.|Usar ingreso automático seguro sin ver la contraseña para declarar y archivar constancias.|Solicitar Pases Temporales justificados cuando requiera consultar una clave puntual.|Reportar hallazgos tributarios y cumplir Órdenes Directas recibidas.',
-    'Prohibido ver o copiar contraseñas directamente sin un Pase Temporal aprobado.|Prohibida la copia completa sin conexión con notas o contraseñas en su equipo.|Sin acceso a empresas ajenas, alta/edición de clientes, carteras, Importador, Administración ni Auditoría.',
+    'Especialista contable que declara y archiva constancias bajo Cero Confianza. Accede por defecto a toda la cartera; opcionalmente puede limitarse a empresas asignadas.',
+    'Tablero 0-9 (toda la cartera o solo asignadas)|Multi-Sesión|Campañas y Semáforo|Centro Jerárquico',
+    'Consultar fichas, notas e historial de todas las empresas del estudio por defecto (o solo empresas asignadas si está restringido).|Usar ingreso automático seguro sin ver la contraseña para declarar y archivar constancias.|Solicitar Pases Temporales justificados cuando requiera consultar una clave puntual.|Reportar hallazgos tributarios y cumplir Órdenes Directas recibidas.',
+    'Prohibido ver o copiar contraseñas directamente sin un Pase Temporal aprobado.|Prohibida la copia completa sin conexión con notas o contraseñas en su equipo.|Sin acceso a alta/edición de clientes, carteras, Importador, Administración ni Auditoría.',
     { canViewSecretsDirect: false, secretScope: 'NONE', offlineCachePolicy: 'DIRECTORY_ONLY' },
     false,
     ['NONE'],
@@ -160,8 +162,13 @@ export const SECRET_SCOPE_GUIDANCE = parseOptionMap<SecretScope>([
 
 export const OFFLINE_POLICY_GUIDANCE = parseOptionMap<OfflineCachePolicy>([
   'FULL_READONLY|Copia completa cifrada en equipo (Solo lectura)|Copia completa cifrada|Si se corta internet o la red, conserva copia cifrada protegida en Windows en solo lectura con clientes, notas y claves según su alcance.|Bloqueado por seguridad para Contador de Cartera y Soporte Técnico.',
-  'DIRECTORY_ONLY|Solo directorio básico de clientes (Sin notas ni claves)|Solo directorio básico|Ante un corte de red, solo consulta datos básicos de identificación de su cartera sin notas internas ni contraseñas.|Opción recomendada para Contadores de Cartera.',
+  'DIRECTORY_ONLY|Solo directorio básico de clientes (Sin notas ni claves)|Solo directorio básico|Ante un corte de red, solo consulta datos básicos de identificación de su cartera permitida sin notas internas ni contraseñas.|Opción recomendada para Contadores de Cartera.',
   'DISABLED|Sin acceso sin conexión (Solo en línea)|Solo en línea|No guarda datos locales sin red; si cae la conexión con la PC Principal debe restablecerla para operar.|Obligatorio para Soporte Técnico; ideal en equipos compartidos.',
+]);
+
+export const PORTFOLIO_SCOPE_GUIDANCE = parseOptionMap<PortfolioScope>([
+  'ALL_CLIENTS|Todas las empresas del estudio (por defecto)|Toda la cartera|Consulta fichas, notas y opera con ingreso automático en todas las empresas del estudio sin requerir asignación previa.|Mantiene Cero Confianza: sin acceso directo a contraseñas ni respaldo completo sin conexión.',
+  'ASSIGNED_ONLY|Solo empresas asignadas específicamente|Solo asignadas|Restringe su visibilidad operativa exclusivamente a las empresas asignadas a su cartera por el Jefe del Estudio o Contador Principal.|Útil para especialistas dedicados únicamente a una subcartera específica.',
 ]);
 
 export const getRecommendedPolicyForRole = (role: UserRole): RolePolicyValues => ({
@@ -220,12 +227,19 @@ export function buildLiveRoleGuidance(role: UserRole, policy: RolePolicyValues):
       : policy.canViewSecretsDirect
         ? `Visibilidad directa de contraseñas: ${SECRET_SCOPE_GUIDANCE[policy.secretScope].shortLabel} (copia protegida con limpieza automática en 30 segundos).`
         : 'Ingreso automático seguro sin mostrar contraseñas; requiere Pase Temporal aprobado si necesita ver una clave.';
+  const portfolioLine =
+    role === 'ACCOUNTANT_WORKER'
+      ? [
+          `Alcance de cartera: ${PORTFOLIO_SCOPE_GUIDANCE[policy.portfolioScope === 'ASSIGNED_ONLY' ? 'ASSIGNED_ONLY' : 'ALL_CLIENTS'].label}.`,
+        ]
+      : [];
   return {
     roleLabel: spec.label,
     roleSummary: spec.summary,
     modules: spec.modules,
     canDo: [
       ...spec.capabilities,
+      ...portfolioLine,
       secretLine,
       `Sin conexión: ${OFFLINE_POLICY_GUIDANCE[policy.offlineCachePolicy].shortLabel}.`,
     ],

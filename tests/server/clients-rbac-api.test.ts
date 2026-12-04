@@ -131,6 +131,7 @@ describe('F1-S3 API REST RBAC Zero-Trust, ciclo de vida RUC y benchmark 2,000 em
         canViewSecretsDirect: sp.v,
         secretScope: sp.s,
         offlineCachePolicy: sp.o,
+        portfolioScope: sp.r === 'ACCOUNTANT_WORKER' ? 'ASSIGNED_ONLY' : undefined,
       });
       expect(res.status).toBe(201);
       userIds[sp.r] = String(res.data.id);

@@ -3,7 +3,12 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { OFFICIAL_PORTALS_CATALOG, computeRucCheckDigit, type UserRole } from '@contabcore/shared';
+import {
+  OFFICIAL_PORTALS_CATALOG,
+  computeRucCheckDigit,
+  type PortfolioScope,
+  type UserRole,
+} from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import { App } from '../../apps/desktop/src/renderer/App';
@@ -20,6 +25,7 @@ const mkRuc = (p10: string): string => `${p10}${computeRucCheckDigit(p10)}`;
 const makeUser = (
   role: UserRole,
   canViewSecretsDirect = role === 'SUPERADMIN',
+  portfolioScope: PortfolioScope = 'ALL_CLIENTS',
 ): AuthUserProfile => ({
   id: `00000000-0000-4000-8000-00000000000${role === 'ACCOUNTANT_WORKER' ? '2' : '1'}`,
   username: role.toLowerCase(),
@@ -28,6 +34,7 @@ const makeUser = (
   canViewSecretsDirect,
   secretScope: role === 'ACCOUNTANT_WORKER' ? 'NONE' : 'GLOBAL',
   offlineCachePolicy: role === 'ACCOUNTANT_WORKER' ? 'DIRECTORY_ONLY' : 'FULL_READONLY',
+  portfolioScope,
 });
 
 const makeBootstrap = (): BootstrapResponse => ({
@@ -182,7 +189,7 @@ describe('F1-S7A Pantalla 1 (Tablero 0-9) y Pantalla 2 (Multi-Sesion WebContents
     expect(screen.queryByTestId(`client-row-${bajaRuc}`)).toBeNull();
   });
 
-  it('bloquea Solo Mi Cartera para ACCOUNTANT_WORKER y lanza hacia Multi-Sesion con Enter/doble clic', async () => {
+  it('permite cartera completa por defecto y bloquea Solo Mi Cartera cuando es ASSIGNED_ONLY', async () => {
     const { activeRuc, renta4taRuc } = seedSampleClients();
     useAuthSessionStore.getState().setSessionUser(makeUser('ACCOUNTANT_WORKER', false));
     const launchBlindPortal = vi.fn(async (p) => ({
@@ -199,6 +206,20 @@ describe('F1-S7A Pantalla 1 (Tablero 0-9) y Pantalla 2 (Multi-Sesion WebContents
         initialBootstrap={makeBootstrap()}
       />,
     );
+    const defaultToggle = screen.getByTestId('filter-only-my-portfolio');
+    expect(defaultToggle).not.toBeChecked();
+    expect(defaultToggle).toBeEnabled();
+    expect(screen.getByTestId(`client-row-${activeRuc}`)).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('board-tab-4ta'));
+    expect(screen.getByTestId(`client-row-${renta4taRuc}`)).toBeInTheDocument();
+
+    act(() => {
+      useAuthSessionStore
+        .getState()
+        .setSessionUser(makeUser('ACCOUNTANT_WORKER', false, 'ASSIGNED_ONLY'));
+      useWorkspaceStore.getState().resetFilters(true);
+    });
+    await userEvent.click(screen.getByTestId('board-tab-activos'));
     const onlyMineToggle = screen.getByTestId('filter-only-my-portfolio');
     expect(onlyMineToggle).toBeChecked();
     expect(onlyMineToggle).toBeDisabled();

@@ -1,10 +1,12 @@
 import {
   OFFLINE_POLICY_GUIDANCE,
   OFFICIAL_PORTALS_CATALOG,
+  PORTFOLIO_SCOPE_GUIDANCE,
   SECRET_SCOPE_GUIDANCE,
   type ClientLifecycleStatus,
   type OfflineCachePolicy,
   type PlameMode,
+  type PortfolioScope,
   type SecretScope,
   type TaxRegime,
   type UserRole,
@@ -33,6 +35,11 @@ export const OFFLINE_CACHE_POLICY_LABELS: Readonly<Record<OfflineCachePolicy, st
   FULL_READONLY: OFFLINE_POLICY_GUIDANCE.FULL_READONLY.label,
   DIRECTORY_ONLY: OFFLINE_POLICY_GUIDANCE.DIRECTORY_ONLY.label,
   DISABLED: OFFLINE_POLICY_GUIDANCE.DISABLED.label,
+};
+
+export const PORTFOLIO_SCOPE_BADGE_LABELS: Readonly<Record<PortfolioScope, string>> = {
+  ALL_CLIENTS: 'Acceso: Toda la cartera',
+  ASSIGNED_ONLY: 'Acceso: Solo asignadas',
 };
 
 export const NODE_ROLE_LABELS: Readonly<Record<BootstrapResponse['nodeRole'], string>> = {
@@ -160,6 +167,18 @@ export function formatSecretScopeLabel(scope: string): string {
 /** Traduce la política de trabajo sin conexión a español contable claro. */
 export function formatOfflineCachePolicyLabel(policy: string): string {
   return (OFFLINE_CACHE_POLICY_LABELS as Readonly<Record<string, string>>)[policy] ?? policy;
+}
+
+/** Traduce el alcance de cartera de Contador de Cartera a español contable sin códigos internos. */
+export function formatPortfolioScopeLabel(scope?: string | null): string {
+  return scope === 'ASSIGNED_ONLY'
+    ? PORTFOLIO_SCOPE_BADGE_LABELS.ASSIGNED_ONLY
+    : PORTFOLIO_SCOPE_BADGE_LABELS.ALL_CLIENTS;
+}
+
+/** Etiqueta descriptiva para selector de alcance de cartera. */
+export function formatPortfolioScopeOptionLabel(scope: PortfolioScope): string {
+  return PORTFOLIO_SCOPE_GUIDANCE[scope].label;
 }
 
 const PERU_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('es-PE', {

@@ -17,6 +17,7 @@ import {
   gateAuth,
   getCurrentSyncSeq,
   inspectTokenRevocation,
+  isPortfolioScopedActor,
   parseOr400,
   type AuthenticatedActor,
   type ServerRuntimeContext,
@@ -59,9 +60,7 @@ const SQL = {
     'SELECT DISTINCT client_id FROM client_assignments WHERE user_id = ? AND is_active = 0 AND sync_seq > ?',
 } as const;
 
-const isScoped = (a: AuthenticatedActor) =>
-  a.role === 'ACCOUNTANT_WORKER' ||
-  (a.role === 'TRUSTED_REMOTE_ADMIN' && a.secretScope !== 'GLOBAL');
+const isScoped = (a: AuthenticatedActor) => isPortfolioScopedActor(a);
 const canNotes = (a: AuthenticatedActor) =>
   a.role !== 'ACCOUNTANT_WORKER' && a.offlineCachePolicy === 'FULL_READONLY';
 const canVault = (a: AuthenticatedActor) =>

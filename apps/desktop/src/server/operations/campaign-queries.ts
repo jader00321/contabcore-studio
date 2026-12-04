@@ -10,7 +10,7 @@ import type {
   TaxRegime,
 } from '@contabcore/shared';
 import type Database from 'better-sqlite3';
-import type { AuthenticatedActor } from '../auth/auth-middleware';
+import { isPortfolioScopedActor, type AuthenticatedActor } from '../auth/auth-middleware';
 import { computeDaysUntilDueLima, computeTaxSemaphoreStatus } from './semaphore-calculator';
 
 export interface RawCampaignRow {
@@ -54,9 +54,7 @@ export interface RawCampaignItemJoined {
 export const ITEM_JOIN_SELECT =
   'SELECT ci.*, c.ruc, c.ultimo_digito, c.razon_social, c.regimen, c.plame_mode, c.sire_afecto, c.es_prico, cd.file_name AS download_file_name, cd.relative_path AS download_relative_path FROM campaign_items ci JOIN clients c ON c.id = ci.client_id LEFT JOIN client_downloads cd ON cd.id = ci.download_id';
 
-export const isPortfolioScoped = (a: AuthenticatedActor): boolean =>
-  a.role === 'ACCOUNTANT_WORKER' ||
-  (a.role === 'TRUSTED_REMOTE_ADMIN' && a.secretScope !== 'GLOBAL');
+export const isPortfolioScoped = (a: AuthenticatedActor): boolean => isPortfolioScopedActor(a);
 
 export const isOperationalAdmin = (a: AuthenticatedActor): boolean =>
   a.role === 'SUPERADMIN' || a.role === 'OPERATIONAL_ADMIN';

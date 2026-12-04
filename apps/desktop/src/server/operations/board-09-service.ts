@@ -12,7 +12,7 @@ import {
   type TaxRegime,
 } from '@contabcore/shared';
 import type Database from 'better-sqlite3';
-import type { AuthenticatedActor } from '../auth/auth-middleware';
+import { isPortfolioScopedActor, type AuthenticatedActor } from '../auth/auth-middleware';
 import {
   computeDaysUntilDueLima,
   computeTaxSemaphoreStatus,
@@ -37,9 +37,7 @@ interface BoardClientRow {
   es_prico: number;
 }
 
-const isPortfolioScoped = (actor: AuthenticatedActor): boolean =>
-  actor.role === 'ACCOUNTANT_WORKER' ||
-  (actor.role === 'TRUSTED_REMOTE_ADMIN' && actor.secretScope !== 'GLOBAL');
+const isPortfolioScoped = (actor: AuthenticatedActor): boolean => isPortfolioScopedActor(actor);
 
 /** Devuelve el Tablero Diario 0-9 con vencimientos oficiales de sunat_schedules y semaforo por rol. */
 export function getDailyBoard09Summary(

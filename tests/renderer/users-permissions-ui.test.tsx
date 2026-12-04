@@ -15,7 +15,7 @@ import { OFFLINE_READONLY_TOOLTIP } from '../../apps/desktop/src/renderer/servic
 import { createDesktopBridge } from '../../apps/desktop/src/renderer/services/desktop-bridge';
 
 const TECH_ENUM_LEAK =
-  /\b(SUPERADMIN|OPERATIONAL_ADMIN|TRUSTED_REMOTE_ADMIN|ACCOUNTANT_WORKER|TECH_SUPPORT|FULL_READONLY|DIRECTORY_ONLY|DISABLED|ASSIGNED|SUPERVISED|GLOBAL|NONE)\b/;
+  /\b(SUPERADMIN|OPERATIONAL_ADMIN|TRUSTED_REMOTE_ADMIN|ACCOUNTANT_WORKER|TECH_SUPPORT|FULL_READONLY|DIRECTORY_ONLY|DISABLED|ASSIGNED|SUPERVISED|GLOBAL|NONE|ALL_CLIENTS|ASSIGNED_ONLY)\b/;
 
 const JEFE_USER: AuthUserProfile = {
   id: 'u-jefe',
@@ -157,12 +157,14 @@ describe('UAT-04B UI Usuarios, Guia Roles en Espanol e Inspector/Editor Modal', 
     const roleSel = (await screen.findByTestId('admin-user-role-select')) as HTMLSelectElement;
     const scopeSel = screen.getByTestId('admin-user-scope-select') as HTMLSelectElement;
     const offlineSel = screen.getByTestId('admin-user-offline-select') as HTMLSelectElement;
+    const portfolioSel = screen.getByTestId('admin-user-portfolio-select') as HTMLSelectElement;
     const directChk = screen.getByTestId('admin-user-direct-secrets-checkbox') as HTMLInputElement;
 
     for (const sel of [
       roleSel,
       scopeSel,
       offlineSel,
+      portfolioSel,
       screen.getByTestId('admin-users-role-filter'),
       screen.getByTestId('admin-users-status-filter'),
     ]) {
@@ -170,9 +172,14 @@ describe('UAT-04B UI Usuarios, Guia Roles en Espanol e Inspector/Editor Modal', 
         expect(opt.textContent ?? '').not.toMatch(TECH_ENUM_LEAK);
       }
     }
+    expect(portfolioSel.value).toBe('ALL_CLIENTS');
+    expect(portfolioSel.selectedOptions[0]?.textContent).toBe(
+      'Todas las empresas del estudio (por defecto)',
+    );
     const rowAna = await screen.findByTestId('admin-user-row-u-ana');
     expect(rowAna.textContent ?? '').not.toMatch(TECH_ENUM_LEAK);
     expect(rowAna).toHaveTextContent('Contador de Cartera');
+    expect(rowAna).toHaveTextContent('Acceso: Toda la cartera');
     expect(rowAna).toHaveTextContent('PIN bloqueado');
 
     // Estado inicial Contador de Cartera: controles prohibidos deshabilitados y Tarjeta Viva actualizada
@@ -314,6 +321,10 @@ describe('UAT-04B UI Usuarios, Guia Roles en Espanol e Inspector/Editor Modal', 
     await user.clear(within(modal).getByTestId('admin-edit-password-confirm-input'));
     await user.type(within(modal).getByTestId('admin-edit-password-confirm-input'), 'NuevaClave99');
     expect(within(modal).getByTestId('admin-edit-password-match')).toHaveTextContent('coinciden');
+    await user.selectOptions(
+      within(modal).getByTestId('admin-edit-portfolio-select'),
+      'ASSIGNED_ONLY',
+    );
     await user.click(within(modal).getByTestId('admin-edit-clear-pin-checkbox'));
     await user.clear(within(modal).getByTestId('admin-edit-fullname-input'));
     await user.type(
@@ -326,9 +337,13 @@ describe('UAT-04B UI Usuarios, Guia Roles en Espanol e Inspector/Editor Modal', 
       expect.objectContaining({
         id: 'u-ana',
         fullName: 'Ana Paredes Actualizada',
+        portfolioScope: 'ASSIGNED_ONLY',
         password: 'NuevaClave99',
         clearPin: true,
       }),
+    );
+    expect(await screen.findByTestId('admin-user-portfolio-badge-u-ana')).toHaveTextContent(
+      'Acceso: Solo asignadas',
     );
     await waitFor(() => expect(screen.queryByTestId('admin-user-inspector-modal')).toBeNull());
     expect(setPortalOverlayState).toHaveBeenLastCalledWith({ occluded: false });

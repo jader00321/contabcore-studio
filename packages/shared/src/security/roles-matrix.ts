@@ -16,6 +16,9 @@ export type OfflineCachePolicy = (typeof OFFLINE_CACHE_POLICIES)[number];
 export const SECRET_SCOPES = ['NONE', 'ASSIGNED', 'SUPERVISED', 'GLOBAL'] as const;
 export type SecretScope = (typeof SECRET_SCOPES)[number];
 
+export const PORTFOLIO_SCOPES = ['ALL_CLIENTS', 'ASSIGNED_ONLY'] as const;
+export type PortfolioScope = (typeof PORTFOLIO_SCOPES)[number];
+
 export interface RoleCapabilitySpec {
   readonly portfolioScope:
     'GLOBAL' | 'SUPERVISED_OR_GLOBAL' | 'ASSIGNED_OR_GLOBAL' | 'ASSIGNED_ONLY' | 'NONE';
@@ -99,7 +102,7 @@ export const ROLE_CAPABILITIES: Readonly<Record<UserRole, RoleCapabilitySpec>> =
     sqliteDiagnosticAccess: 'NONE',
   },
   ACCOUNTANT_WORKER: {
-    portfolioScope: 'ASSIGNED_ONLY',
+    portfolioScope: 'ASSIGNED_OR_GLOBAL',
     secretVisibility: 'BLIND_OR_TEMP_PASS',
     clipboardCopyAllowed: false,
     canApproveTempPasses: false,
@@ -223,4 +226,11 @@ export function canCreateLocalBackupOnDevice(
     return isMainServerNode;
   }
   return false;
+}
+
+export function isWorkerRestrictedPortfolio(
+  role: UserRole,
+  portfolioScope?: PortfolioScope | null,
+): boolean {
+  return role === 'ACCOUNTANT_WORKER' && portfolioScope === 'ASSIGNED_ONLY';
 }

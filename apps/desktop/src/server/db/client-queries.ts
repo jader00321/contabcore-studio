@@ -12,6 +12,7 @@ import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { appendAuditEvent } from '../audit/audit-service';
 import {
+  isPortfolioScopedActor,
   nextSyncSeq,
   type AuthenticatedActor,
   type ServerRuntimeContext,
@@ -404,10 +405,7 @@ export function buildClientWhereFilters(
       p.push(val);
     }
   };
-  const scoped =
-    actor.role === 'ACCOUNTANT_WORKER' ||
-    (actor.role === 'TRUSTED_REMOTE_ADMIN' && actor.secretScope !== 'GLOBAL');
-  if (scoped) {
+  if (isPortfolioScopedActor(actor)) {
     add(
       actor.userId,
       'EXISTS (SELECT 1 FROM client_assignments ca WHERE ca.client_id=c.id AND ca.user_id=? AND ca.is_active=1)',

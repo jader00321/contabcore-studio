@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { computeRucCheckDigit, type UserRole } from '@contabcore/shared';
+import { computeRucCheckDigit, type PortfolioScope, type UserRole } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import { App } from '../../apps/desktop/src/renderer/App';
@@ -17,7 +17,10 @@ import { createOperationsBridge } from '../../apps/desktop/src/renderer/services
 
 const mkRuc = (p10: string) => `${p10}${computeRucCheckDigit(p10)}`;
 
-const makeUser = (role: UserRole): AuthUserProfile => ({
+const makeUser = (
+  role: UserRole,
+  portfolioScope: PortfolioScope = 'ALL_CLIENTS',
+): AuthUserProfile => ({
   id: '00000000-0000-4000-8000-000000000001',
   username: role.toLowerCase(),
   fullName: role === 'SUPERADMIN' ? 'Jefe Estudio' : 'Contador Principal',
@@ -25,6 +28,7 @@ const makeUser = (role: UserRole): AuthUserProfile => ({
   canViewSecretsDirect: role === 'SUPERADMIN',
   secretScope: role === 'ACCOUNTANT_WORKER' ? 'NONE' : 'GLOBAL',
   offlineCachePolicy: role === 'ACCOUNTANT_WORKER' ? 'DIRECTORY_ONLY' : 'FULL_READONLY',
+  portfolioScope,
 });
 
 const FEATURES = Object.fromEntries(
@@ -353,7 +357,7 @@ describe('UAT-08A Bloque A: Cronogramas Reales, Renta 4ta, PLAME + AFP, Salud SO
     expect(screen.getByTestId('bulk-assign-responsible-btn')).toBeDisabled();
     act(() => {
       useAuthSessionStore.getState().setTransportMode('LOCAL_SERVER');
-      useAuthSessionStore.getState().setSessionUser(makeUser('ACCOUNTANT_WORKER'));
+      useAuthSessionStore.getState().setSessionUser(makeUser('ACCOUNTANT_WORKER', 'ASSIGNED_ONLY'));
     });
     expect(screen.queryByTestId('dynamic-bulk-bar')).toBeNull();
     expect(screen.queryByLabelText(`Seleccionar GAGO CAMES ROBERTO`)).toBeNull();

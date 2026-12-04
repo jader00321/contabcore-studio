@@ -1,4 +1,9 @@
-import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
+import {
+  isWorkerRestrictedPortfolio,
+  type ClientLifecycleStatus,
+  type PortfolioScope,
+  type UserRole,
+} from '@contabcore/shared';
 import type { BoardClientItem, BoardFiltersState, BoardTabId } from '../../hooks/useWorkspaceStore';
 
 const MONTH_ABBR = [
@@ -59,9 +64,10 @@ export function countClientsByTab(
   clients: readonly BoardClientItem[],
   onlyMyPortfolio: boolean,
   userRole: UserRole,
+  portfolioScope?: PortfolioScope | null,
 ): Record<BoardTabId, number> {
   const scoped =
-    userRole === 'ACCOUNTANT_WORKER' || onlyMyPortfolio
+    isWorkerRestrictedPortfolio(userRole, portfolioScope) || onlyMyPortfolio
       ? clients.filter((c) => Boolean(c.isAssignedToCurrentUser))
       : clients;
   return {
@@ -77,8 +83,10 @@ export function filterBoardClients(
   clients: readonly BoardClientItem[],
   filters: BoardFiltersState,
   userRole: UserRole,
+  portfolioScope?: PortfolioScope | null,
 ): BoardClientItem[] {
-  const enforcePortfolio = userRole === 'ACCOUNTANT_WORKER' || filters.onlyMyPortfolio;
+  const enforcePortfolio =
+    isWorkerRestrictedPortfolio(userRole, portfolioScope) || filters.onlyMyPortfolio;
   const query = filters.search.trim().toLowerCase();
 
   return clients.filter((c) => {

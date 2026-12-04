@@ -140,6 +140,7 @@ describe('F2-S2 Endpoints Sync unidireccional, delta y purga fisica por revocaci
         canViewSecretsDirect: direct,
         secretScope,
         offlineCachePolicy,
+        portfolioScope: role === 'ACCOUNTANT_WORKER' ? 'ASSIGNED_ONLY' : undefined,
       };
       userIds[role] = String((await call('POST', '/api/v1/users', userBody, bossToken)).data.id);
       const login = { username, password: 'RolePass#2026!', deviceId };

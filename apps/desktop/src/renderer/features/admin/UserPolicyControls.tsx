@@ -2,6 +2,8 @@ import { CheckCircle2, KeyRound } from 'lucide-react';
 import {
   OFFLINE_CACHE_POLICIES,
   OFFLINE_POLICY_GUIDANCE,
+  PORTFOLIO_SCOPES,
+  PORTFOLIO_SCOPE_GUIDANCE,
   ROLE_GUIDANCE_CATALOG,
   SECRET_SCOPES,
   SECRET_SCOPE_GUIDANCE,
@@ -9,6 +11,7 @@ import {
   getDisabledPolicyOptionsForRole,
   reconcilePolicyOnRoleChange,
   type OfflineCachePolicy,
+  type PortfolioScope,
   type RolePolicyValues,
   type SecretScope,
   type UserRole,
@@ -59,7 +62,11 @@ export function UserPolicyControls({
         label: ROLE_GUIDANCE_CATALOG[v].label,
         blocked: false,
       })),
-      onSelect: (v: string) => onChange(v as UserRole, reconcilePolicyOnRoleChange(v as UserRole)),
+      onSelect: (v: string) =>
+        onChange(v as UserRole, {
+          ...reconcilePolicyOnRoleChange(v as UserRole),
+          portfolioScope: v === 'ACCOUNTANT_WORKER' ? 'ALL_CLIENTS' : undefined,
+        }),
     },
     {
       topic: 'secretScope' as const,
@@ -152,6 +159,47 @@ export function UserPolicyControls({
           </p>
         )}
       </div>
+      {role === 'ACCOUNTANT_WORKER' && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs lg:col-span-4">
+          <label
+            htmlFor={`${testIdPrefix}-portfolio-select`}
+            className="block font-medium text-slate-800"
+          >
+            Alcance de Cartera (Empresas Visibles)
+          </label>
+          <select
+            id={`${testIdPrefix}-portfolio-select`}
+            data-testid={`${testIdPrefix}-portfolio-select`}
+            value={policy.portfolioScope ?? 'ALL_CLIENTS'}
+            disabled={Boolean(disabled)}
+            onChange={(e) =>
+              onChange(role, { ...policy, portfolioScope: e.target.value as PortfolioScope })
+            }
+            className={`${SEL_CLS} max-w-md bg-white`}
+          >
+            {PORTFOLIO_SCOPES.map((sc) => (
+              <option key={sc} value={sc}>
+                {PORTFOLIO_SCOPE_GUIDANCE[sc].label}
+              </option>
+            ))}
+          </select>
+          <p
+            data-testid={`${testIdPrefix}-portfolio-note`}
+            className="mt-1 text-[11px] font-normal text-slate-600"
+          >
+            {
+              PORTFOLIO_SCOPE_GUIDANCE[
+                policy.portfolioScope === 'ASSIGNED_ONLY' ? 'ASSIGNED_ONLY' : 'ALL_CLIENTS'
+              ].description
+            }{' '}
+            {
+              PORTFOLIO_SCOPE_GUIDANCE[
+                policy.portfolioScope === 'ASSIGNED_ONLY' ? 'ASSIGNED_ONLY' : 'ALL_CLIENTS'
+              ].securityNote
+            }
+          </p>
+        </div>
+      )}
     </div>
   );
 }

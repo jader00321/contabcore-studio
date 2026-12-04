@@ -151,6 +151,7 @@ describe('F2-S1 Pases Temporales, Socket.IO en tiempo real y matriz RBAC', () =>
         canViewSecretsDirect,
         secretScope,
         offlineCachePolicy,
+        portfolioScope: role === 'ACCOUNTANT_WORKER' ? 'ASSIGNED_ONLY' : undefined,
       });
       expect(c.status).toBe(201);
       userIds[role] = String(c.data.id);

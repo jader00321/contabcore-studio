@@ -1,5 +1,11 @@
 import { LayoutGrid, Lock, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
-import { PLAME_MODES, TAX_REGIMES, type UserRole } from '@contabcore/shared';
+import {
+  PLAME_MODES,
+  TAX_REGIMES,
+  isWorkerRestrictedPortfolio,
+  type PortfolioScope,
+  type UserRole,
+} from '@contabcore/shared';
 import type {
   BoardFiltersState,
   BoardTabId,
@@ -16,6 +22,7 @@ export interface ResponsibleOption {
 
 export interface BoardFiltersBarProps {
   userRole: UserRole;
+  portfolioScope?: PortfolioScope;
   filters: BoardFiltersState;
   tabCounts: Record<BoardTabId, number>;
   availableTags: readonly string[];
@@ -37,6 +44,7 @@ const BOARD_TABS: ReadonlyArray<{ id: BoardTabId; label: string; testId: string 
 /** Barra superior de pestanas, toggles de cartera/vista y filtros combinables del Tablero 0-9. */
 export function BoardFiltersBar({
   userRole,
+  portfolioScope,
   filters,
   tabCounts,
   availableTags,
@@ -47,8 +55,8 @@ export function BoardFiltersBar({
   onPatchFilters,
   onResetFilters,
 }: BoardFiltersBarProps) {
-  const isWorker = userRole === 'ACCOUNTANT_WORKER';
-  const effectiveOnlyMine = isWorker ? true : filters.onlyMyPortfolio;
+  const workerRestricted = isWorkerRestrictedPortfolio(userRole, portfolioScope);
+  const effectiveOnlyMine = workerRestricted ? true : filters.onlyMyPortfolio;
   const tagOptions = Array.from(new Set(['OMNILIFE', ...availableTags])).sort();
 
   const hasSecondaryFilters =
@@ -98,7 +106,7 @@ export function BoardFiltersBar({
           <div className="inline-flex items-center gap-1">
             <label
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
-                isWorker
+                workerRestricted
                   ? 'cursor-not-allowed border-slate-300 bg-slate-100 text-slate-700'
                   : 'cursor-pointer border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
               }`}
@@ -107,20 +115,20 @@ export function BoardFiltersBar({
                 type="checkbox"
                 data-testid="filter-only-my-portfolio"
                 checked={effectiveOnlyMine}
-                disabled={isWorker}
+                disabled={workerRestricted}
                 onChange={(e) => {
-                  if (!isWorker) onPatchFilters({ onlyMyPortfolio: e.target.checked });
+                  if (!workerRestricted) onPatchFilters({ onlyMyPortfolio: e.target.checked });
                 }}
                 className="h-3.5 w-3.5 rounded border-slate-400 accent-brand text-brand"
               />
               <span>Solo Mi Cartera</span>
-              {isWorker && <Lock className="h-3 w-3 text-slate-500" strokeWidth={1.75} />}
+              {workerRestricted && <Lock className="h-3 w-3 text-slate-500" strokeWidth={1.75} />}
             </label>
             <InfoTip
               testId="board-infotip-only-mine"
               align="end"
               label="Ayuda sobre Solo Mi Cartera"
-              content="Muestra solo las empresas asignadas a su usuario. Los Contadores Operativos ven únicamente su cartera; Gerencia puede alternar para ver la cartera completa del estudio."
+              content="Muestra solo las empresas asignadas a su usuario. Los usuarios con alcance restringido ven únicamente su cartera; Gerencia y contadores con acceso completo pueden alternar para ver toda la cartera."
             />
           </div>
 

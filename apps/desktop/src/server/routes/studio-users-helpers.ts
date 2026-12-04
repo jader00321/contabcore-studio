@@ -11,7 +11,7 @@ import type { ServerRuntimeContext } from '../auth/auth-middleware';
 import { requireLicenseWriteAccess, resolveLicenseManager } from '../middleware/license-guards';
 
 export const SAFE_USER_COLS =
-  'id, username, full_name, role, CASE WHEN pin_hash IS NOT NULL THEN 1 ELSE 0 END AS has_pin, pin_failed_attempts, pin_locked_until, can_view_secrets_direct, secret_scope, offline_cache_policy, is_active, created_at, updated_at';
+  'id, username, full_name, role, CASE WHEN pin_hash IS NOT NULL THEN 1 ELSE 0 END AS has_pin, pin_failed_attempts, pin_locked_until, can_view_secrets_direct, secret_scope, offline_cache_policy, portfolio_scope, is_active, created_at, updated_at';
 
 export const nowMsFromIso = (iso: string): number => Date.parse(iso);
 
@@ -28,6 +28,7 @@ export function mapUser(u: Record<string, unknown>, nowMs = Date.now()): AdminUs
     canViewSecretsDirect: u.can_view_secrets_direct === 1,
     secretScope: u.secret_scope,
     offlineCachePolicy: u.offline_cache_policy,
+    portfolioScope: (u.portfolio_scope as string | undefined) ?? 'ALL_CLIENTS',
     isActive: u.is_active === 1,
     hasPin: u.has_pin === 1,
     pinLocked,

@@ -1,6 +1,7 @@
 import {
   OFFICIAL_PORTALS_CATALOG,
   type OfflineCachePolicy,
+  type PortfolioScope,
   type SecretScope,
   type UserRole,
 } from '@contabcore/shared';
@@ -61,6 +62,7 @@ export interface CreateAdminUserInput {
   canViewSecretsDirect: boolean;
   secretScope: SecretScope;
   offlineCachePolicy: OfflineCachePolicy;
+  portfolioScope?: PortfolioScope;
 }
 
 export interface UpdateAdminUserPolicyInput {
@@ -70,6 +72,7 @@ export interface UpdateAdminUserPolicyInput {
   canViewSecretsDirect?: boolean;
   secretScope?: SecretScope;
   offlineCachePolicy?: OfflineCachePolicy;
+  portfolioScope?: PortfolioScope;
   isActive?: boolean;
   password?: string;
   pin?: string | null;

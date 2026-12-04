@@ -80,7 +80,7 @@ export async function runPilotToFundadorUpgradeFlow(
   const migRows = pilot.db
     .prepare('SELECT version FROM schema_migrations ORDER BY version')
     .all() as Array<{ version: string }>;
-  expect(migRows.map((r) => r.version)).toEqual(['001', '002']);
+  expect(migRows.map((r) => r.version)).toEqual(['001', '002', '003']);
 
   const cli = await apiJson(
     pilot,

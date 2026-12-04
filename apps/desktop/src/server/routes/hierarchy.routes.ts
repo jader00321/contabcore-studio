@@ -15,7 +15,12 @@ import {
 } from '@contabcore/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { gateAuth, parseOr400, type ServerRuntimeContext } from '../auth/auth-middleware';
+import {
+  gateAuth,
+  isPortfolioScopedActor,
+  parseOr400,
+  type ServerRuntimeContext,
+} from '../auth/auth-middleware';
 import { requireLicenseFeature, requireLicenseWriteAccess } from '../middleware/license-guards';
 import {
   acknowledgeDirectOrder,
@@ -78,9 +83,7 @@ export async function registerHierarchyRoutes(
     if (!q) return;
 
     const tracker = ctx.presenceTracker ?? ctx.socketHub.presenceTracker;
-    const isScoped =
-      actor.role === 'ACCOUNTANT_WORKER' ||
-      (actor.role === 'TRUSTED_REMOTE_ADMIN' && actor.secretScope !== 'GLOBAL');
+    const isScoped = isPortfolioScopedActor(actor);
     let allowedClientIds: Set<string> | undefined;
     if (isScoped) {
       const rows = ctx.db

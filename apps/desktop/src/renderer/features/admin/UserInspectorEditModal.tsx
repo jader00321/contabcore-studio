@@ -6,6 +6,7 @@ import { getMutationGuardProps } from '../../services/contingency-guard';
 import {
   formatOfflineCachePolicyLabel,
   formatPeruDateTime,
+  formatPortfolioScopeLabel,
   formatSecretScopeLabel,
   formatUserRoleLabel,
 } from '../../services/ui-labels';
@@ -53,6 +54,7 @@ export function UserInspectorEditModal({
     canViewSecretsDirect: user.canViewSecretsDirect,
     secretScope: user.secretScope,
     offlineCachePolicy: user.offlineCachePolicy,
+    portfolioScope: user.portfolioScope ?? 'ALL_CLIENTS',
   });
   const [isActive, setIsActive] = useState(user.isActive);
   const [showCreds, setShowCreds] = useState(false);
@@ -179,6 +181,9 @@ export function UserInspectorEditModal({
                 <span className="font-semibold text-slate-900">Política actual:</span>{' '}
                 {formatSecretScopeLabel(user.secretScope)} ·{' '}
                 {formatOfflineCachePolicyLabel(user.offlineCachePolicy)}
+                {user.role === 'ACCOUNTANT_WORKER' && (
+                  <> · {formatPortfolioScopeLabel(user.portfolioScope)}</>
+                )}
               </p>
               <p className="text-slate-600">
                 Creado: {formatPeruDateTime(user.createdAt)} · Actualizado:{' '}

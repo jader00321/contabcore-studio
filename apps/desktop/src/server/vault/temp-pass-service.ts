@@ -9,11 +9,7 @@ import {
 } from '@contabcore/shared';
 import type Database from 'better-sqlite3';
 import { appendAuditEvent } from '../audit/audit-service';
-import {
-  hasActiveClientAssignment,
-  nextSyncSeq,
-  type AuthenticatedActor,
-} from '../auth/auth-middleware';
+import { canAccessClient, nextSyncSeq, type AuthenticatedActor } from '../auth/auth-middleware';
 import { runImmediateTransaction } from '../db/connection';
 import type { SocketHub } from '../realtime/socket-hub';
 
@@ -185,10 +181,7 @@ export class TempPassService {
 
     const reason = input.reason.trim();
     if (reason.length < 5) throw err(400, 'VALIDATION_ERROR', 'Motivo minimo 5 caracteres.');
-    if (
-      actor.role !== 'OPERATIONAL_ADMIN' &&
-      !hasActiveClientAssignment(this.db, actor.userId, input.clientId)
-    ) {
+    if (actor.role !== 'OPERATIONAL_ADMIN' && !canAccessClient(this.db, actor, input.clientId)) {
       throw err(403, 'FORBIDDEN_CLIENT_SCOPE', 'Empresa fuera de cartera asignada.');
     }
     const cli = this.db

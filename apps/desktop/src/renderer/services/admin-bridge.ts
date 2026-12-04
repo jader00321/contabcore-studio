@@ -123,6 +123,10 @@ export function createAdminBridge(
       const u: AdminUserRecord = {
         id: `usr-${Date.now()}`,
         ...safeFields,
+        portfolioScope:
+          safeFields.role === 'ACCOUNTANT_WORKER'
+            ? (safeFields.portfolioScope ?? 'ALL_CLIENTS')
+            : 'ALL_CLIENTS',
         isActive: true,
         hasPin: typeof pin === 'string' && pin.length > 0,
         pinLocked: false,
@@ -141,9 +145,14 @@ export function createAdminBridge(
       const { password: _pw, pin, clearPin, ...safePatch } = patch;
       const hasNewPin = typeof pin === 'string' && pin.length > 0;
       const shouldClearPin = !hasNewPin && (clearPin === true || pin === null);
+      const nextRole = safePatch.role ?? ex.role;
       const upd: AdminUserRecord = {
         ...ex,
         ...safePatch,
+        portfolioScope:
+          nextRole === 'ACCOUNTANT_WORKER'
+            ? (safePatch.portfolioScope ?? ex.portfolioScope ?? 'ALL_CLIENTS')
+            : 'ALL_CLIENTS',
         hasPin: hasNewPin ? true : shouldClearPin ? false : ex.hasPin,
         pinLocked: hasNewPin || shouldClearPin ? false : ex.pinLocked,
         pinLockedUntil: hasNewPin || shouldClearPin ? null : (ex.pinLockedUntil ?? null),

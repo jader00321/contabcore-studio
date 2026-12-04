@@ -100,6 +100,7 @@ describe('F1-S5 Blind Auto-Login Payload, Ed25519 Manifest, RBAC y Cross-Origin 
           canViewSecretsDirect: false,
           secretScope: 'NONE',
           offlineCachePolicy,
+          portfolioScope: role === 'ACCOUNTANT_WORKER' ? 'ASSIGNED_ONLY' : undefined,
         },
         adminTok,
       );

@@ -8,6 +8,7 @@ import {
   isBrandAccentWcagCompliant,
   isRolePolicyCombinationValid,
   type OfflineCachePolicy,
+  type PortfolioScope,
   type SecretScope,
   type UserRole,
 } from '@contabcore/shared';
@@ -39,7 +40,7 @@ const INSERT_STUDIO_SQL =
 const UPDATE_STUDIO_SQL =
   "UPDATE studio_settings SET studio_name=?, studio_ruc=?, commercial_brand=?, logo_path=?, brand_accent_hex=?, downloads_root_path=?, shift_end_time_pet=?, backup_retention_local=?, offline_cache_ttl_hours=?, sqlite_sync_mode=?, en_tramite_alert_days=?, updated_at=?, updated_by=?, sync_seq=? WHERE id='default'";
 const INSERT_USER_SQL =
-  'INSERT INTO users (id, username, full_name, role, password_hash, pin_hash, can_view_secrets_direct, secret_scope, offline_cache_policy, is_active, created_at, updated_at, sync_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)';
+  'INSERT INTO users (id, username, full_name, role, password_hash, pin_hash, can_view_secrets_direct, secret_scope, offline_cache_policy, portfolio_scope, is_active, created_at, updated_at, sync_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)';
 const INSERT_DEV_SQL =
   "INSERT INTO paired_devices (id, device_id, device_name, node_role, public_key_ed25519, is_revoked, last_seen_at, app_version, created_at, updated_at, sync_seq) VALUES (?, ?, ?, 'SERVER_MAIN', ?, 0, ?, ?, ?, ?, ?)";
 
@@ -86,14 +87,14 @@ export async function registerStudioUsersRoutes(
       ];
       ctx.db.prepare(INSERT_STUDIO_SQL).run(...s, nextSyncSeq(ctx.db));
       const u1 = [userId, admin.username, admin.fullName, 'SUPERADMIN', passHash, pinHash];
-      const u2 = [1, 'GLOBAL', 'FULL_READONLY', nowIso, nowIso, nextSyncSeq(ctx.db)];
+      const u2 = [1, 'GLOBAL', 'FULL_READONLY', 'ALL_CLIENTS', nowIso, nowIso, nextSyncSeq(ctx.db)];
       ctx.db.prepare(INSERT_USER_SQL).run(...u1, ...u2);
       if (techUserId && techPassHash) {
         if (admin.username.trim().toLowerCase() === 'tech') {
           throw new Error('RESERVADO_TECH_USERNAME');
         }
         const tu1 = [techUserId, 'tech', 'Soporte Tecnico', 'TECH_SUPPORT', techPassHash, null];
-        const tu2 = [0, 'NONE', 'DISABLED', nowIso, nowIso, nextSyncSeq(ctx.db)];
+        const tu2 = [0, 'NONE', 'DISABLED', 'ALL_CLIENTS', nowIso, nowIso, nextSyncSeq(ctx.db)];
         ctx.db.prepare(INSERT_USER_SQL).run(...tu1, ...tu2);
       }
       const d1 = [devPk, dev.deviceId, dev.deviceName, dev.publicKeyEd25519, nowIso];
@@ -135,6 +136,7 @@ export async function registerStudioUsersRoutes(
         canViewSecretsDirect: true,
         secretScope: 'GLOBAL',
         offlineCachePolicy: 'FULL_READONLY',
+        portfolioScope: 'ALL_CLIENTS',
       }),
       studioSettingsPublic: {
         studioName,
@@ -247,6 +249,8 @@ export async function registerStudioUsersRoutes(
     const passHash = await hashPassword(d.password);
     const pinHash = d.pin ? await hashPin(d.pin) : null;
     const now = ctx.now();
+    const portfolioScope: PortfolioScope =
+      d.role === 'ACCOUNTANT_WORKER' ? (d.portfolioScope ?? 'ALL_CLIENTS') : 'ALL_CLIENTS';
     const nowIso = now.toISOString();
     const id = crypto.randomUUID();
     runImmediateTransaction(ctx.db, () => {
@@ -255,6 +259,7 @@ export async function registerStudioUsersRoutes(
         d.canViewSecretsDirect ? 1 : 0,
         d.secretScope,
         d.offlineCachePolicy,
+        portfolioScope,
         nowIso,
         nowIso,
         nextSyncSeq(ctx.db),
@@ -265,6 +270,7 @@ export async function registerStudioUsersRoutes(
       role: d.role,
       secretScope: d.secretScope,
       offlineCachePolicy: d.offlineCachePolicy,
+      portfolioScope,
       hasPin: Boolean(d.pin),
     });
     return reply.code(201).send(mapUser(fetchUser(ctx.db, id), now.getTime()));
@@ -286,6 +292,9 @@ export async function registerStudioUsersRoutes(
     const canView = d.canViewSecretsDirect ?? ex.can_view_secrets_direct === 1;
     const scope = (d.secretScope ?? ex.secret_scope) as SecretScope;
     const offline = (d.offlineCachePolicy ?? ex.offline_cache_policy) as OfflineCachePolicy;
+    const prevPortfolio = (ex.portfolio_scope as PortfolioScope | undefined) ?? 'ALL_CLIENTS';
+    const portfolioScope: PortfolioScope =
+      role === 'ACCOUNTANT_WORKER' ? (d.portfolioScope ?? prevPortfolio) : 'ALL_CLIENTS';
     if (!isRolePolicyCombinationValid(role, canView, scope, offline)) {
       return reply.code(400).send({
         error: 'INVALID_ROLE_POLICY',
@@ -321,7 +330,8 @@ export async function registerStudioUsersRoutes(
       role !== ex.role ||
       canView !== (ex.can_view_secrets_direct === 1) ||
       scope !== ex.secret_scope ||
-      offline !== ex.offline_cache_policy;
+      offline !== ex.offline_cache_policy ||
+      portfolioScope !== prevPortfolio;
     const passwordReset = nextPasswordHash !== null;
     const shouldRevokeSessions =
       isActive === 0 || (id !== actor.userId && (role !== ex.role || passwordReset));
@@ -334,6 +344,7 @@ export async function registerStudioUsersRoutes(
         'can_view_secrets_direct=?',
         'secret_scope=?',
         'offline_cache_policy=?',
+        'portfolio_scope=?',
         'is_active=?',
         'updated_at=?',
         'sync_seq=?',
@@ -344,6 +355,7 @@ export async function registerStudioUsersRoutes(
         canView ? 1 : 0,
         scope,
         offline,
+        portfolioScope,
         isActive,
         nowIso,
         nextSyncSeq(ctx.db),
@@ -380,6 +392,8 @@ export async function registerStudioUsersRoutes(
         newIsActive: isActive === 1,
         fullNameChanged,
         policyChanged,
+        previousPortfolioScope: prevPortfolio,
+        newPortfolioScope: portfolioScope,
         passwordReset,
         pinReset: hasNewPin,
         pinCleared: shouldClearPin,

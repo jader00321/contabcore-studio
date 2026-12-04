@@ -10,6 +10,7 @@ import type {
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import {
   formatOfflineCachePolicyLabel,
+  formatPortfolioScopeLabel,
   formatSecretScopeLabel,
   formatUserRoleLabel,
 } from '../../services/ui-labels';
@@ -262,6 +263,18 @@ export function UsersPermissionsPanel(p: UsersPermissionsPanelProps) {
                       {u.isActive ? 'Activo' : 'Desactivado'}
                     </span>
                     <PinBadge user={u} />
+                    {u.role === 'ACCOUNTANT_WORKER' && (
+                      <span
+                        data-testid={`admin-user-portfolio-badge-${u.id}`}
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          u.portfolioScope === 'ASSIGNED_ONLY'
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                        }`}
+                      >
+                        {formatPortfolioScopeLabel(u.portfolioScope)}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-slate-600">
                     {formatSecretScopeLabel(u.secretScope)} ·{' '}

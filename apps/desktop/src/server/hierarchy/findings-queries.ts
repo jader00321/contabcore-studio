@@ -10,7 +10,12 @@ import type {
 } from '@contabcore/shared';
 import type Database from 'better-sqlite3';
 import { appendAuditEvent } from '../audit/audit-service';
-import { canAccessClient, nextSyncSeq, type AuthenticatedActor } from '../auth/auth-middleware';
+import {
+  canAccessClient,
+  isPortfolioScopedActor,
+  nextSyncSeq,
+  type AuthenticatedActor,
+} from '../auth/auth-middleware';
 import { hErr } from './hierarchy-error';
 
 interface RawFindingJoined {
@@ -59,8 +64,7 @@ const FINDING_SELECT =
   'SELECT f.*, c.ruc AS client_ruc, c.razon_social AS client_razon_social, ur.full_name AS reporter_full_name, ut.full_name AS triager_full_name FROM findings f JOIN clients c ON c.id = f.client_id JOIN users ur ON ur.id = f.reported_by LEFT JOIN users ut ON ut.id = f.triaged_by';
 
 export const isFindingPortfolioScoped = (a: AuthenticatedActor): boolean =>
-  a.role === 'ACCOUNTANT_WORKER' ||
-  (a.role === 'TRUSTED_REMOTE_ADMIN' && a.secretScope !== 'GLOBAL');
+  isPortfolioScopedActor(a);
 
 export const assertNotTechRole = (actor: AuthenticatedActor): void => {
   if (actor.role === 'TECH_SUPPORT')

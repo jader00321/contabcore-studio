@@ -10,6 +10,7 @@ import {
   PairingCompleteRequestSchema,
   ServerStatusResponseSchema,
   type OfflineCachePolicy,
+  type PortfolioScope,
   type SecretScope,
   type UserRole,
 } from '@contabcore/shared';
@@ -64,6 +65,7 @@ interface UserAuthRow {
   can_view_secrets_direct: number;
   secret_scope: SecretScope;
   offline_cache_policy: OfflineCachePolicy;
+  portfolio_scope?: PortfolioScope;
   is_active: number;
 }
 
@@ -412,6 +414,7 @@ export async function registerAuthPairingRoutes(
       canViewSecretsDirect: user.can_view_secrets_direct === 1,
       secretScope: user.secret_scope,
       offlineCachePolicy: user.offline_cache_policy,
+      portfolioScope: user.portfolio_scope ?? 'ALL_CLIENTS',
     });
     return { token: session.token, expiresAt: session.expiresAt, user: profile };
   });

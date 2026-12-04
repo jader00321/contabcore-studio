@@ -3,6 +3,7 @@ import {
   canRevealSecretWithoutPass,
   type ILicenseManager,
   type OfflineCachePolicy,
+  type PortfolioScope,
   type PortalsConfigManifest,
   type SecretScope,
   type ServerStatusResponse,
@@ -88,6 +89,7 @@ export interface AuthenticatedActor {
   canViewSecretsDirect: boolean;
   secretScope: SecretScope;
   offlineCachePolicy: OfflineCachePolicy;
+  portfolioScope?: PortfolioScope;
   pairedDeviceId: string;
   deviceId: string;
   nodeRole: 'SERVER_MAIN' | 'CLIENT_LAN' | 'CLIENT_REMOTE' | 'CLIENT_HYBRID_BOSS';
@@ -106,6 +108,7 @@ interface SessionLookupRow {
   can_view_secrets_direct: number;
   secret_scope: SecretScope;
   offline_cache_policy: OfflineCachePolicy;
+  portfolio_scope: PortfolioScope;
   user_is_active: number;
   paired_device_pk: string;
   external_device_id: string;
@@ -156,7 +159,7 @@ export function issueUserSession(
 }
 
 const SESSION_LOOKUP_SQL =
-  'SELECT s.id AS session_id, s.expires_at, s.revoked_at, s.transport_mode, u.id AS user_id, u.username, u.full_name, u.role, u.can_view_secrets_direct, u.secret_scope, u.offline_cache_policy, u.is_active AS user_is_active, d.id AS paired_device_pk, d.device_id AS external_device_id, d.node_role, d.is_revoked AS device_is_revoked FROM user_sessions s JOIN users u ON u.id = s.user_id JOIN paired_devices d ON d.id = s.device_id WHERE s.token_hash_sha256 = ?';
+  'SELECT s.id AS session_id, s.expires_at, s.revoked_at, s.transport_mode, u.id AS user_id, u.username, u.full_name, u.role, u.can_view_secrets_direct, u.secret_scope, u.offline_cache_policy, u.portfolio_scope, u.is_active AS user_is_active, d.id AS paired_device_pk, d.device_id AS external_device_id, d.node_role, d.is_revoked AS device_is_revoked FROM user_sessions s JOIN users u ON u.id = s.user_id JOIN paired_devices d ON d.id = s.device_id WHERE s.token_hash_sha256 = ?';
 const ACTIVE_PASS_SQL =
   "SELECT id, expires_at FROM temp_access_passes WHERE worker_user_id = ? AND client_id = ? AND vault_entry_id = ? AND status = 'APROBADO' AND expires_at IS NOT NULL";
 
@@ -224,6 +227,7 @@ export function authenticateToken(
     canViewSecretsDirect: row.can_view_secrets_direct === 1,
     secretScope: row.secret_scope,
     offlineCachePolicy: row.offline_cache_policy,
+    portfolioScope: row.portfolio_scope ?? 'ALL_CLIENTS',
     pairedDeviceId: row.paired_device_pk,
     deviceId: row.external_device_id,
     nodeRole: row.node_role,
@@ -279,6 +283,12 @@ export function hasActiveClientAssignment(
   return Boolean(db.prepare(sql).get(clientId, userId));
 }
 
+export function isPortfolioScopedActor(actor: AuthenticatedActor): boolean {
+  if (actor.role === 'ACCOUNTANT_WORKER') return actor.portfolioScope === 'ASSIGNED_ONLY';
+  if (actor.role === 'TRUSTED_REMOTE_ADMIN') return actor.secretScope !== 'GLOBAL';
+  return false;
+}
+
 /** Autoriza acceso a datos generales/metadatos de una empresa segun rol y asignacion (DOC-03 §5.1). */
 export function canAccessClient(
   db: Database.Database,
@@ -286,8 +296,7 @@ export function canAccessClient(
   clientId: string,
 ): boolean {
   if (actor.role === 'TECH_SUPPORT') return false;
-  if (actor.role === 'SUPERADMIN' || actor.role === 'OPERATIONAL_ADMIN') return true;
-  if (actor.role === 'TRUSTED_REMOTE_ADMIN' && actor.secretScope === 'GLOBAL') return true;
+  if (!isPortfolioScopedActor(actor)) return true;
   return hasActiveClientAssignment(db, actor.userId, clientId);
 }
 
