@@ -6,7 +6,11 @@ import {
   type UserRole,
 } from '@contabcore/shared';
 import type { AuthUserProfile, StudioSettingsPublic } from '@contabcore/shared/contracts/api';
-import type { BootstrapResponse, DetectedUsbDriveDto } from '@contabcore/shared/contracts/ipc';
+import type {
+  BootstrapResponse,
+  DetectedUsbDriveDto,
+  RestoreCcbakMode,
+} from '@contabcore/shared/contracts/ipc';
 import type {
   LicenseActivationResult,
   LicenseStatusSnapshot,
@@ -109,10 +113,27 @@ export interface DriveLinkStatusDto {
   lastUploadAt: string | null;
 }
 
+export type AdminRestoreCcbakInput =
+  | {
+      mode?: 'RECOVERY_KEY';
+      ccbakPath: string;
+      recoveryKey: string;
+      verifySha256: boolean;
+    }
+  | {
+      mode: 'ADMIN_PASSWORD';
+      ccbakPath: string;
+      adminUsername: string;
+      adminPassword: string;
+      verifySha256: boolean;
+    };
+
 export interface RestoreCcbakResultDto {
   restored: boolean;
   message: string;
   verifiedSha256: string;
+  usedMode?: RestoreCcbakMode;
+  hasAdminPasswordWrap?: boolean;
 }
 
 export interface AnnounceLanUpdateInput {
@@ -175,11 +196,7 @@ export interface AdminBridgeApi {
   startDriveAuth: () => Promise<DriveLinkStatusDto>;
   getDriveStatus?: () => Promise<DriveLinkStatusDto>;
   uploadDriveBackup: () => Promise<{ fileId: string; fileName: string; uploadedAt: string }>;
-  restoreFromCcbak: (input: {
-    ccbakPath: string;
-    recoveryKey: string;
-    verifySha256: boolean;
-  }) => Promise<RestoreCcbakResultDto>;
+  restoreFromCcbak: (input: AdminRestoreCcbakInput) => Promise<RestoreCcbakResultDto>;
   announceLanUpdate: (input: AnnounceLanUpdateInput) => Promise<AnnounceLanUpdateResultDto>;
   getPortalsConfig?: () => Promise<PortalsConfigManifest>;
   publishSignedPortalsConfig: (manifest: PortalsConfigManifest) => Promise<PublishPortalsResultDto>;

@@ -63,7 +63,7 @@ export function SqliteMaintenanceConsole(p: SqliteMaintenanceConsoleProps) {
     : [];
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white p-3 shadow-sm">
         <div className="flex items-center gap-2">
           <Wrench className="h-4 w-4 text-slate-700" strokeWidth={1.75} />

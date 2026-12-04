@@ -11,6 +11,7 @@ import type {
 } from '@contabcore/shared/contracts/auth-recovery';
 import type {
   ApiProxyResponse,
+  BackupRestoreIpcRequest,
   BootstrapResponse,
   ContabCoreBridgeApi,
 } from '@contabcore/shared/contracts/ipc';
@@ -146,12 +147,19 @@ export function createDesktopBridge(
     restoreFromBackupFile: async (fp, rk) =>
       ipc()?.restoreFromBackupFile
         ? wrapIpcCall(() => ipc()!.restoreFromBackupFile!(fp, rk))
-        : {
-            ok: fp.trim().endsWith('.ccbak'),
-            message: fp.trim().endsWith('.ccbak')
-              ? 'Respaldo validado.'
-              : 'Archivo .ccbak inválido.',
-          },
+        : fb.buildFallbackRestoreCcbak({ mode: 'RECOVERY_KEY', filePath: fp, recoveryKey: rk }),
+    restoreCcbak: async (payload: BackupRestoreIpcRequest) => {
+      if (ipc()?.restoreCcbak) return wrapIpcCall(() => ipc()!.restoreCcbak!(payload));
+      if (payload.mode === 'RECOVERY_KEY' && overrides?.restoreFromBackupFile) {
+        return overrides.restoreFromBackupFile(payload.filePath, payload.recoveryKey);
+      }
+      if (ipc()?.restoreFromBackupFile && payload.mode === 'RECOVERY_KEY') {
+        return wrapIpcCall(() =>
+          ipc()!.restoreFromBackupFile!(payload.filePath, payload.recoveryKey),
+        );
+      }
+      return fb.buildFallbackRestoreCcbak(payload);
+    },
     launchBlindPortal: async (p) =>
       ipc()?.launchBlindPortal
         ? ((await wrapIpcCall(() => ipc()!.launchBlindPortal!(p))) as LaunchBlindPortalResult)

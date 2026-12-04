@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Info, ShieldCheck, X } from 'lucide-react';
 import { useBackdropClose } from '../../components/useBackdropClose';
 import type { ServerBootstrapInput } from '../../services/desktop-bridge';
@@ -32,7 +33,7 @@ export function OnboardingConfirmModal({
 
   if (!open || !draft) return null;
 
-  return (
+  const modalNode = (
     <div
       data-testid="onboarding-confirm-modal"
       role="dialog"
@@ -129,4 +130,6 @@ export function OnboardingConfirmModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

@@ -340,10 +340,15 @@ describe('UAT-10C Popovers Exclusivos, Backdrop Seguro y Borradores 5 Min Zero-T
       <RestoreCcbakModal busy={false} onCancel={noop} onConfirm={noop} />,
     );
     setVal('admin-restore-path-input', 'C:\\Backups\\estudio.ccbak');
+    setVal('admin-restore-username-input', 'jefe_admin');
+    setVal('admin-restore-password-input', 'ClaveMaestraSecret2026');
+    fireEvent.click(byId('admin-restore-tab-key'));
     setVal('admin-restore-key-input', 'AAAA-BBBB-CCCC-DDDD');
     expect(useModalDraftStore.getState().getDraft('restore-ccbak')).toEqual({
       filePath: 'C:\\Backups\\estudio.ccbak',
     });
+    expect(dumpDrafts()).not.toContain('jefe_admin');
+    expect(dumpDrafts()).not.toContain('ClaveMaestraSecret2026');
     expect(dumpDrafts()).not.toContain('AAAA-BBBB-CCCC-DDDD');
     unmountRestore();
 

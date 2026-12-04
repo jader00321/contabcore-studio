@@ -147,11 +147,16 @@ function renderRouteContent(p: ShellContentRouterProps): ReactNode {
 
 /** Enrutador desacoplado de las vistas principales del Shell persistente. */
 export function ShellContentRouter(props: ShellContentRouterProps) {
+  const isWorkspaceRoute = props.activeRoute === 'workspace';
   return (
     <div
       key={props.activeRoute}
       data-testid="shell-route-stage"
-      className="animate-view-enter flex h-full min-h-0 min-w-0 flex-1 flex-col"
+      className={
+        isWorkspaceRoute
+          ? 'animate-view-enter flex h-full min-h-0 min-w-0 flex-1 flex-col'
+          : 'animate-view-enter flex min-h-full min-w-0 flex-col pb-4'
+      }
     >
       {renderRouteContent(props)}
     </div>

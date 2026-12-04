@@ -222,11 +222,13 @@ function AppShellInner({
     [bridge, openPortalTab, s, setSelectedClientIdFor360, updatePortalTab],
   );
 
+  const isWorkspaceRoute = s.activeRoute === 'workspace';
+
   return (
     <div
       data-testid="shell-root-container"
       data-selected-client-360={selectedClientIdFor360 ?? ''}
-      className="flex h-screen flex-col overflow-x-hidden overflow-y-hidden bg-slate-50 text-slate-900"
+      className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-hidden bg-slate-50 text-slate-900"
     >
       <TopBar
         bootstrap={bootstrap}
@@ -283,8 +285,18 @@ function AppShellInner({
           onToggleCollapse={s.toggleSidebar}
         />
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-4">
-          <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <main
+          className={
+            isWorkspaceRoute
+              ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0'
+              : 'min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-6 pt-5 pb-8'
+          }
+        >
+          <div
+            className={`mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 ${
+              isWorkspaceRoute ? 'px-4 pt-3' : ''
+            }`}
+          >
             <div className="min-w-0">
               <h1 className="truncate text-base font-bold text-slate-900">{activeNavMeta.label}</h1>
               <p className="truncate text-xs text-slate-600">{activeNavMeta.description}</p>
@@ -298,7 +310,9 @@ function AppShellInner({
             <div
               data-testid="shell-server-error-banner"
               role="alert"
-              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-950"
+              className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-950 ${
+                isWorkspaceRoute ? 'mx-4' : ''
+              }`}
             >
               <span>
                 {s.serverError ??

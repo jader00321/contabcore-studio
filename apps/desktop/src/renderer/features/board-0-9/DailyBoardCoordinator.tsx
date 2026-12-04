@@ -277,7 +277,7 @@ export function DailyBoardCoordinator({
     createModalOpen && (!occlusion || occlusion.isOverlayReady('board-create-client'));
 
   return (
-    <div data-testid="daily-board-screen" className="space-y-3">
+    <div data-testid="daily-board-screen" className="space-y-3 pb-8">
       <BoardFiltersBar
         userRole={currentUser.role}
         portfolioScope={currentUser.portfolioScope}

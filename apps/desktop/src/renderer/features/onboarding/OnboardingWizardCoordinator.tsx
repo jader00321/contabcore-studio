@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Building2, Check, CheckCircle2, Copy, FileSpreadsheet, LayoutGrid } from 'lucide-react';
-import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
+import type {
+  BackupRestoreIpcRequest,
+  BackupRestoreIpcResult,
+  BootstrapResponse,
+} from '@contabcore/shared/contracts/ipc';
 import type {
   DesktopBridge,
   ServerBootstrapInput,
@@ -118,13 +122,20 @@ export function OnboardingWizardCoordinator({
     return !res.canceled && res.filePath ? res.filePath : null;
   };
 
-  const handleRestoreBackup = async (filePath: string, recoveryKey: string) => {
-    const res = await bridge.restoreFromBackupFile(filePath, recoveryKey);
-    if (res.ok) {
+  const handleRestoreBackup = async (
+    payload: BackupRestoreIpcRequest,
+  ): Promise<BackupRestoreIpcResult> => {
+    const res = await bridge.restoreCcbak(payload);
+    if (res.ok && !res.generatedRecoveryKey) {
       const refreshed = await bridge.getBootstrap().catch(() => null);
       if (refreshed?.isConfigured) applyBootstrap(refreshed);
     }
     return res;
+  };
+
+  const handleFinalizeRestoredWithGeneratedKey = async () => {
+    const refreshed = await bridge.getBootstrap().catch(() => null);
+    if (refreshed?.isConfigured) applyBootstrap(refreshed);
   };
 
   const b = pendingServerResult?.bootstrap;
@@ -148,8 +159,8 @@ export function OnboardingWizardCoordinator({
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-100 p-6 text-slate-900">
-      <div className="cc-print-sheet w-full max-w-4xl rounded-2xl border border-slate-300 bg-white p-6 shadow-sm sm:p-8">
+    <main className="flex h-full min-h-0 flex-col items-center overflow-y-auto bg-slate-100 p-6 text-slate-900">
+      <div className="cc-print-sheet my-auto w-full max-w-4xl rounded-2xl border border-slate-300 bg-white p-6 shadow-sm sm:p-8">
         <header className="cc-print-hide mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand text-white">
@@ -333,6 +344,9 @@ export function OnboardingWizardCoordinator({
               onBack={() => setStage('role-select')}
               onBrowseCcbak={handleSelectBackupFile}
               onRestore={handleRestoreBackup}
+              onContinueAfterGeneratedKey={handleFinalizeRestoredWithGeneratedKey}
+              onCopySecret={(secret) => bridge.copySecretWithAutoWipe(secret)}
+              onWipeSecret={() => bridge.wipeClipboardIfSecret().then(() => undefined)}
             />
           )}
         </div>

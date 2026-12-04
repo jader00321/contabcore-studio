@@ -12,6 +12,7 @@ import type {
 import { InfoTip } from '../../components/InfoTip';
 import { pushToast } from '../../hooks/useToastStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
+import { formatUiErrorMessage } from '../../services/error-messages';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { BackupHistoryTable } from './BackupHistoryTable';
 import { RestoreCcbakModal, type RestoreCcbakModalProps } from './RestoreCcbakModal';
@@ -63,6 +64,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [usbForm, setUsbForm] = useState({ hardwareSerial: '', volumeSerial: '', label: '' });
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   const releaseRef = useRef(occlusion?.releaseOcclusion);
   useEffect(() => {
@@ -84,6 +86,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
 
   const closeRestore = useCallback(() => {
     setRestoreOpen(false);
+    setRestoreError(null);
     void occlusion?.releaseOcclusion(RESTORE_MODAL_ID);
   }, [occlusion]);
 
@@ -153,6 +156,30 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
       },
       `USB "${drive.suggestedLabel}" autorizada para respaldos automáticos.`,
     );
+  };
+
+  const handleRestoreModalConfirm = async (
+    input: Parameters<RestoreCcbakModalProps['onConfirm']>[0],
+  ): Promise<boolean> => {
+    setBusy('restore');
+    setError(null);
+    setNotice(null);
+    setRestoreError(null);
+    try {
+      const res = await p.onRestoreCcbak(input);
+      const modeNote =
+        res.usedMode === 'ADMIN_PASSWORD'
+          ? ' Restaurado con Contraseña Maestra; recuerde conservar su Hoja de Resguardo física fuera de la PC.'
+          : '';
+      setNotice(`${res.message} (SHA-256: ${res.verifiedSha256.slice(0, 12)}...)${modeNote}`);
+      closeRestore();
+      return true;
+    } catch (err) {
+      setRestoreError(formatUiErrorMessage(err, 'No se pudo restaurar el respaldo .ccbak.'));
+      return false;
+    } finally {
+      setBusy(null);
+    }
   };
 
   const modalReady = restoreOpen && (!occlusion || occlusion.isOverlayReady(RESTORE_MODAL_ID));
@@ -321,6 +348,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
                 title={mutGuard.title}
                 onClick={() => {
                   setError(null);
+                  setRestoreError(null);
                   setRestoreOpen(true);
                   void occlusion?.acquireOcclusion({
                     id: RESTORE_MODAL_ID,
@@ -361,15 +389,11 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
       {modalReady && (
         <RestoreCcbakModal
           busy={busy === 'restore'}
+          errorMessage={restoreError}
+          onClearError={() => setRestoreError(null)}
           onCancel={closeRestore}
           onBrowseCcbak={p.onBrowseCcbak}
-          onConfirm={(input) =>
-            runAction('restore', async () => {
-              const res = await p.onRestoreCcbak(input);
-              setNotice(`${res.message} (SHA-256: ${res.verifiedSha256.slice(0, 12)}...)`);
-              closeRestore();
-            })
-          }
+          onConfirm={handleRestoreModalConfirm}
         />
       )}
     </div>

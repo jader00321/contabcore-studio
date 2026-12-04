@@ -33,6 +33,7 @@ const KEY_ROUTES = [
   { route: 'workspace', sentinelTestId: 'multisession-workspace' },
   { route: 'campaigns', sentinelTestId: 'campaigns-board-screen' },
   { route: 'hierarchy', sentinelTestId: 'hierarchy-hub-screen' },
+  { route: 'importer', sentinelTestId: 'importer-dropzone' },
   { route: 'admin', sentinelTestId: 'admin-server-toggle-btn' },
 ] as const;
 
@@ -103,12 +104,26 @@ describe('F3-S4 Responsivo Anti-Overflow (1280x720, 1366x768, 1920x1080) y Cero 
 
         expect(await screen.findByTestId(spec.sentinelTestId)).toBeInTheDocument();
         const shellRoot = screen.getByTestId('shell-root-container');
-        expect(shellRoot).toHaveClass('h-screen', 'overflow-x-hidden', 'overflow-y-hidden');
+        expect(shellRoot).toHaveClass(
+          'h-full',
+          'min-h-0',
+          'overflow-x-hidden',
+          'overflow-y-hidden',
+        );
         expect(shellRoot.scrollWidth).toBeLessThanOrEqual(shellRoot.clientWidth);
 
         const mainEl = container.querySelector('main');
         expect(mainEl).not.toBeNull();
-        expect(mainEl).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto');
+        const stageEl = screen.getByTestId('shell-route-stage');
+        if (spec.route === 'workspace') {
+          expect(mainEl).toHaveClass('min-h-0', 'flex-1', 'flex-col', 'overflow-hidden', 'p-0');
+          expect(stageEl).toHaveClass('h-full', 'min-h-0', 'flex-1', 'flex-col');
+        } else {
+          expect(mainEl).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto', 'pb-8');
+          expect(mainEl).not.toHaveClass('flex-col');
+          expect(stageEl).toHaveClass('min-h-full', 'flex-col', 'pb-4');
+          expect(stageEl).not.toHaveClass('h-full');
+        }
 
         expect(screen.getByTestId('topbar-omnisearch-trigger')).toBeVisible();
         const activeNavBtn = screen.getByTestId(`sidebar-nav-${spec.route}`);

@@ -287,23 +287,42 @@ export function createAdminBridge(
       return { fileId: 'drive-file-1', fileName: 'contabcore_drive.ccbak', uploadedAt };
     },
     restoreFromCcbak: async (i) => {
-      if (!live())
+      const mode = i.mode ?? 'RECOVERY_KEY';
+      if (!live()) {
         return {
           restored: true,
           message: 'Restauración verificada completada.',
           verifiedSha256: 'b'.repeat(64),
+          usedMode: mode,
         };
-      const r = await tr.request<{ restored?: boolean; restoredDbPath?: string; sha256?: string }>(
-        'POST',
-        '/api/v1/backups/restore',
-        { ccbakPath: i.ccbakPath, recoveryKey: i.recoveryKey },
-      );
+      }
+      const body =
+        mode === 'ADMIN_PASSWORD' && 'adminPassword' in i
+          ? {
+              mode: 'ADMIN_PASSWORD',
+              ccbakPath: i.ccbakPath,
+              adminUsername: i.adminUsername,
+              adminPassword: i.adminPassword,
+            }
+          : {
+              mode: 'RECOVERY_KEY',
+              ccbakPath: i.ccbakPath,
+              recoveryKey: 'recoveryKey' in i ? i.recoveryKey : '',
+            };
+      const r = await tr.request<{
+        restored?: boolean;
+        restoredDbPath?: string;
+        sha256?: string;
+        hasAdminPasswordWrap?: boolean;
+      }>('POST', '/api/v1/backups/restore', body);
       return {
         restored: Boolean(r.restored ?? true),
         message: r.restoredDbPath
           ? `Restaurado en ${r.restoredDbPath}`
           : 'Restauración verificada completada.',
         verifiedSha256: r.sha256 ?? 'verified',
+        usedMode: mode,
+        hasAdminPasswordWrap: r.hasAdminPasswordWrap,
       };
     },
     announceLanUpdate: async (i) => {

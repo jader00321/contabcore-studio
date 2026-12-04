@@ -12,6 +12,13 @@ const KNOWN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     'Demasiados intentos de acceso en poco tiempo. Espere un minuto antes de volver a intentar.',
   INVALID_RECOVERY_KEY:
     'La Hoja de Resguardo de 256 bits ingresada no coincide con la bóveda de este estudio.',
+  INVALID_ADMIN_CREDENTIALS:
+    'El usuario o la contraseña maestra del Jefe no coinciden con este respaldo.',
+  CCBAK_LEGACY_RECOVERY_KEY_ONLY:
+    'Este respaldo fue creado con una versión anterior y solo admite la Hoja de Resguardo de 16 códigos. Los respaldos nuevos ya permiten restaurar con Usuario y Contraseña Maestra.',
+  CCBAK_NOT_FOUND: 'No se encontró el archivo de respaldo .ccbak en la ruta indicada.',
+  CCBAK_INTEGRITY_FAILED:
+    'El archivo .ccbak está dañado o no coincide con su huella criptográfica SHA-256.',
   RECOVERY_RATE_LIMITED:
     'Demasiados intentos fallidos con Hoja de Resguardo. Espere 5 minutos antes de volver a intentar.',
   RECOVERY_NOT_ALLOWED_REMOTE:

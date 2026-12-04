@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, KeyRound, X } from 'lucide-react';
 import { formatUiErrorMessage } from '../../services/error-messages';
 import { formatRecoveryKeyInput } from '../../services/recovery-key-format';
@@ -111,7 +112,7 @@ export function SuperadminRecoveryModal(p: SuperadminRecoveryModalProps) {
     setCreds((c) => ({ ...c, [k]: v }));
   };
 
-  return (
+  const modalNode = (
     <div
       data-testid="superadmin-recovery-modal"
       role="dialog"
@@ -178,4 +179,6 @@ export function SuperadminRecoveryModal(p: SuperadminRecoveryModalProps) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

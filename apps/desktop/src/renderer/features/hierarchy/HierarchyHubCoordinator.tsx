@@ -54,7 +54,7 @@ export function HierarchyHubCoordinator({
   const ready = (id: string) => !c.occlusion || c.occlusion.isOverlayReady(id);
 
   return (
-    <div data-testid="hierarchy-hub-screen" className="space-y-4">
+    <div data-testid="hierarchy-hub-screen" className="space-y-4 pb-8">
       <p
         data-testid="hierarchy-flow-guide"
         className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"

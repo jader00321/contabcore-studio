@@ -242,6 +242,7 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
 
     await user.click(screen.getByTestId('onboarding-server-submit-btn'));
     const confirmModal = await screen.findByTestId('onboarding-confirm-modal');
+    expect(confirmModal.parentElement).toBe(document.body);
     expect(confirmModal).toHaveTextContent('Estudio Norte S.A.C.');
     expect(confirmModal).toHaveTextContent('Administración → Marca Blanca');
     await user.click(screen.getByTestId('onboarding-confirm-cancel-btn'));
@@ -294,7 +295,7 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
       filePath: 'E:\\Respaldos\\estudio_2026.ccbak',
       fileName: 'estudio_2026.ccbak',
     }));
-    const restoreFromBackupFile = vi
+    const restoreCcbak = vi
       .fn()
       .mockRejectedValueOnce(
         new Error(
@@ -304,6 +305,12 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
       .mockResolvedValueOnce({
         ok: true,
         message: 'Respaldo restaurado (42 clientes).',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        message: 'Respaldo restaurado con contraseña del Jefe.',
+        generatedRecoveryKey:
+          'F1E2-D3C4-B5A6-9788-7960-5142-3324-1506-ABCD-EF01-2345-6789-9988-7766-5544-3322',
       });
     const getBootstrap = vi.fn(async () =>
       makeBootstrap({
@@ -315,11 +322,11 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     );
 
     const user = userEvent.setup();
-    render(
+    const { unmount: unmountRestore1 } = render(
       <App
         bridge={createDesktopBridge({
           selectFile,
-          restoreFromBackupFile,
+          restoreCcbak,
           getBootstrap,
           discoverMdnsServers: vi.fn(async () => [
             {
@@ -354,6 +361,10 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     expect(screen.getByTestId('onboarding-restore-usage-note')).toHaveTextContent(
       /formateó la PC o migró a un equipo nuevo/i,
     );
+    expect(screen.getByTestId('onboarding-restore-tab-admin')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await user.click(screen.getByTestId('onboarding-restore-browse-btn'));
     expect(selectFile).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -365,6 +376,7 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
       'E:\\Respaldos\\estudio_2026.ccbak',
     );
 
+    await user.click(screen.getByTestId('onboarding-restore-tab-key'));
     const keyInput = screen.getByTestId('onboarding-restore-key-input') as HTMLInputElement;
     expect(keyInput.type).toBe('password');
     expect(keyInput.placeholder.split('-')).toHaveLength(16);
@@ -388,6 +400,32 @@ describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tabler
     );
 
     await user.click(screen.getByTestId('onboarding-restore-submit-btn'));
+    expect(await screen.findByTestId('login-screen')).toBeInTheDocument();
+    unmountRestore1();
+
+    render(
+      <App
+        bridge={createDesktopBridge({ selectFile, restoreCcbak, getBootstrap })}
+        initialBootstrap={makeBootstrap({
+          isConfigured: false,
+          nodeRole: 'UNCONFIGURED',
+          serverState: 'STOPPED',
+          studioSettingsPublic: null,
+        })}
+      />,
+    );
+    await user.click(screen.getByTestId('onboarding-restore-ccbak-btn'));
+    await user.click(screen.getByTestId('onboarding-restore-browse-btn'));
+    await user.type(screen.getByTestId('onboarding-restore-admin-username-input'), 'jefe');
+    await user.type(
+      screen.getByTestId('onboarding-restore-admin-password-input'),
+      'ClaveMaestra99',
+    );
+    await user.click(screen.getByTestId('onboarding-restore-submit-btn'));
+    expect(await screen.findByTestId('onboarding-restore-generated-key-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('onboarding-restore-generated-key-blocks').children).toHaveLength(16);
+    expect(screen.queryByTestId('login-screen')).toBeNull();
+    await user.click(screen.getByTestId('onboarding-restore-continue-login-btn'));
     expect(await screen.findByTestId('login-screen')).toBeInTheDocument();
   });
 

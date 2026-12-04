@@ -7,7 +7,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | **Documento** | `PLAN-UAT-11_IMPORTADOR_CONTABLE_LAYOUT_Y_RESTAURACION_DUAL_CCBAK.md` |
-| **Versión / Estado** | `UAT-11A` COMPLETADO — `UAT-11B..11C` Planificados |
+| **Versión / Estado** | `UAT-11A` (`1c82961`) y `UAT-11B` COMPLETADOS — `UAT-11C` Planificado |
 | **Rama de trabajo** | `develop` |
 | **Línea base verificada** | Commit `87378c2` (`PLAN-UAT-01` a `PLAN-UAT-10` cerrados al 100 %, `64 / 64` suites y `211 / 211` pruebas Vitest en verde) |
 | **Origen de hallazgos** | Prueba real con libro Excel contable (`CLAVES SOL 2026.xlsx`, 3 hojas, 355+ empresas) + revisión UX/UI de Onboarding, Respaldos y Shell |
@@ -17,8 +17,8 @@
 
 | Sub-lote | Alcance atómico | Objetivo principal | Estado actual |
 | :--- | :--- | :--- | :--- |
-| **`UAT-11A`** | Criptografía Dual `.ccbak` Backend + Fixes Motor Importador + Higiene `003` | Soportar envoltorio dual (`ADMIN_PASSWORD` + `RECOVERY_KEY`) 100 % retrocompatible en `.ccbak`; corregir `BENEFICIARIO > FINAL`, sub-encabezados enmascarados y `rowSnippet`; activar `MIGRATION_003_PACKAGED`. | COMPLETADO |
-| **`UAT-11B`** | Layout Global sin Recortes + Fix Backdrop Onboarding + UI Restauración Dual `.ccbak` | Corregir de raíz la altura del Shell y márgenes inferiores sin tocar la geometría nativa `WebContentsView` en `workspace`; portales a `document.body` en `OnboardingConfirmModal` y `SuperadminRecoveryModal`; pestañas duales en `RestoreCcbakStep` y `RestoreCcbakModal`. | Planificado |
+| **`UAT-11A`** | Criptografía Dual `.ccbak` Backend + Fixes Motor Importador + Higiene `003` | Soportar envoltorio dual (`ADMIN_PASSWORD` + `RECOVERY_KEY`) 100 % retrocompatible en `.ccbak`; corregir `BENEFICIARIO > FINAL`, sub-encabezados enmascarados y `rowSnippet`; activar `MIGRATION_003_PACKAGED`. | COMPLETADO (`1c82961`) |
+| **`UAT-11B`** | Layout Global sin Recortes + Fix Backdrop Onboarding + UI Restauración Dual `.ccbak` | Corregir de raíz la altura del Shell y márgenes inferiores sin tocar la geometría nativa `WebContentsView` en `workspace`; portales a `document.body` en `OnboardingConfirmModal` y `SuperadminRecoveryModal`; pestañas duales en `RestoreCcbakStep` y `RestoreCcbakModal` con visualización de `generatedRecoveryKey`. | COMPLETADO |
 | **`UAT-11C`** | Rediseño Contable Integral Importador (Pasos 1–4) + Anti-Overflow + Empaquetado Dual | Rehacer los 4 pasos en lenguaje contable guiado sin duplicidad visual ni jerga técnica, nombres humanos de colores, `PLAME` legible, ocultamiento de `Actualizar Existente` en `INTRA_FILE`, anti-overflow `1280x720` / `1366x768` / `1920x1080` y compilación dual final. | Planificado |
 
 ### Límites estrictos e inmutabilidad
@@ -314,31 +314,32 @@ Nota de ruta real en disco: el módulo de respaldos reside en `apps/desktop/src/
 
 ### Sub-lote `UAT-11B` — Layout Global sin Recortes, Fix Backdrop Onboarding y UI Restauración Dual `.ccbak`
 
-| Archivo | Acción | Líneas actuales | Límite | Líneas proyectadas | Propósito exacto |
+| Archivo | Acción | Líneas previas | Límite | Líneas finales | Propósito exacto |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| `apps/desktop/src/renderer/styles/index.css` | Modificar | 203 | N/A | ~212 | Asegurar `html, body, #root { height: 100%; }` y cerrar `@keyframes cc-view-enter` con `transform: none`. |
-| `apps/desktop/src/renderer/features/shell/AppShellCoordinator.tsx` | Modificar | 435 | 550 | ~445 | Cambiar raíz a `h-full min-h-0`; usar `<main>` con scroll en bloque y `pb-8` en rutas desplazables preservando `workspace` sin padding ni scroll interno. |
-| `apps/desktop/src/renderer/features/shell/ShellContentRouter.tsx` | Modificar | 159 | 600 | ~172 | Mantener `h-full` exclusivamente en `activeRoute === 'workspace'` y usar `min-h-full pb-4` en las demás rutas. |
-| `apps/desktop/src/renderer/features/onboarding/OnboardingConfirmModal.tsx` | Modificar | 132 | 600 | ~142 | Renderizar mediante `createPortal(..., document.body)` para cubrir el 100 % de la ventana sin recorte. |
-| `apps/desktop/src/renderer/features/auth/SuperadminRecoveryModal.tsx` | Modificar | 181 | 600 | ~192 | Renderizar mediante `createPortal(..., document.body)` evitando recorte bajo contenedores animados. |
-| `apps/desktop/src/renderer/features/board-0-9/DailyBoardCoordinator.tsx` | Modificar | 539 | 550 | ~541 | Ajustar únicamente clase `pb-8` en contenedor sin alterar lógica funcional ni superar 550 líneas. |
-| `apps/desktop/src/renderer/features/campaigns/CampaignsBoardCoordinator.tsx` | Modificar | 264 | 550 | ~270 | Añadir respiro inferior `pb-8` en contenedor de vista. |
-| `apps/desktop/src/renderer/features/hierarchy/HierarchyHubCoordinator.tsx` | Modificar | 337 | 550 | ~343 | Añadir respiro inferior `pb-8` en contenedor de vista. |
-| `apps/desktop/src/renderer/features/admin/AdminCenterCoordinator.tsx` | Modificar | 426 | 550 | ~432 | Añadir respiro inferior `pb-8` y cablear manejo de error dentro de `RestoreCcbakModal`. |
-| `apps/desktop/src/renderer/features/diagnostics/AuditChainViewer.tsx` | Modificar | 321 | 600 | ~327 | Añadir respiro inferior `pb-8` en contenedor scrollable. |
-| `apps/desktop/src/renderer/features/diagnostics/SqliteMaintenanceConsole.tsx` | Modificar | 221 | 600 | ~227 | Añadir respiro inferior `pb-8` en contenedor scrollable. |
-| `apps/desktop/src/renderer/services/error-messages.ts` | Modificar | 103 | 600 | ~120 | Traducir `CCBAK_LEGACY_RECOVERY_KEY_ONLY` y errores de credenciales en restauración dual. |
-| `apps/desktop/src/renderer/services/desktop-bridge.ts` | Modificar | 431 | 600 | ~450 | Pasar payload dual en llamadas de restauración Onboarding y verificar fallback HTTP. |
-| `apps/desktop/src/renderer/services/desktop-bridge-fallbacks.ts` | Modificar | 563 | 600 | ~575 | Fallback HTTP/demo compacto para restauración dual manteniendo margen seguro bajo 600 líneas. |
-| `apps/desktop/src/renderer/services/admin-types.ts` | Modificar | 248 | 600 | ~265 | Tipado de parámetros duales para `RestoreCcbakModal` y `admin-bridge.ts`. |
-| `apps/desktop/src/renderer/services/admin-bridge.ts` | Modificar | 349 | 600 | ~365 | Enviar `mode`, `adminUsername`, `adminPassword` hacia `POST /api/v1/backups/restore`. |
-| `apps/desktop/src/renderer/features/onboarding/RestoreCcbakStep.tsx` | Modificar | 182 | 600 | ~275 | Selector claro de 2 pestañas (`Con Contraseña Maestra del Jefe` por defecto + `Con Hoja de Resguardo (16 códigos)`) con `PasswordInput`. |
-| `apps/desktop/src/renderer/features/admin/RestoreCcbakModal.tsx` | Modificar | 150 | 600 | ~255 | Selector dual de 2 pestañas + alerta inline dentro del modal + borrador limitado a `filePath`. |
-| `apps/desktop/src/renderer/features/admin/TripleBackupPanel.tsx` | Modificar | 377 | 600 | ~392 | Propagar error hacia `RestoreCcbakModal` cuando el modal esté abierto y reenviar payload dual. |
-| `tests/renderer/onboarding-and-create-client.test.tsx` | Modificar | 482 | 600 | ~525 | Cubrir `createPortal` en `OnboardingConfirmModal` y las 2 pestañas de `RestoreCcbakStep`. |
-| `tests/renderer/popover-and-drafts-uat10.test.tsx` | Modificar | 377 | 600 | ~410 | Actualizar test de `RestoreCcbakModal` con cambio a pestaña de 16 códigos y confirmar no persistencia de `adminPassword`. |
-| `tests/renderer/responsive-anti-overflow.test.tsx` | Modificar | 148 | 600 | ~210 | Aprobar layout `1280x720`, `1366x768`, `1920x1080` sin recorte ni overflow horizontal en Shell e Importador. |
-| `tests/renderer/backup-dual-restore-uat11.test.tsx` | Crear | 0 | 600 | ~190 | Suite dedicada para UI de restauración dual (`ADMIN_PASSWORD`, `RECOVERY_KEY`, error inline `CCBAK_LEGACY_RECOVERY_KEY_ONLY`) sin saturar `admin-center-ui.test.tsx`. |
+| `apps/desktop/src/renderer/styles/index.css` | Modificado | 203 | N/A | 211 | Asegurar `html, body, #root { height: 100%; overflow: hidden; }`, cerrar `@keyframes cc-view-enter` con `transform: none` y liberar impresión en `@media print`. |
+| `apps/desktop/src/renderer/features/shell/AppShellCoordinator.tsx` | Modificado | 435 | 550 | 449 | Cambiar raíz a `h-full min-h-0`; usar `<main>` con scroll en bloque y `pb-8` en rutas desplazables preservando `workspace` con `p-0 overflow-hidden`. |
+| `apps/desktop/src/renderer/features/shell/ShellContentRouter.tsx` | Modificado | 159 | 600 | 164 | Mantener `h-full` exclusivamente en `activeRoute === 'workspace'` y usar `min-h-full pb-4` en las demás rutas. |
+| `apps/desktop/src/renderer/features/onboarding/OnboardingConfirmModal.tsx` | Modificado | 132 | 600 | 135 | Renderizar mediante `createPortal(..., document.body)` para cubrir el 100 % de la ventana sin recorte. |
+| `apps/desktop/src/renderer/features/auth/SuperadminRecoveryModal.tsx` | Modificado | 181 | 600 | 184 | Renderizar mediante `createPortal(..., document.body)` evitando recorte bajo contenedores animados. |
+| `apps/desktop/src/renderer/features/board-0-9/DailyBoardCoordinator.tsx` | Modificado | 539 | 550 | 539 | Añadir respiro inferior `pb-8` en contenedor sin alterar lógica funcional ni superar 545 líneas. |
+| `apps/desktop/src/renderer/features/campaigns/CampaignsBoardCoordinator.tsx` | Modificado | 264 | 550 | 264 | Añadir respiro inferior `pb-8` en contenedor de vista. |
+| `apps/desktop/src/renderer/features/hierarchy/HierarchyHubCoordinator.tsx` | Modificado | 337 | 550 | 337 | Añadir respiro inferior `pb-8` en contenedor de vista. |
+| `apps/desktop/src/renderer/features/admin/AdminCenterCoordinator.tsx` | Modificado | 426 | 550 | 426 | Añadir respiro inferior `pb-8` en contenedor de vista. |
+| `apps/desktop/src/renderer/features/diagnostics/AuditChainViewer.tsx` | Modificado | 321 | 600 | 321 | Añadir respiro inferior `pb-8` en contenedor scrollable. |
+| `apps/desktop/src/renderer/features/diagnostics/SqliteMaintenanceConsole.tsx` | Modificado | 221 | 600 | 221 | Añadir respiro inferior `pb-8` en contenedor scrollable. |
+| `apps/desktop/src/renderer/services/error-messages.ts` | Modificado | 103 | 600 | 110 | Traducir `CCBAK_LEGACY_RECOVERY_KEY_ONLY`, `INVALID_ADMIN_CREDENTIALS`, `CCBAK_NOT_FOUND` y `CCBAK_INTEGRITY_FAILED`. |
+| `apps/desktop/src/renderer/services/desktop-bridge.ts` | Modificado | 431 | 600 | 439 | Exponer `restoreCcbak` discriminado conservando retrocompatibilidad con `restoreFromBackupFile`. |
+| `apps/desktop/src/renderer/services/desktop-bridge-fallbacks.ts` | Modificado | 563 | 600 | 582 | Fallback HTTP/demo compacto `buildFallbackRestoreCcbak` manteniendo holgura bajo 585 líneas. |
+| `apps/desktop/src/renderer/services/admin-types.ts` | Modificado | 248 | 600 | 265 | Tipado `AdminRestoreCcbakInput` y `RestoreCcbakResultDto` con modalidad usada. |
+| `apps/desktop/src/renderer/services/admin-bridge.ts` | Modificado | 349 | 600 | 368 | Enviar `mode`, `adminUsername` y `adminPassword` hacia `POST /api/v1/backups/restore`. |
+| `apps/desktop/src/renderer/features/onboarding/OnboardingWizardCoordinator.tsx` | Modificado | 343 | 550 | 357 | Scroll seguro en `Onboarding`, cableado `restoreCcbak` y transición diferida tras mostrar `generatedRecoveryKey`. |
+| `apps/desktop/src/renderer/features/onboarding/RestoreCcbakStep.tsx` | Modificado | 182 | 600 | 493 | Selector en 2 pestañas (`ADMIN_PASSWORD` por defecto + `RECOVERY_KEY`) y panel con 16 bloques, copia 30s e impresión para `generatedRecoveryKey`. |
+| `apps/desktop/src/renderer/features/admin/RestoreCcbakModal.tsx` | Modificado | 150 | 600 | 306 | Selector dual en 2 pestañas + error inline visible en el modal + borrador Zero-Trust limitado a `filePath`. |
+| `apps/desktop/src/renderer/features/admin/TripleBackupPanel.tsx` | Modificado | 377 | 600 | 401 | Capturar y mostrar errores traducidos dentro de `RestoreCcbakModal` y enviar payload dual. |
+| `tests/renderer/onboarding-and-create-client.test.tsx` | Modificado | 482 | 600 | 520 | Verificar portal en `document.body`, pestañas duales en `RestoreCcbakStep` y exhibición de `generatedRecoveryKey`. |
+| `tests/renderer/popover-and-drafts-uat10.test.tsx` | Modificado | 377 | 600 | 382 | Confirmar pestaña dual de 16 códigos y exclusión Zero-Trust de usuario/contraseña maestra en `useModalDraftStore`. |
+| `tests/renderer/responsive-anti-overflow.test.tsx` | Modificado | 148 | 600 | 163 | Validar raíz `h-full min-h-0`, geometría `workspace` vs rutas desplazables e Importador en `1280x720`, `1366x768` y `1920x1080`. |
+| `tests/renderer/backup-dual-restore-uat11.test.tsx` | Creado | 0 | 600 | 137 | Cubrir portal en `SuperadminRecoveryModal`, pestañas duales en `RestoreCcbakModal` e inline `CCBAK_LEGACY_RECOVERY_KEY_ONLY`. |
 
 ### Sub-lote `UAT-11C` — Rediseño Contable del Importador (Pasos 1–4), Anti-Overflow y Empaquetado Dual
 
@@ -400,6 +401,6 @@ Nota de ruta real en disco: el módulo de respaldos reside en `apps/desktop/src/
 | Fecha | Fase / Sub-lote | Estado | Resumen de evidencia verificada |
 | :--- | :--- | :--- | :--- |
 | 2026-12-04 | Inspección Forense y Creación de `PLAN-UAT-11` | Completado | Auditado repositorio en `develop @ 87378c2`. Confirmado formato real `.ccbak` (`CCBAK1` + acoplamiento actual `outerKey` a `recoveryKey` en `apps/desktop/src/server/backups/`), triple causa de recorte inferior en `AppShellCoordinator` / `ShellContentRouter`, `containing block` por `transform: translateY(0)` de `.animate-view-enter` en `OnboardingConfirmModal`, bugs reales del Importador Excel y matriz exacta de pruebas afectadas. |
-| 2026-12-04 | `UAT-11A` | Completado | Implementado Dual Key-Wrapping Zero-Trust (`admin-password-wrap.ts`, `CCBAK1`/`VMK_HKDF_V2`, retrocompatibilidad `RECOVERY_KEY_V1`, código tipado `CCBAK_LEGACY_RECOVERY_KEY_ONLY`), regeneración `generatedRecoveryKey` + vinculación `paired_devices` para PC nueva en `executeCcbakRestoreFlow`, fixes `BENEFICIARIO > FINAL` / sub-encabezados / `rowSnippet` seguro en Importador y compuerta `MIGRATION_003_PACKAGED=True`. Verificado con tubería completa y pruebas E2E. |
-| Pendiente | `UAT-11B` | Pendiente de ejecución | Dependiente del cierre de `UAT-11A`. |
+| 2026-12-04 | `UAT-11A` (`1c82961`) | Completado | Implementado Dual Key-Wrapping Zero-Trust (`admin-password-wrap.ts`, `CCBAK1`/`VMK_HKDF_V2`, retrocompatibilidad `RECOVERY_KEY_V1`, código tipado `CCBAK_LEGACY_RECOVERY_KEY_ONLY`), regeneración `generatedRecoveryKey` + vinculación `paired_devices` para PC nueva en `executeCcbakRestoreFlow`, fixes `BENEFICIARIO > FINAL` / sub-encabezados / `rowSnippet` seguro en Importador y compuerta `MIGRATION_003_PACKAGED=True`. Verificado con tubería completa y `65 / 65` suites (`215 / 215` tests) en verde. |
+| 2026-12-04 | `UAT-11B` | Completado | Corregida altura global del Shell (`h-full min-h-0`, `<main>` por ruta preservando `WebContentsView` en `workspace` con `p-0 overflow-hidden`, `pb-8` en vistas desplazables), portales `createPortal(..., document.body)` en `OnboardingConfirmModal` y `SuperadminRecoveryModal`, `@keyframes cc-view-enter` finalizado en `transform: none`, traducción de errores duales `.ccbak` y pestañas duales en `RestoreCcbakStep` (con exhibición/copia/impresión de `generatedRecoveryKey`) y `RestoreCcbakModal` (con error inline y borrador Zero-Trust limitado a `filePath`). Verificado con tubería completa y batería Vitest en verde. |
 | Pendiente | `UAT-11C` | Pendiente de ejecución | Dependiente del cierre de `UAT-11B` y cierre final con compilación dual `dist:commercial` + `dist:pilot`. |

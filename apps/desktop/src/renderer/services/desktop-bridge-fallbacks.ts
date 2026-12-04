@@ -20,6 +20,8 @@ import type {
 } from '@contabcore/shared/contracts/auth-recovery';
 import type {
   ApiProxyResponse,
+  BackupRestoreIpcRequest,
+  BackupRestoreIpcResult,
   BootstrapResponse,
   ContabCoreBridgeApi,
   DetectedUsbDriveDto,
@@ -355,6 +357,22 @@ export const buildFallbackCreatedClient = (input: CreateClientRequest): Record<s
   };
 };
 
+export const buildFallbackRestoreCcbak = (
+  payload: BackupRestoreIpcRequest,
+): BackupRestoreIpcResult => {
+  const validPath = payload.filePath.trim().endsWith('.ccbak');
+  return {
+    ok: validPath,
+    message: validPath ? 'Respaldo validado.' : 'Archivo .ccbak inválido.',
+    ...(validPath && payload.mode === 'ADMIN_PASSWORD'
+      ? {
+          generatedRecoveryKey:
+            'A1B2-C3D4-E5F6-7890-1234-5678-9ABC-DEF0-0F1E-2D3C-4B5A-6978-8796-A5B4-C3D2-E1F0',
+        }
+      : {}),
+  };
+};
+
 /** Contrato compartido de DesktopBridge re-exportado por `desktop-bridge.ts`. */
 export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   bootstrapServerStudio: (i: ServerBootstrapInput) => Promise<ServerBootstrapResult>;
@@ -386,7 +404,8 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   verifyPinUnlock: (v: string, asMaster: boolean) => Promise<{ ok: boolean }>;
   recoverSuperadmin: (p: RecoverSuperadminRequest) => Promise<RecoverSuperadminResponse>;
   testServerConnection: (p: NetworkTestConnectionRequest) => Promise<NetworkTestConnectionResult>;
-  restoreFromBackupFile: (p: string, k: string) => Promise<{ ok: boolean; message: string }>;
+  restoreFromBackupFile: (p: string, k: string) => Promise<BackupRestoreIpcResult>;
+  restoreCcbak: (payload: BackupRestoreIpcRequest) => Promise<BackupRestoreIpcResult>;
   launchBlindPortal: (p: PortalLaunchBlindRequest & { ruc?: string | null }) => Promise<{
     viewId: string;
     partitionId: string;

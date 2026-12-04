@@ -76,7 +76,7 @@ export function AuditChainViewer({
   );
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white p-3 shadow-sm">
         <div>
           <h2 className="text-sm font-bold text-slate-900">Bitácora de Seguridad Inmutable</h2>

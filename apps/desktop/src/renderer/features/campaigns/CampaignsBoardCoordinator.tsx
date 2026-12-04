@@ -74,7 +74,7 @@ export function CampaignsBoardCoordinator({
   const ready = (id: string) => !c.occlusion || c.occlusion.isOverlayReady(id);
 
   return (
-    <div data-testid="campaigns-board-screen" className="space-y-4">
+    <div data-testid="campaigns-board-screen" className="space-y-4 pb-8">
       <CampaignSelectorHeader
         periodYm={c.periodYm}
         campaigns={c.campaigns}

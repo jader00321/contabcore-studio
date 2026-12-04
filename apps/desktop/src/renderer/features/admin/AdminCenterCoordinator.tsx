@@ -209,7 +209,7 @@ export function AdminCenterCoordinator({
   };
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3 pb-8">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-300 bg-white p-2 shadow-sm">
         {visibleTabs.map((tab) => {
           const Icon = tab.icon;
