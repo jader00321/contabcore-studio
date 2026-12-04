@@ -10,7 +10,9 @@ import { App } from '../../apps/desktop/src/renderer/App';
 import { LoginScreen } from '../../apps/desktop/src/renderer/features/auth/LoginScreen';
 import { TechSupportLoginGate } from '../../apps/desktop/src/renderer/features/diagnostics/TechSupportLoginGate';
 import { PinLockScreen } from '../../apps/desktop/src/renderer/features/shell/PinLockScreen';
+import { useActivePopoverStore } from '../../apps/desktop/src/renderer/hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useModalDraftStore } from '../../apps/desktop/src/renderer/hooks/useModalDraftStore';
 import { useWorkspaceStore } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
 import { createDesktopBridge } from '../../apps/desktop/src/renderer/services/desktop-bridge';
 
@@ -69,12 +71,16 @@ const makeBootstrap = (patch?: Partial<BootstrapResponse>): BootstrapResponse =>
 describe('UAT-03A PasswordInput, Onboarding Pasos 1-4 y CreateClientModal Tablero 0-9', () => {
   beforeEach(() => {
     document.documentElement.style.removeProperty('--cc-brand-primary');
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.setState({ bootstrap: null });
     useWorkspaceStore.getState().resetWorkspaceState();
   });
 
   afterEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     cleanup();
     vi.restoreAllMocks();
   });

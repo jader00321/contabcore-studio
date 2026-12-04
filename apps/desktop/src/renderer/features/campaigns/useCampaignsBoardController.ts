@@ -267,7 +267,7 @@ export function useCampaignsBoardController(opts: {
     campaignType: CampaignType;
     periodYm: string;
     scheduleType: SunatScheduleType;
-  }) => {
+  }): Promise<boolean> => {
     setCreatingCampaign(true);
     setErrorMessage(null);
     try {
@@ -282,8 +282,10 @@ export function useCampaignsBoardController(opts: {
         title: 'Campaña generada',
         description: created.campaign.name,
       });
+      return true;
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Error creando campaña.');
+      return false;
     } finally {
       setCreatingCampaign(false);
     }

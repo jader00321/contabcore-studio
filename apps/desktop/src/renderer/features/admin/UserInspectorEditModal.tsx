@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, Loader2, ShieldAlert, Unlock, X } from 'lucide-react';
 import { buildLiveRoleGuidance, type RolePolicyValues, type UserRole } from '@contabcore/shared';
+import { ModalDraftFooter } from '../../components/ModalDraftFooter';
+import { useBackdropClose } from '../../components/useBackdropClose';
+import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import type { AdminUserRecord, UpdateAdminUserPolicyInput } from '../../services/admin-bridge';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import {
@@ -12,6 +15,8 @@ import {
 } from '../../services/ui-labels';
 import { UserCredentialsResetPanel, UserPolicyControls } from './UserPolicyControls';
 import { UserRoleGuidanceCard } from './UserRoleGuidanceCard';
+
+const MODAL_ID = 'user-inspector';
 
 export interface UserInspectorEditModalProps {
   user: AdminUserRecord;
@@ -48,23 +53,80 @@ export function UserInspectorEditModal({
   onSave,
   onUnlockPin,
 }: UserInspectorEditModalProps) {
-  const [fullName, setFullName] = useState(user.fullName);
-  const [role, setRole] = useState<UserRole>(user.role);
-  const [policy, setPolicy] = useState<RolePolicyValues>({
+  const basePolicy: RolePolicyValues = {
     canViewSecretsDirect: user.canViewSecretsDirect,
     secretScope: user.secretScope,
     offlineCachePolicy: user.offlineCachePolicy,
     portfolioScope: user.portfolioScope ?? 'ALL_CLIENTS',
-  });
-  const [isActive, setIsActive] = useState(user.isActive);
-  const [showCreds, setShowCreds] = useState(false);
+  };
+  const initialDraft = useRef(
+    useModalDraftStore.getState().getDraft<{
+      fullName?: string;
+      role?: UserRole;
+      policy?: RolePolicyValues;
+      isActive?: boolean;
+      showCreds?: boolean;
+      clearPin?: boolean;
+    }>(MODAL_ID, user.id),
+  ).current;
+
+  const [fullName, setFullName] = useState(initialDraft?.fullName ?? user.fullName);
+  const [role, setRole] = useState<UserRole>(initialDraft?.role ?? user.role);
+  const [policy, setPolicy] = useState<RolePolicyValues>(initialDraft?.policy ?? basePolicy);
+  const [isActive, setIsActive] = useState(initialDraft?.isActive ?? user.isActive);
+  const [showCreds, setShowCreds] = useState(initialDraft?.showCreds ?? false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [newPin, setNewPin] = useState('');
-  const [clearPin, setClearPin] = useState(false);
+  const [clearPin, setClearPin] = useState(initialDraft?.clearPin ?? false);
   const [saving, setSaving] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, !saving);
+
+  useEffect(() => {
+    useModalDraftStore.getState().markModalOpen(MODAL_ID, user.id);
+    return () => useModalDraftStore.getState().markModalClosed(MODAL_ID);
+  }, [user.id]);
+
+  const syncDraft = (next: {
+    fullName: string;
+    role: UserRole;
+    policy: RolePolicyValues;
+    isActive: boolean;
+    showCreds: boolean;
+    clearPin: boolean;
+  }) => {
+    const isClean =
+      next.fullName === user.fullName &&
+      next.role === user.role &&
+      next.isActive === user.isActive &&
+      next.showCreds === false &&
+      next.clearPin === false &&
+      next.policy.canViewSecretsDirect === basePolicy.canViewSecretsDirect &&
+      next.policy.secretScope === basePolicy.secretScope &&
+      next.policy.offlineCachePolicy === basePolicy.offlineCachePolicy &&
+      next.policy.portfolioScope === basePolicy.portfolioScope;
+    if (isClean) {
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
+    } else {
+      useModalDraftStore.getState().saveDraft(MODAL_ID, next, user.id);
+    }
+  };
+
+  const handleClearForm = () => {
+    setFullName(user.fullName);
+    setRole(user.role);
+    setPolicy(basePolicy);
+    setIsActive(user.isActive);
+    setShowCreds(false);
+    setNewPassword('');
+    setConfirmPassword('');
+    setNewPin('');
+    setClearPin(false);
+    setError(null);
+    useModalDraftStore.getState().clearDraft(MODAL_ID);
+  };
 
   const isSelf = user.id === currentUserId;
   const isLastSuperadmin =
@@ -111,6 +173,7 @@ export function UserInspectorEditModal({
       if (newPin.length > 0) payload.pin = newPin;
       else if (clearPin) payload.clearPin = true;
       await onSave(payload);
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron guardar los cambios.');
@@ -138,6 +201,7 @@ export function UserInspectorEditModal({
       aria-modal="true"
       aria-label={`Inspección y edición de ${user.fullName}`}
       data-testid="admin-user-inspector-modal"
+      {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
     >
       <form
@@ -221,7 +285,11 @@ export function UserInspectorEditModal({
                 type="text"
                 data-testid="admin-edit-fullname-input"
                 value={fullName}
-                onChange={(e) => setClear(setFullName)(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setClear(setFullName)(val);
+                  syncDraft({ fullName: val, role, policy, isActive, showCreds, clearPin });
+                }}
                 required
                 minLength={2}
                 disabled={guard.disabled}
@@ -234,7 +302,11 @@ export function UserInspectorEditModal({
                 data-testid="admin-edit-status-select"
                 value={isActive ? 'ACTIVE' : 'INACTIVE'}
                 disabled={roleOrStatusLocked || guard.disabled}
-                onChange={(e) => setClear(setIsActive)(e.target.value === 'ACTIVE')}
+                onChange={(e) => {
+                  const active = e.target.value === 'ACTIVE';
+                  setClear(setIsActive)(active);
+                  syncDraft({ fullName, role, policy, isActive: active, showCreds, clearPin });
+                }}
                 className={INP_CLS}
               >
                 <option value="ACTIVE">Activo (Puede iniciar sesión)</option>
@@ -253,6 +325,7 @@ export function UserInspectorEditModal({
               setError(null);
               setRole(r);
               setPolicy(p);
+              syncDraft({ fullName, role: r, policy: p, isActive, showCreds, clearPin });
             }}
           />
           <UserRoleGuidanceCard
@@ -269,11 +342,18 @@ export function UserInspectorEditModal({
             confirmPassword={confirmPassword}
             newPin={newPin}
             clearPin={clearPin}
-            onToggleOpen={() => setShowCreds((p) => !p)}
+            onToggleOpen={() => {
+              const nextShow = !showCreds;
+              setShowCreds(nextShow);
+              syncDraft({ fullName, role, policy, isActive, showCreds: nextShow, clearPin });
+            }}
             onPasswordChange={setClear(setNewPassword)}
             onConfirmChange={setClear(setConfirmPassword)}
             onPinChange={setClear(setNewPin)}
-            onClearPinChange={setClear(setClearPin)}
+            onClearPinChange={(v) => {
+              setClear(setClearPin)(v);
+              syncDraft({ fullName, role, policy, isActive, showCreds, clearPin: v });
+            }}
           />
 
           {!guidance.isValid && (
@@ -292,24 +372,27 @@ export function UserInspectorEditModal({
           )}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
-          <button
-            type="button"
-            data-testid="admin-edit-cancel-btn"
-            onClick={onClose}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-          >
-            Cerrar
-          </button>
-          <button
-            type="submit"
-            data-testid="admin-edit-save-btn"
-            disabled={guard.disabled || saving || !guidance.isValid || credsInvalid}
-            title={guard.title}
-            className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Guardar Cambios
-          </button>
+        <div className="space-y-2.5 border-t border-slate-200 px-5 py-3">
+          <ModalDraftFooter onClear={handleClearForm} disabled={saving} />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              data-testid="admin-edit-cancel-btn"
+              onClick={onClose}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Cerrar
+            </button>
+            <button
+              type="submit"
+              data-testid="admin-edit-save-btn"
+              disabled={guard.disabled || saving || !guidance.isValid || credsInvalid}
+              title={guard.title}
+              className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Guardar Cambios
+            </button>
+          </div>
         </div>
       </form>
     </div>

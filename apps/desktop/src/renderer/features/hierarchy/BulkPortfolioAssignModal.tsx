@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Users, X } from 'lucide-react';
+import { useBackdropClose } from '../../components/useBackdropClose';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { formatUserRoleLabel } from '../../services/ui-labels';
@@ -49,6 +50,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
     [p.clients, digit, manualIds, mode, tagText],
   );
   const guard = getMutationGuardProps(p.isContingencyOffline);
+  const backdropProps = useBackdropClose(p.onCancel, !p.busy);
 
   const toggleManual = (id: string) =>
     setManualIds((prev) => {
@@ -72,7 +74,10 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+    >
       <form
         role="dialog"
         aria-modal="true"

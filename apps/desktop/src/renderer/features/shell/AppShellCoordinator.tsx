@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OfficialPortalCode, TaxRegime } from '@contabcore/shared';
 import type { BootstrapResponse, IpcEventPushPayload } from '@contabcore/shared/contracts/ipc';
 import type { AdminBridgeApi } from '../../services/admin-bridge';
@@ -9,8 +9,10 @@ import type { OperationsBridgeApi } from '../../services/operations-bridge';
 import { isOfflineReadOnly } from '../../services/contingency-guard';
 import { extractErrorCode, formatUiErrorMessage } from '../../services/error-messages';
 import { formatUserRoleLabel } from '../../services/ui-labels';
+import { useActivePopoverStore } from '../../hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
 import { hasActiveImportDraft, useImportWizardStore } from '../../hooks/useImportWizardStore';
+import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import {
   deriveUltimoDigito,
   getDefaultPortalForClient,
@@ -38,20 +40,30 @@ export interface AppShellCoordinatorProps {
   onClientsImported?: () => Promise<void> | void;
 }
 
-function useOccludedOverlay(id: string, blocked = false) {
+function useOccludedOverlay(id: string, blocked = false, exclusivePopover = false) {
   const { isOverlayReady, acquireOcclusion, releaseOcclusion } = useOverlayOcclusion();
   const [isOpen, setIsOpen] = useState(false);
+  const activePopoverId = useActivePopoverStore((st) => st.activePopoverId);
 
   const close = useCallback(() => {
     setIsOpen(false);
+    if (exclusivePopover) useActivePopoverStore.getState().closePopover(id);
     void releaseOcclusion(id);
-  }, [id, releaseOcclusion]);
+  }, [exclusivePopover, id, releaseOcclusion]);
 
   const open = useCallback(() => {
     if (blocked) return;
     setIsOpen(true);
+    if (exclusivePopover) useActivePopoverStore.getState().openPopover(id);
     void acquireOcclusion({ id, reason: id, closeOnEsc: true, onEscClose: close });
-  }, [acquireOcclusion, blocked, close, id]);
+  }, [acquireOcclusion, blocked, close, exclusivePopover, id]);
+
+  useEffect(() => {
+    if (exclusivePopover && isOpen && activePopoverId !== id) {
+      setIsOpen(false);
+      void releaseOcclusion(id);
+    }
+  }, [activePopoverId, exclusivePopover, id, isOpen, releaseOcclusion]);
 
   const toggle = useCallback(() => {
     if (isOpen) close();
@@ -104,8 +116,8 @@ function AppShellInner({
   const isContingencyOffline = isOfflineReadOnly(s.transportMode);
 
   const omni = useOccludedOverlay('omni-search', s.isPinLocked);
-  const serverPopover = useOccludedOverlay('server-popover');
-  const notifPopover = useOccludedOverlay('notification-popover');
+  const serverPopover = useOccludedOverlay('server-popover', false, true);
+  const notifPopover = useOccludedOverlay('notification-popover', false, true);
 
   const handleLockPin = useCallback(() => {
     void bridge.wipeClipboardIfSecret().catch(() => undefined);
@@ -118,9 +130,21 @@ function AppShellInner({
     void releaseOcclusion('pin-lock');
   }, [releaseOcclusion, s]);
 
+  const prevUserIdRef = useRef(currentUser.id);
   useEffect(() => {
     useImportWizardStore.getState().syncOwnerUser(currentUser.id);
+    if (prevUserIdRef.current !== currentUser.id) {
+      prevUserIdRef.current = currentUser.id;
+      useModalDraftStore.getState().clearAllDrafts();
+      useActivePopoverStore.getState().closePopover();
+    }
   }, [currentUser.id]);
+
+  useEffect(() => {
+    useActivePopoverStore.getState().closePopover();
+  }, [s.activeRoute]);
+
+  useEffect(() => () => useActivePopoverStore.getState().closePopover(), []);
 
   useEffect(() => {
     const visible = s.activeRoute === 'workspace' && workspaceTabsCount > 0;

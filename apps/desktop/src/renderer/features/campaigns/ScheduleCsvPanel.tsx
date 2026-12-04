@@ -8,6 +8,8 @@ export interface ScheduleCsvPanelProps {
   disabled: boolean;
   saving: boolean;
   disabledTitle?: string;
+  csvText?: string;
+  onCsvTextChange?: (next: string) => void;
   onImportCsv: (fiscalYear: number, csvText: string) => Promise<void>;
   onImported: () => void;
 }
@@ -19,10 +21,17 @@ export function ScheduleCsvPanel({
   disabled,
   saving,
   disabledTitle,
+  csvText: controlledCsv,
+  onCsvTextChange,
   onImportCsv,
   onImported,
 }: ScheduleCsvPanelProps) {
-  const [csvText, setCsvText] = useState('');
+  const [internalCsv, setInternalCsv] = useState('');
+  const csvText = controlledCsv ?? internalCsv;
+  const setCsvText = (next: string) => {
+    if (onCsvTextChange) onCsvTextChange(next);
+    else setInternalCsv(next);
+  };
 
   const handleFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

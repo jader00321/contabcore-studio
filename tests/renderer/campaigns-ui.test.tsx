@@ -6,7 +6,9 @@ import userEvent from '@testing-library/user-event';
 import { SEMAPHORE_STATUSES, type CampaignItemDto, type SemaphoreStatus } from '@contabcore/shared';
 import { SemaphoreBadge } from '../../apps/desktop/src/renderer/features/campaigns/SemaphoreBadge';
 import { AppShellCoordinator } from '../../apps/desktop/src/renderer/features/shell/AppShellCoordinator';
+import { useActivePopoverStore } from '../../apps/desktop/src/renderer/hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useModalDraftStore } from '../../apps/desktop/src/renderer/hooks/useModalDraftStore';
 import { useWorkspaceStore } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../apps/desktop/src/renderer/services/contingency-guard';
 import { createDesktopBridge } from '../../apps/desktop/src/renderer/services/desktop-bridge';
@@ -23,13 +25,19 @@ import {
 
 describe('F3-S3 Pantalla 5 (Campanas, Semaforo Daltonico, Editor SUNAT) y Anti-Colision', () => {
   beforeEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.getState().setTransportMode('LOCAL_SERVER');
     useWorkspaceStore.getState().resetWorkspaceState();
     vi.restoreAllMocks();
   });
 
-  afterEach(() => cleanup());
+  afterEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
+    cleanup();
+  });
 
   it('renderiza los 6 estados del Semaforo con triple codificacion daltonica sin emojis', () => {
     const expectedLabels: Record<SemaphoreStatus, string> = {

@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppShellCoordinator } from '../../apps/desktop/src/renderer/features/shell/AppShellCoordinator';
+import { useActivePopoverStore } from '../../apps/desktop/src/renderer/hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useModalDraftStore } from '../../apps/desktop/src/renderer/hooks/useModalDraftStore';
 import { useWorkspaceStore } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../apps/desktop/src/renderer/services/contingency-guard';
 import { createDesktopBridge } from '../../apps/desktop/src/renderer/services/desktop-bridge';
@@ -48,6 +50,8 @@ const EXEC_REPORT_MOCK = {
 
 describe('F3-S4 Pantalla 6 Centro Jerarquico Adaptativo (6A/6B/6C), RBAC y Occlusion', () => {
   beforeEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.getState().setTransportMode('LOCAL_SERVER');
     useWorkspaceStore.getState().resetWorkspaceState();
@@ -55,7 +59,11 @@ describe('F3-S4 Pantalla 6 Centro Jerarquico Adaptativo (6A/6B/6C), RBAC y Occlu
     vi.restoreAllMocks();
   });
 
-  afterEach(() => cleanup());
+  afterEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
+    cleanup();
+  });
 
   it('Vista 6A (ACCOUNTANT_WORKER): acusa lectura, completa con evidencia, crea hallazgo y oculta controles CPA/Jefe', async () => {
     const user = userEvent.setup();

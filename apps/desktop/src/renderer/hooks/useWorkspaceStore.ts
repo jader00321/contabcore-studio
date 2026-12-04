@@ -45,7 +45,7 @@ export interface WorkspaceState {
   setClientsLoading: (loading: boolean) => void;
   setClientsError: (error: string | null) => void;
   patchFilters: (patch: Partial<BoardFiltersState>) => void;
-  resetFilters: (isWorker?: boolean) => void;
+  resetFilters: (onlyAssignedMode?: boolean) => void;
   openPortalTab: (input: OpenPortalTabInput) => PortalSessionTab;
   switchPortalTab: (tabId: string, nowMs?: number) => PortalSessionTab | null;
   closePortalTab: (tabId: string) => void;
@@ -112,13 +112,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       },
     })),
 
-  resetFilters: (isWorker = false) =>
+  resetFilters: (onlyAssignedMode = false) =>
     set((s) => ({
       filters: {
         ...createInitialBoardFilters(),
         activeTab: s.filters.activeTab,
         viewMode: s.filters.viewMode,
-        onlyMyPortfolio: isWorker,
+        onlyMyPortfolio: Boolean(onlyAssignedMode),
       },
     })),
 

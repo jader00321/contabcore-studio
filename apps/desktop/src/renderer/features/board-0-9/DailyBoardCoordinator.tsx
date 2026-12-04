@@ -14,6 +14,8 @@ import {
   type UserRole,
 } from '@contabcore/shared';
 import type { AuthUserProfile, CreateClientRequest } from '@contabcore/shared/contracts/api';
+import { useBackdropClose } from '../../components/useBackdropClose';
+import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import type { DesktopBridge } from '../../services/desktop-bridge';
@@ -132,6 +134,7 @@ export function DailyBoardCoordinator({
     setRejectedKeyClient(null);
     void occlusion?.releaseOcclusion('board-rejected-key');
   };
+  const rejectedBackdropProps = useBackdropClose(closeRejectedModal);
 
   const closeCreateModal = () => {
     setCreateModalOpen(false);
@@ -158,12 +161,14 @@ export function DailyBoardCoordinator({
   const handleSubmitNewClient = async (
     payload: CreateClientRequest,
     initialSol?: InitialSolCredentials,
-  ) => {
+  ): Promise<boolean> => {
     setCreatingClient(true);
     setCreateClientError(null);
     try {
       await actions.submitCreateClient(payload, initialSol);
+      useModalDraftStore.getState().clearDraft('create-client');
       closeCreateModal();
+      return true;
     } catch (err) {
       const code = (err as { code?: string; status?: number } | undefined)?.code;
       const status = (err as { status?: number } | undefined)?.status;
@@ -173,6 +178,7 @@ export function DailyBoardCoordinator({
       } else {
         setCreateClientError(msg || 'No se pudo registrar el contribuyente.');
       }
+      return false;
     } finally {
       setCreatingClient(false);
     }
@@ -467,7 +473,10 @@ export function DailyBoardCoordinator({
       )}
 
       {showRejectedDialog && rejectedKeyClient && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div
+          {...rejectedBackdropProps}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        >
           <div
             role="dialog"
             aria-modal="true"

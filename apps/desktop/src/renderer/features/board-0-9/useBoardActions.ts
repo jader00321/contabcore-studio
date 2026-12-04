@@ -196,8 +196,8 @@ export function useBoardActions(opts: {
   }, []);
 
   const submitAssignRuc = useCallback(
-    async (payload: { ruc: string; activateFromTramite: boolean }) => {
-      if (!assignRucClient) return;
+    async (payload: { ruc: string; activateFromTramite: boolean }): Promise<boolean> => {
+      if (!assignRucClient) return false;
       setAssignRucBusy(true);
       setAssignRucError(null);
       try {
@@ -225,8 +225,10 @@ export function useBoardActions(opts: {
           description: `${assignRucClient.razonSocial} · ${payload.ruc}`,
         });
         await onClientsMutated?.();
+        return true;
       } catch (err) {
         setAssignRucError(formatUiErrorMessage(err, 'No se pudo asignar el RUC al contribuyente.'));
+        return false;
       } finally {
         setAssignRucBusy(false);
       }

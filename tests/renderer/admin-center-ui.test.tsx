@@ -7,7 +7,9 @@ import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { PortalsConfigManifest } from '@contabcore/shared/contracts/portals';
 import { AppShellCoordinator } from '../../apps/desktop/src/renderer/features/shell/AppShellCoordinator';
+import { useActivePopoverStore } from '../../apps/desktop/src/renderer/hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useModalDraftStore } from '../../apps/desktop/src/renderer/hooks/useModalDraftStore';
 import { useToastStore } from '../../apps/desktop/src/renderer/hooks/useToastStore';
 import {
   createAdminBridge,
@@ -129,6 +131,8 @@ function buildMockAdminBridge(overrides?: Partial<AdminBridgeApi>): AdminBridgeA
 
 describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Contingencia', () => {
   beforeEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useToastStore.getState().clearToasts();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.getState().setTransportMode('LOCAL_SERVER');
@@ -136,6 +140,8 @@ describe('F2-S5B Pantalla 7 UI: Centro Admin, RBAC, RN-14, Occlusion .ccbak y Co
   });
 
   afterEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useToastStore.getState().clearToasts();
     cleanup();
   });

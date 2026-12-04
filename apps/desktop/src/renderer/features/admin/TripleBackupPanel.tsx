@@ -87,7 +87,11 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
     void occlusion?.releaseOcclusion(RESTORE_MODAL_ID);
   }, [occlusion]);
 
-  const runAction = async (tag: string, fn: () => Promise<void>, successNotice?: string) => {
+  const runAction = async (
+    tag: string,
+    fn: () => Promise<void>,
+    successNotice?: string,
+  ): Promise<boolean> => {
     setBusy(tag);
     setError(null);
     setNotice(null);
@@ -99,8 +103,10 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
           pushToast({ tone: 'success', title: successNotice });
         }
       }
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fallo en operación de respaldo.');
+      return false;
     } finally {
       setBusy(null);
     }
@@ -358,7 +364,7 @@ export function TripleBackupPanel(p: TripleBackupPanelProps) {
           onCancel={closeRestore}
           onBrowseCcbak={p.onBrowseCcbak}
           onConfirm={(input) =>
-            void runAction('restore', async () => {
+            runAction('restore', async () => {
               const res = await p.onRestoreCcbak(input);
               setNotice(`${res.message} (SHA-256: ${res.verifiedSha256.slice(0, 12)}...)`);
               closeRestore();

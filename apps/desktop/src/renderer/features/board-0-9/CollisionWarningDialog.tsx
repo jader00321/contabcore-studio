@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AlertTriangle, Users } from 'lucide-react';
+import { useBackdropClose } from '../../components/useBackdropClose';
 
 export interface ConflictingPresenceEntry {
   userId: string;
@@ -35,6 +36,7 @@ export function CollisionWarningDialog({
   onForceOpen,
 }: CollisionWarningDialogProps) {
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const backdropProps = useBackdropClose(onCancel);
 
   useEffect(() => {
     cancelBtnRef.current?.focus();
@@ -46,7 +48,10 @@ export function CollisionWarningDialog({
   const elapsedLabel = formatElapsedMinutes(primary?.startedAt);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+    >
       <div
         role="dialog"
         aria-modal="true"

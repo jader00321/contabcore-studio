@@ -1,15 +1,20 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, Megaphone, X } from 'lucide-react';
 import {
   DIRECT_ORDER_PRIORITIES,
   type CreateDirectOrderRequest,
   type DirectOrderPriority,
 } from '@contabcore/shared';
+import { ModalDraftFooter } from '../../components/ModalDraftFooter';
+import { useBackdropClose } from '../../components/useBackdropClose';
+import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { HierarchyUserSummaryDto } from '../../services/hierarchy-types';
 import { formatUserRoleLabel } from '../../services/ui-labels';
 import { localDateTimeToPeruIso } from './hierarchy-helpers';
+
+const MODAL_ID = 'emit-order';
 
 const PRIORITY_LABELS: Record<DirectOrderPriority, string> = {
   CRITICA: 'Crítica',
@@ -41,17 +46,70 @@ export function EmitDirectOrderModal({
     () => users.filter((u) => u.isActive && u.role !== 'TECH_SUPPORT' && u.id !== currentUserId),
     [users, currentUserId],
   );
-  const [assignedTo, setAssignedTo] = useState(recipients[0]?.id ?? '');
-  const [clientId, setClientId] = useState(clients[0]?.id ?? '');
-  const [priority, setPriority] = useState<DirectOrderPriority>('URGENTE');
-  const [dueAt, setDueAt] = useState('');
+  const defaultAssignee = recipients[0]?.id ?? '';
+  const defaultClientId = clients[0]?.id ?? '';
+  const initialDraft = useRef(
+    useModalDraftStore.getState().getDraft<{
+      assignedTo?: string;
+      clientId?: string;
+      priority?: DirectOrderPriority;
+      dueAt?: string;
+      title?: string;
+      instructions?: string;
+    }>(MODAL_ID),
+  ).current;
+  const [assignedTo, setAssignedTo] = useState(initialDraft?.assignedTo ?? defaultAssignee);
+  const [clientId, setClientId] = useState(initialDraft?.clientId ?? defaultClientId);
+  const [priority, setPriority] = useState<DirectOrderPriority>(
+    initialDraft?.priority ?? 'URGENTE',
+  );
+  const [dueAt, setDueAt] = useState(initialDraft?.dueAt ?? '');
   const [dueAtError, setDueAtError] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [instructions, setInstructions] = useState('');
+  const [title, setTitle] = useState(initialDraft?.title ?? '');
+  const [instructions, setInstructions] = useState(initialDraft?.instructions ?? '');
   const guard = getMutationGuardProps(isContingencyOffline);
+  const backdropProps = useBackdropClose(onCancel, !busy);
+
+  useEffect(() => {
+    useModalDraftStore.getState().markModalOpen(MODAL_ID);
+    return () => useModalDraftStore.getState().markModalClosed(MODAL_ID);
+  }, []);
+
+  const syncDraft = (next: {
+    assignedTo: string;
+    clientId: string;
+    priority: DirectOrderPriority;
+    dueAt: string;
+    title: string;
+    instructions: string;
+  }) => {
+    const isClean =
+      next.assignedTo === defaultAssignee &&
+      next.clientId === defaultClientId &&
+      next.priority === 'URGENTE' &&
+      next.dueAt === '' &&
+      next.title === '' &&
+      next.instructions === '';
+    if (isClean) {
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
+    } else {
+      useModalDraftStore.getState().saveDraft(MODAL_ID, next);
+    }
+  };
+
+  const handleClearForm = () => {
+    setAssignedTo(defaultAssignee);
+    setClientId(defaultClientId);
+    setPriority('URGENTE');
+    setDueAt('');
+    setDueAtError(null);
+    setTitle('');
+    setInstructions('');
+    useModalDraftStore.getState().clearDraft(MODAL_ID);
+  };
 
   const activeAssignee = assignedTo || recipients[0]?.id || '';
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeAssignee || title.trim().length < 3 || instructions.trim().length < 5) return;
     let convertedDueAt: string | null = null;
@@ -63,23 +121,31 @@ export function EmitDirectOrderModal({
       }
     }
     setDueAtError(null);
-    void onConfirm({
-      assignedTo: activeAssignee,
-      clientId: clientId || null,
-      priority,
-      dueAt: convertedDueAt,
-      title: title.trim(),
-      instructions: instructions.trim(),
-    });
+    try {
+      await onConfirm({
+        assignedTo: activeAssignee,
+        clientId: clientId || null,
+        priority,
+        dueAt: convertedDueAt,
+        title: title.trim(),
+        instructions: instructions.trim(),
+      });
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
+    } catch {
+      // Mantiene el borrador si falla el envio
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+    >
       <form
         role="dialog"
         aria-modal="true"
         data-testid="hierarchy-emit-order-modal"
-        onSubmit={handleSubmit}
+        onSubmit={(e) => void handleSubmit(e)}
         className="animate-modal-enter w-full max-w-lg space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
@@ -121,7 +187,17 @@ export function EmitDirectOrderModal({
               data-testid="emit-order-assignee-select"
               value={activeAssignee}
               disabled={recipients.length === 0}
-              onChange={(e) => setAssignedTo(e.target.value)}
+              onChange={(e) => {
+                setAssignedTo(e.target.value);
+                syncDraft({
+                  assignedTo: e.target.value,
+                  clientId,
+                  priority,
+                  dueAt,
+                  title,
+                  instructions,
+                });
+              }}
               className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 disabled:bg-slate-100 disabled:text-slate-500"
             >
               {recipients.length === 0 ? (
@@ -141,7 +217,11 @@ export function EmitDirectOrderModal({
             <select
               data-testid="emit-order-priority-select"
               value={priority}
-              onChange={(e) => setPriority(e.target.value as DirectOrderPriority)}
+              onChange={(e) => {
+                const next = e.target.value as DirectOrderPriority;
+                setPriority(next);
+                syncDraft({ assignedTo, clientId, priority: next, dueAt, title, instructions });
+              }}
               className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
             >
               {DIRECT_ORDER_PRIORITIES.map((p) => (
@@ -157,7 +237,17 @@ export function EmitDirectOrderModal({
             <select
               data-testid="emit-order-client-select"
               value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
+              onChange={(e) => {
+                setClientId(e.target.value);
+                syncDraft({
+                  assignedTo,
+                  clientId: e.target.value,
+                  priority,
+                  dueAt,
+                  title,
+                  instructions,
+                });
+              }}
               className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
             >
               <option value="">-- Orden operativa general --</option>
@@ -178,6 +268,14 @@ export function EmitDirectOrderModal({
               onChange={(e) => {
                 setDueAt(e.target.value);
                 if (dueAtError) setDueAtError(null);
+                syncDraft({
+                  assignedTo,
+                  clientId,
+                  priority,
+                  dueAt: e.target.value,
+                  title,
+                  instructions,
+                });
               }}
               className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5"
             />
@@ -199,7 +297,17 @@ export function EmitDirectOrderModal({
             required
             data-testid="emit-order-title-input"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              syncDraft({
+                assignedTo,
+                clientId,
+                priority,
+                dueAt,
+                title: e.target.value,
+                instructions,
+              });
+            }}
             placeholder="Ej. Presentar rectificatoria PDT 621"
             className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5"
           />
@@ -212,13 +320,25 @@ export function EmitDirectOrderModal({
             required
             data-testid="emit-order-instructions-input"
             value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
+            onChange={(e) => {
+              setInstructions(e.target.value);
+              syncDraft({
+                assignedTo,
+                clientId,
+                priority,
+                dueAt,
+                title,
+                instructions: e.target.value,
+              });
+            }}
             placeholder="Indique acción requerida y constancia esperada de cierre..."
             className="mt-1 w-full rounded-md border border-slate-300 p-2"
           />
         </label>
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+        <ModalDraftFooter onClear={handleClearForm} disabled={busy} />
+
+        <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"
             onClick={onCancel}

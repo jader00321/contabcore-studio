@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
+import { useBackdropClose } from '../../components/useBackdropClose';
 import { formatClientStatusLabel } from '../../services/ui-labels';
 
 export interface LifecycleModalProps {
@@ -32,6 +33,7 @@ export function LifecycleModal({
     targetStatus === 'SUSPENDIDO_TEMPORAL' ? initialPosibleRetorno : false,
   );
   const [submitting, setSubmitting] = useState(false);
+  const backdropProps = useBackdropClose(onCancel, !submitting);
 
   if (!open) return null;
 
@@ -57,7 +59,10 @@ export function LifecycleModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+    >
       <div
         role="dialog"
         aria-modal="true"

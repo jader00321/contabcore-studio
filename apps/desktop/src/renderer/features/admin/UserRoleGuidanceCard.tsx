@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { BookOpen, CheckCircle2, HelpCircle, ShieldAlert, X } from 'lucide-react';
 import {
   OFFLINE_CACHE_POLICIES,
@@ -13,6 +13,8 @@ import {
   type RolePolicyValues,
   type UserRole,
 } from '@contabcore/shared';
+import { useBackdropClose } from '../../components/useBackdropClose';
+import { useActivePopoverStore } from '../../hooks/useActivePopoverStore';
 
 export type GuidanceHelpTopic = 'role' | 'secretScope' | 'offlineCachePolicy';
 
@@ -72,16 +74,42 @@ export function FieldHelpPopover({
   label: string;
   testId?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const reactId = useId();
+  const popoverId = `admin-field-help:${topic}:${reactId}`;
+  const open = useActivePopoverStore((s) => s.activePopoverId === popoverId);
+  const togglePopover = useActivePopoverStore((s) => s.togglePopover);
+  const closePopover = useActivePopoverStore((s) => s.closePopover);
+  const rootRef = useRef<HTMLSpanElement | null>(null);
   const { heading, entries } = getHelpEntries(topic);
+
+  useEffect(() => () => useActivePopoverStore.getState().closePopover(popoverId), [popoverId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePopover(popoverId);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        closePopover(popoverId);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [closePopover, open, popoverId]);
+
   return (
-    <span className="relative inline-flex items-center">
+    <span ref={rootRef} className="relative inline-flex items-center">
       <button
         type="button"
         data-testid={testId ?? `admin-help-btn-${topic}`}
         aria-label={`Ayuda sobre ${label}`}
         aria-expanded={open}
-        onClick={() => setOpen((p) => !p)}
+        onClick={() => togglePopover(popoverId)}
         className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-slate-50 text-slate-600 hover:border-brand hover:bg-brand-soft hover:text-brand"
       >
         <HelpCircle className="h-3 w-3" strokeWidth={2} />
@@ -91,13 +119,13 @@ export function FieldHelpPopover({
           role="region"
           aria-label={heading}
           data-testid={`admin-help-panel-${topic}`}
-          className="absolute top-6 left-0 z-30 w-80 max-w-[90vw] rounded-xl border border-brand-border bg-white p-3 text-left shadow-lg"
+          className="animate-popover-enter absolute top-6 left-0 z-30 w-80 max-w-[90vw] rounded-xl border border-brand-border bg-white p-3 text-left shadow-lg"
         >
           <div className="mb-2 flex items-center justify-between border-b border-slate-200 pb-1.5">
             <span className="text-[11px] font-bold text-brand-text">{heading}</span>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => closePopover(popoverId)}
               aria-label={`Cerrar ayuda sobre ${label}`}
               className="rounded p-0.5 text-slate-500 hover:bg-slate-100"
             >
@@ -185,6 +213,7 @@ export function UserRoleGuidanceCard({
 
 /** Modal comparativo de Roles, Alcances de Secretos y Politica sin Conexion (bajo OverlayOcclusionProvider). */
 export function UserRoleGuideModal({ onClose }: { onClose: () => void }) {
+  const backdropProps = useBackdropClose(onClose);
   const optionSections = [
     [
       '2. Alcance de Secretos (Cómo ve las contraseñas de portales)',
@@ -203,9 +232,10 @@ export function UserRoleGuideModal({ onClose }: { onClose: () => void }) {
       aria-modal="true"
       aria-label="Guía Completa de Roles y Seguridad"
       data-testid="admin-users-role-guide-modal"
+      {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
     >
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-xl border border-slate-300 bg-white shadow-xl">
+      <div className="animate-modal-enter flex max-h-[88vh] w-full max-w-4xl flex-col rounded-xl border border-slate-300 bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
           <div className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-brand" strokeWidth={1.75} />

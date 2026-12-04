@@ -187,6 +187,7 @@ export function TabVaultEntries({
 
       <VaultEntryFormModal
         open={Boolean(formState)}
+        clientId={clientId}
         mode={formState?.mode ?? 'create'}
         initialEntry={formState?.mode === 'edit' ? formState.entry : null}
         existingCodes={existingCodes}

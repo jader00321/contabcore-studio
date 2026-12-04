@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AppWindow, Flag, KeyRound, LayoutGrid, Search, ShieldCheck, X } from 'lucide-react';
 import type { OfficialPortalCode } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
+import { useBackdropClose } from '../../components/useBackdropClose';
 import { useWorkspaceStore } from '../../hooks/useWorkspaceStore';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import { extractErrorCode, formatUiErrorMessage } from '../../services/error-messages';
@@ -57,6 +58,7 @@ export function MultiSessionCoordinator({
     setModalReason('');
     void occlusion?.releaseOcclusion('portal-rail-modal');
   }, [occlusion]);
+  const railBackdropProps = useBackdropClose(closeRailModal);
 
   const openRailModal = useCallback(
     (kind: Exclude<RailModalKind, null>) => {
@@ -365,7 +367,10 @@ export function MultiSessionCoordinator({
       </div>
 
       {showRailModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div
+          {...railBackdropProps}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        >
           <div
             role="dialog"
             aria-modal="true"

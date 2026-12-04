@@ -7,7 +7,9 @@ import { computeRucCheckDigit, type PortfolioScope, type UserRole } from '@conta
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import { App } from '../../apps/desktop/src/renderer/App';
+import { useActivePopoverStore } from '../../apps/desktop/src/renderer/hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useModalDraftStore } from '../../apps/desktop/src/renderer/hooks/useModalDraftStore';
 import {
   useWorkspaceStore,
   type BoardClientItem,
@@ -135,12 +137,16 @@ function seedBoardData() {
 
 describe('UAT-08A Bloque A: Cronogramas Reales, Renta 4ta, PLAME + AFP, Salud SOL, Asignar RUC y Masivos', () => {
   beforeEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.setState({ bootstrap: null });
     useWorkspaceStore.getState().resetWorkspaceState();
   });
 
   afterEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     cleanup();
     vi.restoreAllMocks();
   });

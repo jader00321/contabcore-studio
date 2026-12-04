@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, IdCard, X } from 'lucide-react';
 import { computeRucCheckDigit, isValidRucMod11 } from '@contabcore/shared';
+import { ModalDraftFooter } from '../../components/ModalDraftFooter';
+import { useBackdropClose } from '../../components/useBackdropClose';
+import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { formatClientStatusLabel } from '../../services/ui-labels';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
+
+const MODAL_ID = 'assign-ruc';
 
 export interface AssignRucModalProps {
   client: BoardClientItem;
   isOffline: boolean;
   busy: boolean;
   errorMessage: string | null;
-  onSubmit: (payload: { ruc: string; activateFromTramite: boolean }) => Promise<void>;
+  onSubmit: (payload: { ruc: string; activateFromTramite: boolean }) => Promise<boolean | void>;
   onCancel: () => void;
 }
 
@@ -31,9 +36,39 @@ export function AssignRucModal({
   onCancelRef.current = onCancel;
 
   const isTramite = client.lifecycleStatus === 'EN_TRAMITE';
-  const [ruc, setRuc] = useState('');
-  const [activateFromTramite, setActivateFromTramite] = useState(isTramite);
+  const initialDraft = useRef(
+    useModalDraftStore
+      .getState()
+      .getDraft<{ ruc?: string; activateFromTramite?: boolean }>(MODAL_ID, client.id),
+  ).current;
+  const [ruc, setRuc] = useState(initialDraft?.ruc ?? '');
+  const [activateFromTramite, setActivateFromTramite] = useState(
+    initialDraft?.activateFromTramite ?? isTramite,
+  );
   const [localError, setLocalError] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onCancel, !busy);
+
+  useEffect(() => {
+    useModalDraftStore.getState().markModalOpen(MODAL_ID, client.id);
+    return () => useModalDraftStore.getState().markModalClosed(MODAL_ID);
+  }, [client.id]);
+
+  const syncDraft = (nextRuc: string, nextActivate: boolean) => {
+    if (nextRuc === '' && nextActivate === isTramite) {
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
+    } else {
+      useModalDraftStore
+        .getState()
+        .saveDraft(MODAL_ID, { ruc: nextRuc, activateFromTramite: nextActivate }, client.id);
+    }
+  };
+
+  const handleClearForm = () => {
+    setRuc('');
+    setActivateFromTramite(isTramite);
+    setLocalError(null);
+    useModalDraftStore.getState().clearDraft(MODAL_ID);
+  };
 
   useEffect(() => {
     const guard = occlusionRef.current;
@@ -65,14 +100,20 @@ export function AssignRucModal({
       return;
     }
     setLocalError(null);
-    await onSubmit({
+    const result = await onSubmit({
       ruc: ruc.trim(),
       activateFromTramite: isTramite ? activateFromTramite : false,
     });
+    if (result !== false) {
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+    >
       <form
         role="dialog"
         aria-modal="true"
@@ -127,7 +168,9 @@ export function AssignRucModal({
               value={ruc}
               onChange={(e) => {
                 setLocalError(null);
-                setRuc(e.target.value.replace(/\D/g, '').slice(0, 11));
+                const next = e.target.value.replace(/\D/g, '').slice(0, 11);
+                setRuc(next);
+                syncDraft(next, activateFromTramite);
               }}
               placeholder="Ej. 20601234561"
               className="tabular-fiscal mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-brand focus:outline-none"
@@ -160,14 +203,19 @@ export function AssignRucModal({
               type="checkbox"
               data-testid="assign-ruc-activate-checkbox"
               checked={activateFromTramite}
-              onChange={(e) => setActivateFromTramite(e.target.checked)}
+              onChange={(e) => {
+                setActivateFromTramite(e.target.checked);
+                syncDraft(ruc, e.target.checked);
+              }}
               className="h-4 w-4 rounded border-slate-400 accent-brand"
             />
             <span>Activar contribuyente ahora (mover a Activos)</span>
           </label>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+        <ModalDraftFooter onClear={handleClearForm} disabled={busy} />
+
+        <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"
             data-testid="assign-ruc-cancel-btn"

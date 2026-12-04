@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Info, ShieldCheck, X } from 'lucide-react';
+import { useBackdropClose } from '../../components/useBackdropClose';
 import type { ServerBootstrapInput } from '../../services/desktop-bridge';
 
 export interface OnboardingConfirmModalProps {
@@ -18,6 +19,8 @@ export function OnboardingConfirmModal({
   onCancel,
   onConfirm,
 }: OnboardingConfirmModalProps) {
+  const backdropProps = useBackdropClose(onCancel, !submitting);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -35,6 +38,7 @@ export function OnboardingConfirmModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-confirm-title"
+      {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
     >
       <div className="animate-modal-enter w-full max-w-lg space-y-4 rounded-2xl border border-slate-300 bg-white p-5 text-slate-900 shadow-xl">

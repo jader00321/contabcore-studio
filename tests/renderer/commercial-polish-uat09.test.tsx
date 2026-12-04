@@ -26,7 +26,9 @@ import { EmitDirectOrderModal } from '../../apps/desktop/src/renderer/features/h
 import { HierarchyHubCoordinator } from '../../apps/desktop/src/renderer/features/hierarchy/HierarchyHubCoordinator';
 import { useHierarchyHubController } from '../../apps/desktop/src/renderer/features/hierarchy/useHierarchyHubController';
 import { AppShellCoordinator } from '../../apps/desktop/src/renderer/features/shell/AppShellCoordinator';
+import { useActivePopoverStore } from '../../apps/desktop/src/renderer/hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useModalDraftStore } from '../../apps/desktop/src/renderer/hooks/useModalDraftStore';
 import { useToastStore } from '../../apps/desktop/src/renderer/hooks/useToastStore';
 import { mapClientRowToBoardItem } from '../../apps/desktop/src/renderer/hooks/useWorkspaceLoader';
 import { useWorkspaceStore } from '../../apps/desktop/src/renderer/hooks/useWorkspaceStore';
@@ -93,12 +95,16 @@ const lastToast = () => useToastStore.getState().toasts.at(-1)?.title;
 
 describe('UAT-09B Pulido Comercial: InfoTip, Guías, Toasts y Micro-Animaciones CSS', () => {
   beforeEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useToastStore.getState().clearToasts();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.getState().setTransportMode('LOCAL_SERVER');
     useWorkspaceStore.getState().resetWorkspaceState();
   });
   afterEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useToastStore.getState().clearToasts();
     vi.useRealTimers();
     cleanup();

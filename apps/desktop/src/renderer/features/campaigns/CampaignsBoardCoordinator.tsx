@@ -255,7 +255,7 @@ export function CampaignsBoardCoordinator({
           universePreview={c.universePreview}
           loadingUniversePreview={c.loadingUniversePreview}
           onChangeCampaignType={(t) => void c.loadUniversePreview(t)}
-          onConfirm={(input) => void c.createCampaignConfirm(input)}
+          onConfirm={(input) => c.createCampaignConfirm(input)}
           onCancel={c.closeCreateModal}
         />
       )}

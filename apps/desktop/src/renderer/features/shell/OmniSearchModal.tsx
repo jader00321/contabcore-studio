@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Building2, CornerDownLeft, Search, X } from 'lucide-react';
 import type { UserRole } from '@contabcore/shared';
+import { useBackdropClose } from '../../components/useBackdropClose';
 import type { AppRouteId, QuickSearchClientItem } from '../../hooks/useAuthSessionStore';
 import { getVisibleNavItemsForRole } from './role-navigation';
 
@@ -31,6 +32,7 @@ export function OmniSearchModal({
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const backdropProps = useBackdropClose(onClose);
 
   useEffect(() => {
     if (open) {
@@ -107,6 +109,7 @@ export function OmniSearchModal({
 
   return (
     <div
+      {...backdropProps}
       className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 pt-20"
       onKeyDown={handleKeyDown}
     >

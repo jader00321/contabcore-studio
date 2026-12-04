@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, KeyRound, X } from 'lucide-react';
 import { TEMP_PASS_DURATIONS, type TempPassDuration } from '@contabcore/shared';
+import { useBackdropClose } from '../../components/useBackdropClose';
 import { formatVaultPortalLabel } from '../../services/ui-labels';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 
@@ -40,6 +41,7 @@ export function TempPassRequestModal({
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onCancel, !submitting);
 
   const occlusionRef = useRef(occlusion);
   occlusionRef.current = occlusion;
@@ -105,7 +107,10 @@ export function TempPassRequestModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+    >
       <div
         role="dialog"
         aria-modal="true"

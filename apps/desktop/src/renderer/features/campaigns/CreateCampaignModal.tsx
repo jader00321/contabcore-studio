@@ -1,13 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CAMPAIGN_TYPES,
   SUNAT_SCHEDULE_TYPES,
   type CampaignType,
   type SunatScheduleType,
 } from '@contabcore/shared';
+import { ModalDraftFooter } from '../../components/ModalDraftFooter';
+import { useBackdropClose } from '../../components/useBackdropClose';
+import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import type { CampaignUniversePreviewDto } from '../../services/operations-types';
 import { formatPeriodYmLabel, formatSunatScheduleTypeLabel } from '../../services/ui-labels';
 import { CAMPAIGN_TYPE_LABELS } from './CampaignSelectorHeader';
+
+const MODAL_ID = 'create-campaign';
 
 export interface CreateCampaignModalProps {
   periodYm: string;
@@ -20,7 +25,7 @@ export interface CreateCampaignModalProps {
     campaignType: CampaignType;
     periodYm: string;
     scheduleType: SunatScheduleType;
-  }) => void;
+  }) => Promise<boolean | void> | void;
   onCancel: () => void;
 }
 
@@ -34,23 +39,67 @@ export function CreateCampaignModal({
   onConfirm,
   onCancel,
 }: CreateCampaignModalProps) {
-  const [campaignType, setCampaignType] = useState<CampaignType>('PDT_621_SIRE');
-  const [name, setName] = useState(`${CAMPAIGN_TYPE_LABELS.PDT_621_SIRE} ${periodYm}`);
-  const [scheduleType, setScheduleType] = useState<SunatScheduleType>('GENERAL');
+  const defaultName = `${CAMPAIGN_TYPE_LABELS.PDT_621_SIRE} ${periodYm}`;
+  const initialDraft = useRef(
+    useModalDraftStore.getState().getDraft<{
+      campaignType?: CampaignType;
+      name?: string;
+      scheduleType?: SunatScheduleType;
+    }>(MODAL_ID),
+  ).current;
+  const [campaignType, setCampaignType] = useState<CampaignType>(
+    initialDraft?.campaignType ?? 'PDT_621_SIRE',
+  );
+  const [name, setName] = useState(initialDraft?.name ?? defaultName);
+  const [scheduleType, setScheduleType] = useState<SunatScheduleType>(
+    initialDraft?.scheduleType ?? 'GENERAL',
+  );
+  const backdropProps = useBackdropClose(onCancel, !busy);
 
-  const handleSubmit = (e: FormEvent) => {
+  useEffect(() => {
+    useModalDraftStore.getState().markModalOpen(MODAL_ID);
+    return () => useModalDraftStore.getState().markModalClosed(MODAL_ID);
+  }, []);
+
+  const syncDraft = (nextType: CampaignType, nextName: string, nextSchedule: SunatScheduleType) => {
+    if (nextType === 'PDT_621_SIRE' && nextName === defaultName && nextSchedule === 'GENERAL') {
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
+    } else {
+      useModalDraftStore.getState().saveDraft(MODAL_ID, {
+        campaignType: nextType,
+        name: nextName,
+        scheduleType: nextSchedule,
+      });
+    }
+  };
+
+  const handleClearForm = () => {
+    setCampaignType('PDT_621_SIRE');
+    setName(defaultName);
+    setScheduleType('GENERAL');
+    onChangeCampaignType?.('PDT_621_SIRE');
+    useModalDraftStore.getState().clearDraft(MODAL_ID);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    onConfirm({ name: name.trim(), campaignType, periodYm, scheduleType });
+    const result = await onConfirm({ name: name.trim(), campaignType, periodYm, scheduleType });
+    if (result !== false) {
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+    >
       <form
         role="dialog"
         aria-modal="true"
         data-testid="campaigns-create-modal"
-        onSubmit={handleSubmit}
+        onSubmit={(e) => void handleSubmit(e)}
         className="animate-modal-enter w-full max-w-md space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-xl"
       >
         <h3 className="text-sm font-bold text-slate-900">
@@ -63,8 +112,10 @@ export function CreateCampaignModal({
             value={campaignType}
             onChange={(e) => {
               const t = e.target.value as CampaignType;
+              const nextName = `${CAMPAIGN_TYPE_LABELS[t]} ${periodYm}`;
               setCampaignType(t);
-              setName(`${CAMPAIGN_TYPE_LABELS[t]} ${periodYm}`);
+              setName(nextName);
+              syncDraft(t, nextName, scheduleType);
               onChangeCampaignType?.(t);
             }}
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
@@ -82,7 +133,10 @@ export function CreateCampaignModal({
             type="text"
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              syncDraft(campaignType, e.target.value, scheduleType);
+            }}
             className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5"
           />
         </label>
@@ -91,7 +145,11 @@ export function CreateCampaignModal({
           <select
             data-testid="create-campaign-schedule-select"
             value={scheduleType}
-            onChange={(e) => setScheduleType(e.target.value as SunatScheduleType)}
+            onChange={(e) => {
+              const next = e.target.value as SunatScheduleType;
+              setScheduleType(next);
+              syncDraft(campaignType, name, next);
+            }}
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
           >
             {SUNAT_SCHEDULE_TYPES.map((st) => (
@@ -130,7 +188,8 @@ export function CreateCampaignModal({
             </span>
           )}
         </div>
-        <div className="flex justify-end gap-2 pt-2">
+        <ModalDraftFooter onClear={handleClearForm} disabled={busy} />
+        <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"
             onClick={onCancel}

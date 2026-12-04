@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bell, DownloadCloud, RefreshCw, Settings, X } from 'lucide-react';
+import { useActivePopoverStore } from '../../hooks/useActivePopoverStore';
 import type { AvailableUpdateInfo, UiNotificationItem } from '../../hooks/useAuthSessionStore';
 import { getMutationGuardProps, type UiTransportMode } from '../../services/contingency-guard';
+import { useOptionalOverlayOcclusion } from './OverlayOcclusionProvider';
+
+export const NOTIFICATION_POPOVER_ID = 'notification-popover';
 
 export type NotificationTabId = 'urgent' | 'operational' | 'system';
 
@@ -40,6 +44,46 @@ export function NotificationPopover({
 }: NotificationPopoverProps) {
   const [activeTab, setActiveTab] = useState<NotificationTabId>('urgent');
   const [installingUpdate, setInstallingUpdate] = useState(false);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const occlusion = useOptionalOverlayOcclusion();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    const store = useActivePopoverStore.getState();
+    if (store.activePopoverId !== NOTIFICATION_POPOVER_ID) {
+      store.openPopover(NOTIFICATION_POPOVER_ID);
+    }
+    const unsub = useActivePopoverStore.subscribe((state, prev) => {
+      if (
+        prev.activePopoverId === NOTIFICATION_POPOVER_ID &&
+        state.activePopoverId !== NOTIFICATION_POPOVER_ID
+      ) {
+        onCloseRef.current();
+      }
+    });
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target && popoverRef.current?.contains(target)) return;
+      if (target?.closest?.('[data-testid="topbar-notifications-btn"]')) return;
+      useActivePopoverStore.getState().closePopover(NOTIFICATION_POPOVER_ID);
+      onCloseRef.current();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!occlusion && e.key === 'Escape') {
+        useActivePopoverStore.getState().closePopover(NOTIFICATION_POPOVER_ID);
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      unsub();
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [occlusion, open]);
 
   if (!open) return null;
 
@@ -61,10 +105,11 @@ export function NotificationPopover({
 
   return (
     <div
+      ref={popoverRef}
       role="dialog"
       aria-label="Centro de Notificaciones"
       data-testid="notification-popover"
-      className="absolute right-0 mt-2 w-96 rounded-xl border border-slate-300 bg-white p-3 shadow-lg"
+      className="animate-popover-enter absolute right-0 mt-2 w-96 rounded-xl border border-slate-300 bg-white p-3 shadow-lg"
     >
       <div className="mb-2 flex items-center justify-between border-b border-slate-200 pb-2">
         <span className="text-xs font-bold text-slate-900">Centro de Notificaciones</span>

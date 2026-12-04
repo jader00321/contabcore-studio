@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import {
   Bell,
   BriefcaseBusiness,
@@ -18,6 +19,7 @@ import {
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { UserRole } from '@contabcore/shared';
+import { useActivePopoverStore } from '../../hooks/useActivePopoverStore';
 import type {
   AuthSessionState,
   AvailableUpdateInfo,
@@ -26,6 +28,9 @@ import type {
 import { isOfflineReadOnly } from '../../services/contingency-guard';
 import { formatUserRoleLabel } from '../../services/ui-labels';
 import { NotificationPopover } from './NotificationPopover';
+import { useOptionalOverlayOcclusion } from './OverlayOcclusionProvider';
+
+export const SERVER_POPOVER_ID = 'server-popover';
 
 const ROLE_META: Record<UserRole, { cls: string; Icon: typeof Crown }> = {
   SUPERADMIN: { cls: 'bg-brand-soft text-brand-text border-brand-border', Icon: Crown },
@@ -61,6 +66,46 @@ export interface TopBarProps {
 
 /** Barra superior persistente con Marca Blanca, buscador Ctrl+K, transporte vivo y boton servidor 1-clic. */
 export function TopBar(p: TopBarProps) {
+  const serverWrapRef = useRef<HTMLDivElement | null>(null);
+  const occlusion = useOptionalOverlayOcclusion();
+  const onCloseServerRef = useRef(p.onCloseServerPopover);
+  onCloseServerRef.current = p.onCloseServerPopover;
+
+  useEffect(() => {
+    if (!p.serverPopoverOpen) return;
+    const store = useActivePopoverStore.getState();
+    if (store.activePopoverId !== SERVER_POPOVER_ID) {
+      store.openPopover(SERVER_POPOVER_ID);
+    }
+    const unsub = useActivePopoverStore.subscribe((state, prev) => {
+      if (
+        prev.activePopoverId === SERVER_POPOVER_ID &&
+        state.activePopoverId !== SERVER_POPOVER_ID
+      ) {
+        onCloseServerRef.current();
+      }
+    });
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && serverWrapRef.current?.contains(target)) return;
+      useActivePopoverStore.getState().closePopover(SERVER_POPOVER_ID);
+      onCloseServerRef.current();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!occlusion && e.key === 'Escape') {
+        useActivePopoverStore.getState().closePopover(SERVER_POPOVER_ID);
+        onCloseServerRef.current();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      unsub();
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [occlusion, p.serverPopoverOpen]);
+
   const brand =
     p.bootstrap.studioSettingsPublic?.commercialBrand ||
     p.bootstrap.studioSettingsPublic?.studioName ||
@@ -133,7 +178,7 @@ export function TopBar(p: TopBarProps) {
           )}
         </div>
         {p.bootstrap.nodeRole === 'SERVER_MAIN' && (
-          <div className="relative">
+          <div ref={serverWrapRef} className="relative">
             <button
               type="button"
               data-testid="topbar-server-1click-btn"
@@ -151,7 +196,7 @@ export function TopBar(p: TopBarProps) {
                 role="dialog"
                 aria-label="Control Rápido del Servidor"
                 data-testid="topbar-server-popover"
-                className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-300 bg-white p-4 shadow-lg"
+                className="animate-popover-enter absolute right-0 mt-2 w-72 rounded-xl border border-slate-300 bg-white p-4 shadow-lg"
               >
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900">

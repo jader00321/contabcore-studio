@@ -4,6 +4,7 @@ import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
 import type { ClientLifecycleStatus, TaxRegime, UserRole } from '@contabcore/shared';
 import type { UiTransportMode } from '../services/contingency-guard';
+import { useModalDraftStore } from './useModalDraftStore';
 
 export type AppRouteId =
   | 'board'
@@ -144,42 +145,55 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
     })),
 
   setSessionUser: (user) =>
-    set((s) => ({
-      currentUser: user,
-      requiresLogin: user ? false : s.requiresLogin,
-      activeRoute: DEFAULT_ROUTE_FOR_ROLE(user?.role),
-      isPinLocked: false,
-      failedPinAttempts: 0,
-      pinLockRequiresPassword: false,
-    })),
+    set((s) => {
+      if (!user || (s.currentUser !== null && s.currentUser.id !== user.id)) {
+        useModalDraftStore.getState().clearAllDrafts();
+      }
+      return {
+        currentUser: user,
+        requiresLogin: user ? false : s.requiresLogin,
+        activeRoute: DEFAULT_ROUTE_FOR_ROLE(user?.role),
+        isPinLocked: false,
+        failedPinAttempts: 0,
+        pinLockRequiresPassword: false,
+      };
+    }),
 
   completeAuthenticatedSession: ({ user, bootstrap }) =>
-    set((s) => ({
-      bootstrap,
-      currentUser: user,
-      requiresLogin: false,
-      studioHydrated: Boolean(bootstrap.studioSettingsPublic) || s.studioHydrated,
-      serverState: bootstrap.serverState,
-      serverError: bootstrap.serverError ?? null,
-      serverPort: bootstrap.serverPort,
-      connectedClientsCount: bootstrap.connectedClientsCount ?? s.connectedClientsCount,
-      transportMode: bootstrap.transportMode,
-      activeRoute: DEFAULT_ROUTE_FOR_ROLE(user.role),
-      isPinLocked: false,
-      failedPinAttempts: 0,
-      pinLockRequiresPassword: false,
-    })),
+    set((s) => {
+      if (s.currentUser !== null && s.currentUser.id !== user.id) {
+        useModalDraftStore.getState().clearAllDrafts();
+      }
+      return {
+        bootstrap,
+        currentUser: user,
+        requiresLogin: false,
+        studioHydrated: Boolean(bootstrap.studioSettingsPublic) || s.studioHydrated,
+        serverState: bootstrap.serverState,
+        serverError: bootstrap.serverError ?? null,
+        serverPort: bootstrap.serverPort,
+        connectedClientsCount: bootstrap.connectedClientsCount ?? s.connectedClientsCount,
+        transportMode: bootstrap.transportMode,
+        activeRoute: DEFAULT_ROUTE_FOR_ROLE(user.role),
+        isPinLocked: false,
+        failedPinAttempts: 0,
+        pinLockRequiresPassword: false,
+      };
+    }),
 
   clearAuthenticatedSession: (requiresLogin = true) =>
-    set((s) => ({
-      currentUser: null,
-      requiresLogin,
-      isPinLocked: false,
-      failedPinAttempts: 0,
-      pinLockRequiresPassword: false,
-      activeRoute: 'board',
-      bootstrap: s.bootstrap ? { ...s.bootstrap, requiresLogin } : null,
-    })),
+    set((s) => {
+      useModalDraftStore.getState().clearAllDrafts();
+      return {
+        currentUser: null,
+        requiresLogin,
+        isPinLocked: false,
+        failedPinAttempts: 0,
+        pinLockRequiresPassword: false,
+        activeRoute: 'board',
+        bootstrap: s.bootstrap ? { ...s.bootstrap, requiresLogin } : null,
+      };
+    }),
 
   syncStudioIdentity: (settings, license) =>
     set((s) => ({
@@ -230,7 +244,8 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
   setQuickSearchClients: (quickSearchClients) => set({ quickSearchClients }),
   setAvailableUpdate: (availableUpdate) => set({ availableUpdate }),
   setPortalsConfigVersion: (portalsConfigVersion) => set({ portalsConfigVersion }),
-  resetSessionState: () =>
+  resetSessionState: () => {
+    useModalDraftStore.getState().clearAllDrafts();
     set({
       currentUser: null,
       requiresLogin: false,
@@ -247,5 +262,6 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
       quickSearchClients: [],
       availableUpdate: null,
       portalsConfigVersion: null,
-    }),
+    });
+  },
 }));

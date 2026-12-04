@@ -8,7 +8,9 @@ import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import { App } from '../../apps/desktop/src/renderer/App';
 import { Step3ColumnsTemplates } from '../../apps/desktop/src/renderer/features/importer/Step3ColumnsTemplates';
+import { useActivePopoverStore } from '../../apps/desktop/src/renderer/hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useModalDraftStore } from '../../apps/desktop/src/renderer/hooks/useModalDraftStore';
 import {
   createEmptyClient360Bundle,
   useWorkspaceStore,
@@ -130,11 +132,15 @@ function seedClientWithDetail(ruc: string) {
 
 describe('UAT-08B Bloque B y C: Ficha 360 Pulida, Clave SOL en Alta y Desplegables Claros', () => {
   beforeEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     useAuthSessionStore.getState().resetSessionState();
     useAuthSessionStore.setState({ bootstrap: null });
     useWorkspaceStore.getState().resetWorkspaceState();
   });
   afterEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
     cleanup();
     vi.restoreAllMocks();
   });

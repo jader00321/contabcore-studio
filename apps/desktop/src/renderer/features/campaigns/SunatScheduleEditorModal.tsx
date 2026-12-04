@@ -6,6 +6,9 @@ import {
   type SunatScheduleType,
   type UpsertSunatScheduleEntry,
 } from '@contabcore/shared';
+import { ModalDraftFooter } from '../../components/ModalDraftFooter';
+import { useBackdropClose } from '../../components/useBackdropClose';
+import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { formatSunatScheduleTypeLabel } from '../../services/ui-labels';
 import {
@@ -15,6 +18,8 @@ import {
   validateScheduleCells,
 } from './campaigns-helpers';
 import { ScheduleCsvPanel } from './ScheduleCsvPanel';
+
+const MODAL_ID = 'sunat-schedule';
 
 export interface SunatScheduleEditorModalProps {
   fiscalYear: number;
@@ -44,12 +49,56 @@ export function SunatScheduleEditorModal({
   onImportCsv,
   onClose,
 }: SunatScheduleEditorModalProps) {
-  const [cells, setCells] = useState<Record<string, string>>({});
+  const contextKey = `${fiscalYear}:${scheduleType}`;
+  const baselineCells = useMemo(
+    () => buildScheduleGridMap(schedules, fiscalYear, scheduleType),
+    [fiscalYear, scheduleType, schedules],
+  );
+  const [cells, setCells] = useState<Record<string, string>>(baselineCells);
+  const [csvText, setCsvText] = useState('');
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, !saving);
 
   useEffect(() => {
-    setCells(buildScheduleGridMap(schedules, fiscalYear, scheduleType));
-  }, [fiscalYear, scheduleType, schedules]);
+    useModalDraftStore.getState().markModalOpen(MODAL_ID, contextKey);
+    return () => useModalDraftStore.getState().markModalClosed(MODAL_ID);
+  }, [contextKey]);
+
+  useEffect(() => {
+    const saved = useModalDraftStore
+      .getState()
+      .getDraft<{ cells?: Record<string, string>; csvText?: string }>(MODAL_ID, contextKey);
+    setCells(saved?.cells ? { ...baselineCells, ...saved.cells } : baselineCells);
+    setCsvText(saved?.csvText ?? '');
+  }, [baselineCells, contextKey]);
+
+  const syncDraft = (nextCells: Record<string, string>, nextCsv: string) => {
+    const changed: Record<string, string> = {};
+    for (const key of new Set([...Object.keys(baselineCells), ...Object.keys(nextCells)])) {
+      const val = nextCells[key] ?? '';
+      if (val !== (baselineCells[key] ?? '')) changed[key] = val;
+    }
+    const hasCells = Object.keys(changed).length > 0;
+    const hasCsv = nextCsv.length > 0;
+    if (!hasCells && !hasCsv) {
+      useModalDraftStore.getState().clearDraft(MODAL_ID);
+    } else {
+      useModalDraftStore
+        .getState()
+        .saveDraft(
+          MODAL_ID,
+          { ...(hasCells ? { cells: changed } : {}), ...(hasCsv ? { csvText: nextCsv } : {}) },
+          contextKey,
+        );
+    }
+  };
+
+  const handleClearForm = () => {
+    setCells(baselineCells);
+    setCsvText('');
+    setStatusNote(null);
+    useModalDraftStore.getState().clearDraft(MODAL_ID);
+  };
 
   const { invalidKeys, validEntries } = useMemo(
     () => validateScheduleCells(cells, fiscalYear, scheduleType),
@@ -61,16 +110,20 @@ export function SunatScheduleEditorModal({
     if (invalidKeys.size > 0 || validEntries.length === 0) return;
     setStatusNote(null);
     await onSaveBulk(validEntries);
+    syncDraft(baselineCells, csvText);
     setStatusNote(`Guardados ${validEntries.length} vencimientos (${fiscalYear} ${scheduleType}).`);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+    >
       <div
         role="dialog"
         aria-modal="true"
         data-testid="sunat-schedule-editor-modal"
-        className="flex max-h-[90vh] w-full max-w-6xl flex-col rounded-xl border border-slate-300 bg-white p-5 shadow-2xl"
+        className="animate-modal-enter flex max-h-[90vh] w-full max-w-6xl flex-col rounded-xl border border-slate-300 bg-white p-5 shadow-2xl"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2">
@@ -176,7 +229,11 @@ export function SunatScheduleEditorModal({
                               disabled={loading || mutGuard.disabled}
                               value={cells[k] ?? ''}
                               placeholder="AAAA-MM-DD"
-                              onChange={(e) => setCells((p) => ({ ...p, [k]: e.target.value }))}
+                              onChange={(e) => {
+                                const next = { ...cells, [k]: e.target.value };
+                                setCells(next);
+                                syncDraft(next, csvText);
+                              }}
                               className={`tabular-fiscal w-[96px] rounded border px-1.5 py-1 font-mono text-[11px] ${
                                 bad
                                   ? 'border-red-600 bg-red-50 text-red-900'
@@ -199,32 +256,44 @@ export function SunatScheduleEditorModal({
             disabled={mutGuard.disabled}
             saving={saving}
             disabledTitle={mutGuard.title}
+            csvText={csvText}
+            onCsvTextChange={(nextCsv) => {
+              setCsvText(nextCsv);
+              syncDraft(cells, nextCsv);
+            }}
             onImportCsv={onImportCsv}
-            onImported={() => setStatusNote(`CSV anual ${fiscalYear} importado correctamente.`)}
+            onImported={() => {
+              setCsvText('');
+              syncDraft(cells, '');
+              setStatusNote(`CSV anual ${fiscalYear} importado correctamente.`);
+            }}
           />
         </div>
 
-        <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-200 pt-3 text-xs">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700"
-          >
-            Cerrar
-          </button>
-          <button
-            type="button"
-            data-testid="schedule-save-bulk-btn"
-            disabled={
-              mutGuard.disabled || saving || invalidKeys.size > 0 || validEntries.length === 0
-            }
-            title={mutGuard.title}
-            onClick={() => void handleBulkSave()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
-          >
-            <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>{saving ? 'Guardando...' : 'Guardar Cronograma'}</span>
-          </button>
+        <div className="mt-3 space-y-2.5 text-xs">
+          <ModalDraftFooter onClear={handleClearForm} disabled={saving} />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700"
+            >
+              Cerrar
+            </button>
+            <button
+              type="button"
+              data-testid="schedule-save-bulk-btn"
+              disabled={
+                mutGuard.disabled || saving || invalidKeys.size > 0 || validEntries.length === 0
+              }
+              title={mutGuard.title}
+              onClick={() => void handleBulkSave()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>{saving ? 'Guardando...' : 'Guardar Cronograma'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

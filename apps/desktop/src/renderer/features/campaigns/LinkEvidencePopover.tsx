@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, FolderDown, MinusCircle, X } from 'lucide-react';
 import type { CampaignItemDto, UserRole } from '@contabcore/shared';
+import { useBackdropClose } from '../../components/useBackdropClose';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { ClientDownloadListItemDto } from '../../services/operations-bridge';
 
@@ -42,6 +43,7 @@ export function LinkEvidencePopover({
 
   const isAdmin = userRole === 'SUPERADMIN' || userRole === 'OPERATIONAL_ADMIN';
   const guard = getMutationGuardProps(isContingencyOffline, 'Guardar y marcar Presentado');
+  const backdropProps = useBackdropClose(onClose, !saving);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -53,12 +55,15 @@ export function LinkEvidencePopover({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div
+      {...backdropProps}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+    >
       <div
         role="dialog"
         aria-modal="true"
         data-testid="campaign-link-evidence-popover"
-        className="w-full max-w-lg rounded-xl border border-slate-300 bg-white p-5 shadow-xl"
+        className="animate-popover-enter w-full max-w-lg rounded-xl border border-slate-300 bg-white p-5 shadow-xl"
       >
         <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
           <div>

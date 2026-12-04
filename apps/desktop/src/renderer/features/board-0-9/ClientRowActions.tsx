@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import {
   ChevronDown,
   ExternalLink,
@@ -12,6 +12,7 @@ import {
   type OfficialPortalCode,
   type UserRole,
 } from '@contabcore/shared';
+import { useActivePopoverStore } from '../../hooks/useActivePopoverStore';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getDefaultPortalForClient } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
@@ -88,7 +89,34 @@ export function ClientRowActions({
   onReportRejectedKey,
   onAssignRuc,
 }: ClientRowActionsProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const reactId = useId();
+  const popoverId = `row-portals-menu:${client.id}:${reactId}`;
+  const menuOpen = useActivePopoverStore((s) => s.activePopoverId === popoverId);
+  const togglePopover = useActivePopoverStore((s) => s.togglePopover);
+  const closePopover = useActivePopoverStore((s) => s.closePopover);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => () => useActivePopoverStore.getState().closePopover(popoverId), [popoverId]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePopover(popoverId);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && !menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) {
+        closePopover(popoverId);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [closePopover, menuOpen, popoverId]);
   const keyRejected =
     client.sunatSolHealth === 'RECHAZADA' || client.vaultHealthStatus === 'RECHAZADA';
   const hasRuc = Boolean(client.ruc && client.ruc.trim().length > 0);
@@ -181,6 +209,7 @@ export function ClientRowActions({
         </button>
 
         <button
+          ref={triggerRef}
           type="button"
           disabled={launchDisabled}
           aria-label={`Menú 18 portales para ${client.razonSocial}`}
@@ -193,7 +222,7 @@ export function ClientRowActions({
                 : undefined
           }
           data-testid={`client-portals-menu-btn-${rowSuffix}`}
-          onClick={() => setMenuOpen((prev) => !prev)}
+          onClick={() => togglePopover(popoverId)}
           className="border-l border-slate-300 px-1 py-0.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-400"
         >
           <ChevronDown className="h-3 w-3" strokeWidth={1.75} />
@@ -213,9 +242,10 @@ export function ClientRowActions({
 
       {menuOpen && (
         <div
+          ref={menuRef}
           role="menu"
           aria-label={`Portales para ${client.razonSocial}`}
-          className="absolute right-0 top-7 z-30 max-h-72 w-72 overflow-y-auto rounded-lg border border-slate-300 bg-white p-1.5 text-left shadow-xl"
+          className="animate-popover-enter absolute right-0 top-7 z-30 max-h-72 w-72 overflow-y-auto rounded-lg border border-slate-300 bg-white p-1.5 text-left shadow-xl"
         >
           {PORTAL_MENU_SECTIONS.map((section) => {
             const sectionPortals = OFFICIAL_PORTALS_CATALOG.filter((portal) =>
@@ -243,7 +273,7 @@ export function ClientRowActions({
                         <button
                           type="button"
                           onClick={() => {
-                            setMenuOpen(false);
+                            closePopover(popoverId);
                             onLaunchPortal(client, portal.portalCode, 'RNP_OSCE');
                           }}
                           className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-soft"
@@ -253,7 +283,7 @@ export function ClientRowActions({
                         <button
                           type="button"
                           onClick={() => {
-                            setMenuOpen(false);
+                            closePopover(popoverId);
                             onLaunchPortal(client, portal.portalCode, 'SENCICO');
                           }}
                           className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 hover:bg-teal-50"
@@ -268,7 +298,7 @@ export function ClientRowActions({
                       type="button"
                       role="menuitem"
                       onClick={() => {
-                        setMenuOpen(false);
+                        closePopover(popoverId);
                         onLaunchPortal(client, portal.portalCode);
                       }}
                       className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] text-slate-800 hover:bg-brand-soft"

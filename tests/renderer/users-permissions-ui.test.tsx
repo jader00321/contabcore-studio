@@ -6,6 +6,8 @@ import userEvent from '@testing-library/user-event';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import { AdminCenterCoordinator } from '../../apps/desktop/src/renderer/features/admin/AdminCenterCoordinator';
 import { OverlayOcclusionProvider } from '../../apps/desktop/src/renderer/features/shell/OverlayOcclusionProvider';
+import { useActivePopoverStore } from '../../apps/desktop/src/renderer/hooks/useActivePopoverStore';
+import { useModalDraftStore } from '../../apps/desktop/src/renderer/hooks/useModalDraftStore';
 import {
   createAdminBridge,
   type AdminBridgeApi,
@@ -148,8 +150,16 @@ function buildHarness(options?: { offline?: boolean; overrides?: Partial<AdminBr
 }
 
 describe('UAT-04B UI Usuarios, Guia Roles en Espanol e Inspector/Editor Modal', () => {
-  beforeEach(() => vi.restoreAllMocks());
-  afterEach(() => cleanup());
+  beforeEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
+    vi.restoreAllMocks();
+  });
+  afterEach(() => {
+    useActivePopoverStore.getState().closePopover();
+    useModalDraftStore.getState().clearAllDrafts();
+    cleanup();
+  });
 
   it('muestra selectores/listado 100% en espanol, auto-ajusta 5 roles, bloquea prohibitivos y valida editable incompatible', async () => {
     const user = userEvent.setup();
