@@ -257,8 +257,14 @@ export function MultiSessionCoordinator({
 
   const handleOpenFolder = async () => {
     if (!activeTab) return;
-    const folder = await bridge.openClientFolder({ clientId: activeTab.clientId });
-    if (folder) setFeedbackMsg(`Carpeta abierta: ${folder}`);
+    try {
+      const folder = await bridge.openClientFolder({ clientId: activeTab.clientId });
+      if (folder) setFeedbackMsg(`Carpeta abierta: ${folder}`);
+    } catch (err) {
+      updatePortalTab(activeTab.id, {
+        errorMessage: formatUiErrorMessage(err, 'No se pudo abrir la carpeta del contribuyente.'),
+      });
+    }
   };
 
   const handleModalSubmit = (e: FormEvent) => {
@@ -323,6 +329,8 @@ export function MultiSessionCoordinator({
           <PortalContextBanner
             tab={activeTab}
             onReportRejectedKey={() => openRailModal('issue')}
+            onReinject={() => void handleReinject()}
+            reinjectDisabled={isContingencyOffline && currentUser.role === 'ACCOUNTANT_WORKER'}
             onOpenVault360={
               onOpenClient360 && currentUser.role !== 'TECH_SUPPORT'
                 ? () => onOpenClient360(activeTab.clientId)

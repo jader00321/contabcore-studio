@@ -6,10 +6,12 @@ import {
   buildDomProbeScript,
   executeBlindAutoLogin,
   selectTargetFrame,
+  waitForPortalDomReady,
   type WebFrameLike,
 } from '../../apps/desktop/src/main/security/blind-login-injector';
 import { resolveWebmailLaunchConfig } from '../../apps/desktop/src/main/security/webmail-resolver';
 import { createPinnedHttpsAgent } from '../../apps/desktop/src/main/security/tls-pinning-agent';
+import { seedInitialCatalogs } from '../../apps/desktop/src/server/db/portal-seed';
 import { createEmbeddedServer, type EmbeddedServerHandle } from '../../apps/desktop/src/server';
 import { verifyPortalsConfigSignature } from '../../apps/desktop/src/server/portals/default-portals-config';
 import { createTempWorkspace, type TempWorkspaceHandle } from '../helpers/temp-workspace';
@@ -405,5 +407,113 @@ describe('F1-S5 Blind Auto-Login Payload, Ed25519 Manifest, RBAC y Cross-Origin 
     });
     expect(probeCode).toContain('aria-hidden');
     expect(probeCode).toContain('rejRx');
+  });
+
+  it('migra portales 2026.12.02.1 -> 2026.12.05.1 con URLs OAuth2, soporta SUNAT_DNI, waitForPortalDomReady y evita falso OK', async () => {
+    const { server, info, call, workerToken, cAssigned } = await setupEnv();
+    server.db
+      .prepare(
+        "UPDATE portal_definitions SET launch_url = 'https://api-seguridad.sunat.gob.pe/v1/clientessol/x/oauth2/loginMenuSol', config_version = '2026.12.02.1' WHERE portal_code = 'SUNAT_SOL_BUZON'",
+      )
+      .run();
+    seedInitialCatalogs(server.db);
+
+    const cfgRes = await call('GET', '/api/v1/portals/config', undefined, workerToken);
+    expect(cfgRes.status).toBe(200);
+    const manifest = cfgRes.data as unknown as PortalsConfigManifest;
+    expect(verifyPortalsConfigSignature(manifest, info.serverIdentityPubPem)).toBe(true);
+    const rowVer = server.db
+      .prepare(
+        "SELECT config_version, launch_url FROM portal_definitions WHERE portal_code = 'SUNAT_SOL_BUZON'",
+      )
+      .get() as { config_version: string; launch_url: string };
+    expect(rowVer.config_version).toBe('2026.12.05.1');
+    expect(rowVer.launch_url).toBe(
+      'https://e-menu.sunat.gob.pe/cl-ti-itmenu/MenuInternet.htm?pestana=*&agrupa=*',
+    );
+
+    const byCode = new Map(manifest.portals.map((p) => [p.portalCode, p]));
+    expect(byCode.get('SUNAT_SOL_BUZON')?.allowedDomains).toContain('*.sunat.gob.pe');
+    expect(byCode.get('SUNAT_NP_DECLARA_FACIL')?.launchUrl).toBe(
+      'https://e-renta.sunat.gob.pe/loader/recaudaciontributaria/declaracionpago/formularios',
+    );
+    expect(byCode.get('SUNAT_NP_RENTA_ANUAL')?.launchUrl).toBe('https://renta.sunat.gob.pe/');
+
+    const dniScripts: string[] = [];
+    const dniBuf = Buffer.from('ClaveDni4ta#1', 'utf8');
+    const dniRes = await executeBlindAutoLogin({
+      viewId: 'v-dni',
+      webContents: {
+        mainFrame: {
+          url: 'https://api-seguridad.sunat.gob.pe/oauth2/loginMenuSol?originalUrl=x',
+          executeJavaScript: async (c) => {
+            dniScripts.push(c);
+            return c.includes('captchaSel')
+              ? { isLoggedIn: false, captchaSel: null, errorText: null }
+              : true;
+          },
+        },
+      },
+      manifest,
+      serverIdentityPubPem: info.serverIdentityPubPem,
+      payload: {
+        clientId: cAssigned,
+        ruc: '10401234561',
+        dniTitular: '40123456',
+        portalCode: 'SUNAT_SOL_BUZON',
+        resolvedVaultCode: 'SUNAT_DNI',
+        vaultEntryId: 've-dni',
+        usernamePlain: null,
+        secretBuffer: dniBuf,
+      },
+    });
+    expect(dniRes.status).toBe('AUTHENTICATED');
+    expect(dniBuf.every((b) => b === 0)).toBe(true);
+    expect(dniScripts.some((s) => s.includes('#btnPorDni'))).toBe(true);
+    expect(dniScripts.some((s) => s.includes('40123456'))).toBe(true);
+    expect(dniScripts.some((s) => s.includes('#txtRuc'))).toBe(false);
+
+    const healthSpy = vi.fn();
+    const blankRes = await executeBlindAutoLogin({
+      viewId: 'v-blank',
+      webContents: {
+        mainFrame: {
+          url: 'https://api-seguridad.sunat.gob.pe/',
+          executeJavaScript: async (c) =>
+            c.includes('captchaSel')
+              ? { isLoggedIn: false, captchaSel: null, errorText: null }
+              : false,
+        },
+      },
+      manifest,
+      serverIdentityPubPem: info.serverIdentityPubPem,
+      onHealthUpdate: healthSpy,
+      payload: {
+        clientId: cAssigned,
+        ruc: '10038885010',
+        portalCode: 'SUNAT_SOL_BUZON',
+        vaultEntryId: 've-sol',
+        usernamePlain: 'USER',
+        secretBuffer: Buffer.from('Secret#1'),
+      },
+    });
+    expect(blankRes.status).toBe('FAILED');
+    expect(blankRes.code).toBe('LOGIN_FORM_NOT_FOUND');
+    expect(healthSpy).not.toHaveBeenCalled();
+
+    let ticks = 0;
+    const ready = await waitForPortalDomReady(
+      {
+        mainFrame: {
+          url: 'https://api-seguridad.sunat.gob.pe/oauth2/loginMenuSol?state=1',
+          executeJavaScript: async () => ++ticks >= 2,
+          framesInSubtree: [],
+        },
+      },
+      byCode.get('SUNAT_SOL_BUZON')!,
+      { pollIntervalMs: 5, timeoutMs: 200 },
+    );
+    expect(ready).toBe(true);
+    expect(ticks).toBe(2);
   });
 });

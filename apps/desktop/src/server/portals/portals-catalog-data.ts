@@ -15,33 +15,71 @@ type PortalAdapterSpec = Omit<
 >;
 
 const SUNAT_SOL_DOMAINS = [
+  '*.sunat.gob.pe',
   'api-seguridad.sunat.gob.pe',
   'e-menu.sunat.gob.pe',
+  'e-renta.sunat.gob.pe',
+  'renta.sunat.gob.pe',
+  'sire.sunat.gob.pe',
+  'api-sire.sunat.gob.pe',
+  'e-planilla.sunat.gob.pe',
+  'e-factura.sunat.gob.pe',
   'ww1.sunat.gob.pe',
   'ww3.sunat.gob.pe',
+  'e-consultaruc.sunat.gob.pe',
+  'cpe.sunat.gob.pe',
 ];
 
-const SUNAT_SOL_LOGIN_URL =
-  'https://api-seguridad.sunat.gob.pe/v1/clientessol/4f3b88b3-d9d6-402a-b85d-6a0bc85774e2/oauth2/loginMenuSol';
+const SUNAT_MENU_INTERNET_URL =
+  'https://e-menu.sunat.gob.pe/cl-ti-itmenu/MenuInternet.htm?pestana=*&agrupa=*';
+const SUNAT_DECLARA_FACIL_URL =
+  'https://e-renta.sunat.gob.pe/loader/recaudaciontributaria/declaracionpago/formularios';
+const SUNAT_RENTA_ANUAL_URL = 'https://renta.sunat.gob.pe/';
 
 const SUNAT_SOL_STEPS: PortalAdapterSpec['loginSteps'] = [
-  { action: 'CLICK_IF_PRESENT', selectors: ['#btnPorRuc', "button[data-mode='ruc']"] },
+  {
+    action: 'CLICK_IF_PRESENT',
+    selectors: [
+      '#btnPorRuc',
+      'button#btnPorRuc',
+      "button[data-mode='ruc']",
+      "a[href*='loginMenuSol']",
+    ],
+  },
   {
     action: 'FILL_FIELD',
     field: 'ruc',
-    selectors: ['#txtRuc', "input[name='txtRuc']", "input[placeholder*='RUC']"],
+    selectors: [
+      '#txtRuc',
+      "input[name='txtRuc']",
+      "input[name='numRuc']",
+      "input[placeholder*='RUC']",
+    ],
   },
   {
     action: 'FILL_FIELD',
     field: 'username',
-    selectors: ['#txtUsuario', "input[name='txtUsuario']"],
+    selectors: ['#txtUsuario', "input[name='txtUsuario']", "input[name='user']"],
   },
   {
     action: 'FILL_SECRET',
     field: 'password',
-    selectors: ['#txtContrasena', "input[name='txtContrasena']", "input[type='password']"],
+    selectors: [
+      '#txtContrasena',
+      "input[name='txtContrasena']",
+      "input[name='password']",
+      "input[type='password']",
+    ],
   },
-  { action: 'SUBMIT', selectors: ['#btnAceptar', "button[type='submit']"] },
+  {
+    action: 'SUBMIT',
+    selectors: [
+      '#btnAceptar',
+      'button#btnAceptar',
+      "button[type='submit']",
+      "input[type='submit']",
+    ],
+  },
 ];
 
 const SUNAT_SOL_CAPTCHA = ['#txtCodigoCaptcha', "img[src*='captcha']"];
@@ -52,21 +90,46 @@ function buildSunatSolSpec(
   extraDomains: string[] = [],
   extraSuccessUrls: string[] = [],
   extraSuccessDom: string[] = [],
+  launchUrl = SUNAT_MENU_INTERNET_URL,
 ): PortalAdapterSpec {
   return {
-    launchUrl: SUNAT_SOL_LOGIN_URL,
+    launchUrl,
     allowedDomains: [...SUNAT_SOL_DOMAINS, ...extraDomains],
     frameTarget: {
       mode: 'ANY_MATCHING_FRAME',
-      urlContains: ['api-seguridad.sunat.gob.pe', 'e-menu.sunat.gob.pe', ...extraDomains],
+      urlContains: [
+        'api-seguridad.sunat.gob.pe',
+        'e-menu.sunat.gob.pe',
+        'e-renta.sunat.gob.pe',
+        'renta.sunat.gob.pe',
+        'sire.sunat.gob.pe',
+        'api-sire.sunat.gob.pe',
+        'e-planilla.sunat.gob.pe',
+        'ww1.sunat.gob.pe',
+        'ww3.sunat.gob.pe',
+        ...extraDomains,
+      ],
     },
     authMode: 'RUC_USER_PASS',
     loginSteps: SUNAT_SOL_STEPS,
     captchaSelectors: SUNAT_SOL_CAPTCHA,
     errorSelectors: SUNAT_SOL_ERRORS,
     successIndicator: {
-      urlContains: ['e-menu.sunat.gob.pe/cl-ti-itmenu', 'MenuInternet.htm', ...extraSuccessUrls],
-      domSelectors: ['#divUsuario', '#iframeApplication', ...extraSuccessDom],
+      urlContains: [
+        'e-menu.sunat.gob.pe/cl-ti-itmenu',
+        'MenuInternet.htm',
+        'e-renta.sunat.gob.pe/loader',
+        'api-sire.sunat.gob.pe',
+        'sire.sunat.gob.pe',
+        ...extraSuccessUrls,
+      ],
+      domSelectors: [
+        '#divUsuario',
+        '#iframeApplication',
+        '#btnSalir',
+        '.nombre-usuario',
+        ...extraSuccessDom,
+      ],
     },
     postLoginNavigation: { menuClickSequence },
   };
@@ -87,29 +150,39 @@ const PORTAL_ADAPTER_SPECS: Record<OfficialPortalCode, PortalAdapterSpec> = {
     ['e-renta.sunat.gob.pe'],
     ['e-renta.sunat.gob.pe'],
     ['.declara-facil-app'],
+    SUNAT_DECLARA_FACIL_URL,
   ),
   SUNAT_NP_SIRE: buildSunatSolSpec(
     ["li[data-module='empresas']", "a[data-submodule='sire']"],
-    ['api-sire.sunat.gob.pe'],
+    ['sire.sunat.gob.pe', 'api-sire.sunat.gob.pe'],
     ['sire'],
     ['.sire-workspace'],
+    SUNAT_MENU_INTERNET_URL,
   ),
   SUNAT_NP_RENTA_ANUAL: buildSunatSolSpec(
     ["li[data-module='renta-anual']", "a[data-submodule='f710']"],
     ['renta.sunat.gob.pe'],
     ['renta.sunat.gob.pe'],
     ['#appRentaAnual'],
+    SUNAT_RENTA_ANUAL_URL,
   ),
   SUNAT_NP_PLAME: buildSunatSolSpec(
     ["li[data-module='planilla']", "a[data-submodule='plame']"],
-    ['e-planilla.sunat.gob.pe'],
+    ['e-planilla.sunat.gob.pe', 'e-renta.sunat.gob.pe'],
     ['plame'],
     ['#appPlame'],
+    SUNAT_MENU_INTERNET_URL,
   ),
-  SUNAT_NP_LIBERACION_DETRAC: buildSunatSolSpec(["a[data-menu='detracciones-liberacion']"]),
+  SUNAT_NP_LIBERACION_DETRAC: buildSunatSolSpec(
+    ["a[data-menu='detracciones-liberacion']"],
+    [],
+    [],
+    [],
+    SUNAT_MENU_INTERNET_URL,
+  ),
   EXT_AFPNET: {
     launchUrl: 'https://www.afpnet.com.pe/',
-    allowedDomains: ['www.afpnet.com.pe', 'afpnet.com.pe'],
+    allowedDomains: ['www.afpnet.com.pe', 'afpnet.com.pe', '*.afpnet.com.pe'],
     frameTarget: { mode: 'ANY_MATCHING_FRAME', urlContains: ['afpnet.com.pe'] },
     authMode: 'RUC_USER_PASS',
     loginSteps: [
@@ -160,7 +233,13 @@ const PORTAL_ADAPTER_SPECS: Record<OfficialPortalCode, PortalAdapterSpec> = {
   },
   EXT_ONP: {
     launchUrl: 'https://onpvirtual.pe/tuzonasegura/login',
-    allowedDomains: ['onpvirtual.pe', 'www.onpvirtual.pe', 'tuzonasegura.onp.gob.pe'],
+    allowedDomains: [
+      'onpvirtual.pe',
+      'www.onpvirtual.pe',
+      'tuzonasegura.onp.gob.pe',
+      '*.onpvirtual.pe',
+      '*.onp.gob.pe',
+    ],
     frameTarget: { mode: 'MAIN_FRAME', urlContains: ['onpvirtual.pe', 'onp.gob.pe'] },
     authMode: 'DNI_PASS',
     loginSteps: [
@@ -216,6 +295,7 @@ const PORTAL_ADAPTER_SPECS: Record<OfficialPortalCode, PortalAdapterSpec> = {
   EXT_SUNAFIL: {
     launchUrl: 'https://casillaelectronica.sunafil.gob.pe/',
     allowedDomains: [
+      '*.sunafil.gob.pe',
       'casillaelectronica.sunafil.gob.pe',
       'aplicativosweb6.sunafil.gob.pe',
       'www.sunafil.gob.pe',
@@ -247,10 +327,13 @@ const PORTAL_ADAPTER_SPECS: Record<OfficialPortalCode, PortalAdapterSpec> = {
     allowedDomains: [
       'www.rnp.gob.pe',
       'rnp.gob.pe',
+      '*.rnp.gob.pe',
       'www.osce.gob.pe',
+      '*.osce.gob.pe',
       'wsaportes.sencico.gob.pe',
       'www.sencico.gob.pe',
       'sencico.gob.pe',
+      '*.sencico.gob.pe',
     ],
     frameTarget: {
       mode: 'ANY_MATCHING_FRAME',
@@ -360,7 +443,7 @@ const PORTAL_ADAPTER_SPECS: Record<OfficialPortalCode, PortalAdapterSpec> = {
   },
   PUB_CONSULTA_RUC: {
     launchUrl: 'https://e-consultaruc.sunat.gob.pe/cl-ti-itmrconsruc/FrameCriterioBusquedaWeb.jsp',
-    allowedDomains: ['e-consultaruc.sunat.gob.pe', 'ww1.sunat.gob.pe'],
+    allowedDomains: ['e-consultaruc.sunat.gob.pe', 'ww1.sunat.gob.pe', '*.sunat.gob.pe'],
     frameTarget: { mode: 'ANY_MATCHING_FRAME', urlContains: ['e-consultaruc.sunat.gob.pe'] },
     authMode: 'PUBLIC_RUC',
     loginSteps: [

@@ -7,14 +7,19 @@ import {
   type PortalWindowLike,
 } from '../../apps/desktop/src/preload/preload-portal';
 import {
+  buildCleanChromeUserAgent,
   evaluateTabMemoryPolicy,
   isAllowedPortalUrl,
+  isNeutralSunatAuthUrl,
   mapBeforeInputShortcut,
   PortalViewManager,
   resolvePartitionId,
   type ContentViewHostLike,
   type PortalViewAdapter,
 } from '../../apps/desktop/src/main/windows/portal-view-manager';
+import { registerPortalIpcHandlers } from '../../apps/desktop/src/main/ipc/portal-ipc';
+import { signPortalsManifest } from '../../apps/desktop/src/server/portals/default-portals-config';
+import { generateKeyPairSync } from 'node:crypto';
 
 describe('F1-S5 Preload Hardening, Z-Order WebContentsView, Popups, Memoria y Atajos', () => {
   it('bloquea F12/DevTools/copy/cut y revierte mutacion de input password a text via MutationObserver', () => {
@@ -336,5 +341,179 @@ describe('F1-S5 Preload Hardening, Z-Order WebContentsView, Popups, Memoria y At
     expect(() => mgr.disposeAll()).not.toThrow();
     expect(mgr.getTabSnapshot()).toHaveLength(0);
     expect(mgr.getActiveViewId()).toBeNull();
+  });
+
+  it('aplica User-Agent Chrome Windows limpio, protege will-navigate con query OAuth2, did-create-window, SSO y reinyeccion', async () => {
+    const cleanUa = buildCleanChromeUserAgent('131.0.6778.10');
+    expect(cleanUa).toContain('Chrome/131.0.0.0 Safari/537.36');
+    expect(cleanUa).not.toContain('Electron');
+    expect(cleanUa).not.toContain('ContabCoreStudio');
+    expect(isNeutralSunatAuthUrl('https://api-seguridad.sunat.gob.pe/')).toBe(true);
+    expect(
+      isNeutralSunatAuthUrl(
+        'https://api-seguridad.sunat.gob.pe/v1/clientessol/x/oauth2/loginMenuSol',
+      ),
+    ).toBe(true);
+    expect(
+      isNeutralSunatAuthUrl(
+        'https://api-seguridad.sunat.gob.pe/v1/clientessol/x/oauth2/loginMenuSol?originalUrl=https://e-menu.sunat.gob.pe&state=1',
+      ),
+    ).toBe(false);
+
+    const wcListeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const childListeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const loads: string[] = [];
+    let currentUrl = 'https://e-menu.sunat.gob.pe/cl-ti-itmenu/MenuInternet.htm';
+    let sessionUa = '';
+    let wcUa = '';
+    let childMenuVisible: boolean | null = null;
+    let childUa = '';
+    const blocked: Array<{ portalCode: string; blockedUrl: string }> = [];
+
+    const mgr = new PortalViewManager({
+      hostWindow: { contentView: { addChildView: () => {}, removeChildView: () => {} } },
+      preloadPortalPath: 'C:/app/out/preload/preload-portal.js',
+      getDownloadsRootPath: () => 'C:/Estudio',
+      onSecurityBlocked: (d) => blocked.push(d),
+      createPortalView: () => ({
+        setBounds: () => {},
+        setVisible: () => {},
+        webContents: {
+          mainFrame: {
+            url: currentUrl,
+            executeJavaScript: async (code: string) =>
+              code.includes('captchaSel')
+                ? {
+                    isLoggedIn: currentUrl.includes('MenuInternet'),
+                    captchaSel: null,
+                    errorText: null,
+                  }
+                : true,
+          },
+          loadURL: async (u: string) => {
+            loads.push(u);
+            currentUrl = u;
+          },
+          downloadURL: () => {},
+          getURL: () => currentUrl,
+          setUserAgent: (ua: string) => {
+            wcUa = ua;
+          },
+          session: {
+            clearCache: async () => {},
+            setUserAgent: (ua: string) => {
+              sessionUa = ua;
+            },
+            on: () => {},
+          },
+          setWindowOpenHandler: () => {},
+          on: (ev: string, fn: unknown) => {
+            wcListeners.set(ev, [
+              ...(wcListeners.get(ev) ?? []),
+              fn as (...args: unknown[]) => void,
+            ]);
+          },
+        } as unknown as PortalViewAdapter['webContents'],
+      }),
+    });
+
+    const ssoUrl = 'https://e-menu.sunat.gob.pe/cl-ti-itmenu/MenuInternet.htm?pestana=*&agrupa=*';
+    const tab1 = await mgr.openOrActivateTab({
+      clientId: '11111111-1111-4111-8111-111111111111',
+      ruc: '10038885010',
+      razonSocial: 'ANCAJIMA ANA',
+      portalCode: 'SUNAT_SOL_BUZON',
+      url: ssoUrl,
+      allowedDomains: ['*.sunat.gob.pe'],
+    });
+    expect(wcUa).toContain('Chrome/');
+    expect(wcUa).not.toContain('Electron');
+    expect(sessionUa).toBe(wcUa);
+
+    // Cambiar dentro de MenuInternet SSO no recarga destructivamente si sesion esta viva
+    await mgr.openOrActivateTab({
+      clientId: '11111111-1111-4111-8111-111111111111',
+      ruc: '10038885010',
+      razonSocial: 'ANCAJIMA ANA',
+      portalCode: 'SUNAT_SOL_FICHA_RUC',
+      url: ssoUrl,
+      allowedDomains: ['*.sunat.gob.pe'],
+    });
+    expect(loads).toHaveLength(1);
+
+    // will-navigate permite redirecciones OAuth2 completas y bloquea phishing
+    let allowedPrevented = false;
+    for (const fn of wcListeners.get('will-navigate') ?? []) {
+      fn(
+        { preventDefault: () => (allowedPrevented = true) },
+        'https://e-factura.sunat.gob.pe/a?originalUrl=x&state=9',
+      );
+    }
+    expect(allowedPrevented).toBe(false);
+    let phishPrevented = false;
+    for (const fn of wcListeners.get('will-navigate') ?? []) {
+      fn({ preventDefault: () => (phishPrevented = true) }, 'https://evil-sunat.example/steal');
+    }
+    expect(phishPrevented).toBe(true);
+    expect(blocked[0]?.blockedUrl).toBe('https://evil-sunat.example/steal');
+
+    // did-create-window endurece popups PDF heredando UA limpio, menu oculto y will-navigate
+    for (const fn of wcListeners.get('did-create-window') ?? []) {
+      fn({
+        setMenuBarVisibility: (v: boolean) => (childMenuVisible = v),
+        webContents: {
+          setUserAgent: (ua: string) => (childUa = ua),
+          on: (ev: string, cb: (...a: unknown[]) => void) =>
+            childListeners.set(ev, [...(childListeners.get(ev) ?? []), cb]),
+        },
+      });
+    }
+    expect(childMenuVisible).toBe(false);
+    expect(childUa).not.toContain('Electron');
+    let childBlocked = false;
+    for (const fn of childListeners.get('will-navigate') ?? []) {
+      fn({ preventDefault: () => (childBlocked = true) }, 'https://evil.example/pdf');
+    }
+    expect(childBlocked).toBe(true);
+
+    // Re-inyectar sobre raiz neutra api-seguridad recarga la launchUrl oficial antes de inyectar
+    const kp = generateKeyPairSync('ed25519', {
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    const manifest = signPortalsManifest(kp.privateKey);
+    const handlers = new Map<string, (e: never, raw: unknown) => Promise<unknown>>();
+    registerPortalIpcHandlers({
+      ipcMain: { handle: (ch, h) => handlers.set(ch, h as never) },
+      portalManager: mgr,
+      getDownloadsRootPath: () => 'C:/Estudio',
+      waitAfterSubmitMs: 0,
+      domReadyPollIntervalMs: 0,
+      domReadyTimeoutMs: 0,
+      getPortalsManifest: async () => manifest,
+      getServerIdentityPubPem: () => kp.publicKey,
+      requestInjectPayload: async () => ({
+        clientId: '11111111-1111-4111-8111-111111111111',
+        ruc: '10038885010',
+        razonSocial: 'ANCAJIMA ANA',
+        portalCode: 'SUNAT_SOL_BUZON',
+        requiresCredentials: true,
+        resolvedVaultCode: 'SUNAT_SOL',
+        vaultEntryId: 've-1',
+        usernamePlain: 'USER',
+        secretPlain: 'Clave#1',
+      }),
+    });
+    currentUrl = 'https://api-seguridad.sunat.gob.pe/';
+    await handlers.get('portal:launch-blind')!({} as never, {
+      viewId: tab1.viewId,
+      clientId: '11111111-1111-4111-8111-111111111111',
+      portalCode: 'SUNAT_SOL_BUZON',
+    });
+    currentUrl = 'https://api-seguridad.sunat.gob.pe/';
+    const loadsBeforeReinject = loads.length;
+    await handlers.get('portal:reinject-credentials')!({} as never, { viewId: tab1.viewId });
+    expect(loads.length).toBe(loadsBeforeReinject + 1);
+    expect(loads[loads.length - 1]).toBe(ssoUrl);
   });
 });

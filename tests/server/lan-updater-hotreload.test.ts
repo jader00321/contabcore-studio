@@ -25,6 +25,7 @@ import {
 } from '../../apps/desktop/src/server/db/connection';
 import { seedInitialCatalogs } from '../../apps/desktop/src/server/db/portal-seed';
 import {
+  DEFAULT_PORTALS_CONFIG_VERSION,
   signPortalsManifest,
   verifyPortalsConfigSignature,
 } from '../../apps/desktop/src/server/portals/default-portals-config';
@@ -434,7 +435,7 @@ describe('F2-S3 Servidor LAN /updates/, BootCanaryManager y Hot-Reload Ed25519',
         .get() as { launch_url: string; config_version: string };
       expect(afpRow).toEqual({
         launch_url: 'https://www.afpnet.com.pe/',
-        config_version: '2026.12.02.1',
+        config_version: DEFAULT_PORTALS_CONFIG_VERSION,
       });
       const solRow = rwDb
         .prepare(

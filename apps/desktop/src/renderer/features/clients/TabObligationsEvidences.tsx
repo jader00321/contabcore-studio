@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import type { SemaphoreStatus } from '@contabcore/shared';
 import type { ClientCampaignSummary, ClientDownloadEvidence } from '../../hooks/useWorkspaceStore';
+import { pushToast } from '../../hooks/useToastStore';
 import type { DesktopBridge } from '../../services/desktop-bridge';
+import { formatUiErrorMessage } from '../../services/error-messages';
 import { formatOfficialPortalLabel } from '../../services/ui-labels';
 
 export interface TabObligationsEvidencesProps {
@@ -114,7 +116,18 @@ export function TabObligationsEvidences({
             </select>
             <button
               type="button"
-              onClick={() => void bridge.openClientFolder({ clientId })}
+              onClick={() => {
+                void bridge.openClientFolder({ clientId }).catch((err) => {
+                  pushToast({
+                    tone: 'error',
+                    title: 'No se pudo abrir la carpeta',
+                    description: formatUiErrorMessage(
+                      err,
+                      'Verifique la ruta configurada de Carpeta_Estudio.',
+                    ),
+                  });
+                });
+              }}
               className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50"
             >
               <FolderOpen className="h-3.5 w-3.5 text-amber-700" strokeWidth={1.75} />

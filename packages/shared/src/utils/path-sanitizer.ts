@@ -166,6 +166,20 @@ function tokenizeNormalizedWindowsPath(inputPath: string): { prefix: string; seg
   return { prefix, segments: stack };
 }
 
+/** Construye el nombre canonico de carpeta cliente "<RUC> - <RAZON SOCIAL>" o "SIN_RUC - <RAZON SOCIAL>". */
+export function buildClientFolderName(
+  ruc: string | null | undefined,
+  razonSocial: string,
+  maxTotalLength = MAX_CLIENT_FOLDER_LENGTH,
+): string {
+  const cleanRuc = typeof ruc === 'string' ? sanitizeInvisibleSpaces(ruc).trim() : '';
+  const rucPrefix = cleanRuc.length > 0 ? sanitizeWindowsSegment(cleanRuc, 11) : 'SIN_RUC';
+  const separator = ' - ';
+  const maxRazonLen = Math.max(1, maxTotalLength - rucPrefix.length - separator.length);
+  const cleanRazon = sanitizeWindowsSegment(razonSocial, maxRazonLen);
+  return `${rucPrefix}${separator}${cleanRazon}`;
+}
+
 /**
  * Construye la ruta canonica deterministica Carpeta_Estudio\[RUC] - [RAZON SOCIAL]\[AÑO]\[MM-Mes]\[archivo].
  */
@@ -176,12 +190,11 @@ export function buildCanonicalDownloadPath(
   const rootJoinBase = rootNormalized.endsWith('\\') ? rootNormalized.slice(0, -1) : rootNormalized;
   const lima = getLimaDateParts(params.dateUtc ?? new Date());
 
-  const rucPrefix = params.ruc === null ? 'SIN_RUC' : sanitizeWindowsSegment(params.ruc, 11);
+  const cleanRuc = typeof params.ruc === 'string' ? sanitizeInvisibleSpaces(params.ruc).trim() : '';
+  const rucPrefix = cleanRuc.length > 0 ? sanitizeWindowsSegment(cleanRuc, 11) : 'SIN_RUC';
   const separator = ' - ';
-  const maxRazonLen = Math.max(1, MAX_CLIENT_FOLDER_LENGTH - rucPrefix.length - separator.length);
-
-  let cleanRazon = sanitizeWindowsSegment(params.razonSocial, maxRazonLen);
-  let folderClient = `${rucPrefix}${separator}${cleanRazon}`;
+  let folderClient = buildClientFolderName(params.ruc, params.razonSocial);
+  let cleanRazon = folderClient.slice(rucPrefix.length + separator.length);
 
   const yearFolder = String(lima.year);
   const monthFolder = lima.monthFolder;

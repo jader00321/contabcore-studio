@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import path from 'node:path';
-import type { OfficialPortalCode, PortalsConfigManifest } from '@contabcore/shared';
-import {
-  buildCanonicalDownloadPath,
-  isPathStrictlyInsideRoot,
-} from '@contabcore/shared/utils/path-sanitizer';
+import type {
+  OfficialPortalCode,
+  PortalDefinitionConfig,
+  PortalsConfigManifest,
+  VaultPortalCode,
+} from '@contabcore/shared';
 import {
   IPC_CHANNELS,
   PortalArchiveInlinePdfRequestSchema,
@@ -19,9 +19,18 @@ import {
   PortalViewActionRequestSchema,
 } from '@contabcore/shared/contracts/ipc';
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
-import { executeBlindAutoLogin, type WebContentsLike } from '../security/blind-login-injector';
+import {
+  cleanupOrMigrateLegacyClientFolder,
+  resolveClientEvidenceRootDir,
+} from '../downloads/download-organizer';
+import {
+  executeBlindAutoLogin,
+  probePortalDomReadyOnce,
+  waitForPortalDomReady,
+  type WebContentsLike,
+} from '../security/blind-login-injector';
 import { resolveWebmailLaunchConfig } from '../security/webmail-resolver';
-import type { PortalViewManager } from '../windows/portal-view-manager';
+import { isNeutralSunatAuthUrl, type PortalViewManager } from '../windows/portal-view-manager';
 
 export interface ClientFolderMeta {
   ruc: string | null;
@@ -32,8 +41,10 @@ export interface PortalInjectServerPayload {
   clientId: string;
   ruc: string | null;
   razonSocial: string;
+  dniTitular?: string | null;
   portalCode: OfficialPortalCode;
   requiresCredentials: boolean;
+  resolvedVaultCode?: VaultPortalCode | null;
   vaultEntryId: string | null;
   usernamePlain: string | null;
   secretPlain: string | null;
@@ -49,6 +60,8 @@ export interface PortalIpcDeps {
   openFolderInOs?: (dirPath: string) => Promise<string>;
   openExternal?: (url: string) => Promise<void>;
   waitAfterSubmitMs?: number;
+  domReadyPollIntervalMs?: number;
+  domReadyTimeoutMs?: number;
   requestInjectPayload?: (payload: {
     clientId: string;
     portalCode: OfficialPortalCode;
@@ -85,6 +98,28 @@ function asWebContentsLike(wc: unknown): WebContentsLike | null {
   return null;
 }
 
+function resolveEffectivePortalTarget(
+  portalDef: PortalDefinitionConfig,
+  dualChoice: 'RNP_OSCE' | 'SENCICO' | undefined,
+  usernamePlain: string | null,
+): {
+  targetUrl: string;
+  targetDomains: string[];
+  webmailResolution?: ReturnType<typeof resolveWebmailLaunchConfig>;
+} {
+  let targetUrl = portalDef.launchUrl;
+  let targetDomains = [...portalDef.allowedDomains];
+  let webmailResolution: ReturnType<typeof resolveWebmailLaunchConfig> | undefined;
+  if (portalDef.portalCode === 'EXT_RNP_OSCE_SENCICO' && dualChoice === 'SENCICO') {
+    targetUrl = 'https://wsaportes.sencico.gob.pe/';
+  } else if (portalDef.portalCode === 'EXT_EMAIL_CLIENTE') {
+    webmailResolution = resolveWebmailLaunchConfig(usernamePlain, portalDef);
+    targetUrl = webmailResolution.launchUrl;
+    targetDomains = webmailResolution.allowedDomains;
+  }
+  return { targetUrl, targetDomains, webmailResolution };
+}
+
 /** Registra de forma aislada los canales IPC de WebContentsView, Inyeccion Ciega y carpetas cliente. */
 export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
   const { ipcMain, portalManager } = deps;
@@ -117,6 +152,13 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
     if (!webContents || !serverPubPem) {
       return 'AUTHENTICATED';
     }
+    if (portalDef) {
+      await waitForPortalDomReady(webContents, portalDef, {
+        resolvedVaultCode: inject.resolvedVaultCode ?? null,
+        pollIntervalMs: deps.domReadyPollIntervalMs ?? 150,
+        timeoutMs: deps.domReadyTimeoutMs ?? 4500,
+      });
+    }
     const secretBuf = inject.secretPlain ? Buffer.from(inject.secretPlain, 'utf8') : null;
     inject.secretPlain = null;
     const waitMs = deps.waitAfterSubmitMs ?? 600;
@@ -132,6 +174,8 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
         clientId: inject.clientId,
         ruc: inject.ruc,
         portalCode: inject.portalCode,
+        resolvedVaultCode: inject.resolvedVaultCode ?? null,
+        dniTitular: inject.dniTitular ?? null,
         vaultEntryId: inject.vaultEntryId,
         usernamePlain: inject.usernamePlain,
         secretBuffer: secretBuf,
@@ -171,16 +215,11 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
       if (!portalDef) {
         throw new Error(`Portal ${parsed.portalCode} no encontrado en manifiesto firmado.`);
       }
-      let targetUrl = portalDef.launchUrl;
-      let targetDomains = [...portalDef.allowedDomains];
-      let webmailResolution: ReturnType<typeof resolveWebmailLaunchConfig> | undefined;
-      if (parsed.portalCode === 'EXT_RNP_OSCE_SENCICO' && parsed.dualChoice === 'SENCICO') {
-        targetUrl = 'https://wsaportes.sencico.gob.pe/';
-      } else if (parsed.portalCode === 'EXT_EMAIL_CLIENTE') {
-        webmailResolution = resolveWebmailLaunchConfig(inject.usernamePlain, portalDef);
-        targetUrl = webmailResolution.launchUrl;
-        targetDomains = webmailResolution.allowedDomains;
-      }
+      const { targetUrl, targetDomains, webmailResolution } = resolveEffectivePortalTarget(
+        portalDef,
+        parsed.dualChoice,
+        inject.usernamePlain,
+      );
       const opened = await portalManager.openOrActivateTab({
         viewId: parsed.viewId,
         clientId: parsed.clientId,
@@ -223,6 +262,36 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
           reinjectReason: parsed.reason,
         }),
       ]);
+      const portalDef = manifest.portals.find((p) => p.portalCode === meta.portalCode);
+      const liveWc = portalManager.getWebContentsForView(parsed.viewId);
+      const liveAsWc = asWebContentsLike(liveWc);
+      if (portalDef && liveWc && liveAsWc) {
+        const currentUrl = liveWc.getURL();
+        const isSunatAuthPage = currentUrl.includes('api-seguridad.sunat.gob.pe');
+        const hasDomReady =
+          !isNeutralSunatAuthUrl(currentUrl) &&
+          (!isSunatAuthPage ||
+            (await probePortalDomReadyOnce(liveAsWc, portalDef, {
+              resolvedVaultCode: inject.resolvedVaultCode ?? null,
+            })));
+        if (!hasDomReady) {
+          const { targetUrl, targetDomains } = resolveEffectivePortalTarget(
+            portalDef,
+            meta.dualChoice,
+            inject.usernamePlain,
+          );
+          await portalManager.openOrActivateTab({
+            viewId: parsed.viewId,
+            clientId: meta.clientId,
+            ruc: inject.ruc,
+            razonSocial: inject.razonSocial,
+            portalCode: meta.portalCode,
+            url: targetUrl,
+            allowedDomains: targetDomains,
+            forceReload: true,
+          });
+        }
+      }
       const status = await runBlindInjection(parsed.viewId, inject, manifest);
       return {
         ok: status === 'AUTHENTICATED' || status === 'ALREADY_AUTHENTICATED',
@@ -285,20 +354,23 @@ export function registerPortalIpcHandlers(deps: PortalIpcDeps): void {
     async (_evt: IpcMainInvokeEvent, raw: unknown) => {
       const parsed = PortalOpenClientFolderRequestSchema.parse(raw);
       const rootPath = deps.getDownloadsRootPath();
-      const meta = (await deps.resolveClientMeta?.(parsed.clientId)) ?? {
-        ruc: null,
-        razonSocial: `CLIENTE_${parsed.clientId.slice(0, 8)}`,
-      };
-      const canonical = buildCanonicalDownloadPath({
+      const meta = await deps.resolveClientMeta?.(parsed.clientId);
+      if (!meta) {
+        throw new Error(
+          'No se encontraron datos del contribuyente para abrir su carpeta de evidencias.',
+        );
+      }
+      const clientDir = resolveClientEvidenceRootDir({
         rootPath,
         ruc: meta.ruc,
         razonSocial: meta.razonSocial,
-        fileName: 'expediente.tmp',
       });
-      const clientDir = path.dirname(path.dirname(path.dirname(canonical.fullPath)));
-      if (!isPathStrictlyInsideRoot(rootPath, clientDir)) {
-        throw new Error('Ruta de carpeta cliente bloqueada fuera de Carpeta_Estudio.');
-      }
+      cleanupOrMigrateLegacyClientFolder({
+        rootPath,
+        clientId: parsed.clientId,
+        targetDir: clientDir,
+        ruc: meta.ruc,
+      });
       fs.mkdirSync(clientDir, { recursive: true });
       const opener = deps.openFolderInOs ?? defaultOpenFolder;
       const errMsg = await opener(clientDir);
@@ -324,13 +396,21 @@ export function buildPortalProxyCallbacks(input: {
     getServerIdentityPubPem: input.getServerIdentityPubPem,
     onCaptchaDetected: input.onCaptchaDetected,
     resolveClientMeta: async (clientId) => {
-      const res = await input.requestApi<{ ruc?: string | null; razonSocial?: string }>({
+      const res = await input.requestApi<{
+        client?: { ruc?: string | null; razon_social?: string; razonSocial?: string };
+        ruc?: string | null;
+        razon_social?: string;
+        razonSocial?: string;
+      }>({
         method: 'GET',
         path: `/api/v1/clients/${encodeURIComponent(clientId)}`,
       });
-      return res.ok && res.data.razonSocial
-        ? { ruc: res.data.ruc ?? null, razonSocial: res.data.razonSocial }
-        : null;
+      if (!res.ok || !res.data) return null;
+      const raw = res.data.client ?? res.data;
+      const razonSocial = String(raw.razon_social ?? raw.razonSocial ?? '').trim();
+      if (!razonSocial) return null;
+      const ruc = typeof raw.ruc === 'string' && raw.ruc.trim().length > 0 ? raw.ruc.trim() : null;
+      return { ruc, razonSocial };
     },
     getPortalsManifest: async () => {
       const res = await input.requestApi<PortalsConfigManifest & { error?: string }>({

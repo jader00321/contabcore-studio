@@ -56,7 +56,7 @@ const PORTAL_GROUPS: ReadonlyArray<{
   },
 ];
 
-/** Rail lateral plegable (280 px / 40 px) con los 18 portales, selector dual #16 y acciones RBAC. */
+/** Rail lateral plegable (308 px / 40 px) con los 18 portales, selector dual #16 y acciones RBAC. */
 export function PortalToolsRail({
   currentUser,
   activeTab,
@@ -103,7 +103,7 @@ export function PortalToolsRail({
   return (
     <aside
       data-testid="portal-tools-rail"
-      className="flex w-[280px] shrink-0 flex-col justify-between overflow-y-auto border-l border-slate-300 bg-slate-100 p-2.5"
+      className="flex w-[308px] shrink-0 flex-col justify-between overflow-y-auto border-l border-slate-300 bg-slate-100 p-2.5"
     >
       <div className="space-y-3">
         <div className="flex items-center justify-between border-b border-slate-300 pb-2">
@@ -148,27 +148,29 @@ export function PortalToolsRail({
                     availableVaultCodes && portal.requiresCredentials && resolvedVault === null,
                   );
 
+                  const fullTitle = `[${String(portal.sortOrder).padStart(2, '0')}] ${portal.displayName}`;
+
                   return (
                     <div key={portal.portalCode} className="space-y-1">
                       <button
                         type="button"
                         disabled={blindDisabled}
+                        title={fullTitle}
                         data-testid={`portal-item-${portal.portalCode}`}
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.currentTarget.blur();
                           onSelectPortal(
                             portal.portalCode,
                             portal.isDualSelector ? dualChoice16 : undefined,
-                          )
-                        }
-                        className={`flex w-full items-center justify-between gap-1.5 rounded-md border px-2 py-1 text-left text-[11px] font-medium transition-colors ${
+                          );
+                        }}
+                        className={`flex w-full items-center justify-between gap-1.5 rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${
                           isActive
                             ? 'border-brand bg-brand text-white'
-                            : 'border-slate-200 bg-white text-slate-800 hover:border-brand hover:bg-brand-soft'
+                            : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400 hover:bg-brand-soft/60'
                         } disabled:cursor-not-allowed disabled:opacity-50`}
                       >
-                        <span className="truncate">
-                          [{String(portal.sortOrder).padStart(2, '0')}] {portal.displayName}
-                        </span>
+                        <span className="line-clamp-2 leading-tight">{fullTitle}</span>
                         {missingCred && (
                           <span
                             title="Sin credencial configurada en bóveda"

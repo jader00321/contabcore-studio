@@ -17,16 +17,22 @@ import {
   buildPortalNavigationState,
   executePortalNavigationAction,
   extractSafeHost,
+  type PortalNavWebContentsLike,
 } from './portal-navigation';
 import {
+  attachPortalViewSecurityHooks,
+  createDefaultElectronPortalView,
+  isNeutralSunatAuthUrl,
+} from './portal-view-hardening';
+import {
   evaluateTabMemoryPolicy,
-  isAllowedPortalUrl,
   mapBeforeInputShortcut,
   resolvePartitionId,
   type BeforeInputKeySpec,
 } from './portal-policy';
 
 export * from './portal-policy';
+export * from './portal-view-hardening';
 
 export interface PortalBounds {
   x: number;
@@ -38,27 +44,13 @@ export interface PortalBounds {
 export interface PortalViewAdapter {
   setBounds: (rect: Rectangle) => void;
   setVisible: (visible: boolean) => void;
-  webContents: {
-    loadURL: (url: string) => Promise<void> | void;
+  webContents: PortalNavWebContentsLike & {
     downloadURL: (url: string) => void;
-    getURL: () => string;
-    getTitle?: () => string;
-    isLoading?: () => boolean;
-    isDestroyed?: () => boolean;
-    reload?: () => void;
-    canGoBack?: () => boolean;
-    canGoForward?: () => boolean;
-    goBack?: () => void;
-    goForward?: () => void;
-    navigationHistory?: {
-      canGoBack: () => boolean;
-      canGoForward: () => boolean;
-      goBack: () => void;
-      goForward: () => void;
-    };
+    setUserAgent?: (userAgent: string) => void;
     close?: () => void;
     session: {
       clearCache: () => Promise<void> | void;
+      setUserAgent?: (userAgent: string) => void;
       setPermissionRequestHandler?: (
         handler: (wc: unknown, permission: string, callback: (allow: boolean) => void) => void,
       ) => void;
@@ -112,6 +104,7 @@ export interface OpenPortalTabParams {
   url: string;
   allowedDomains: readonly string[];
   nowMs?: number;
+  forceReload?: boolean;
 }
 
 export interface PortalViewManagerDeps {
@@ -128,27 +121,6 @@ export interface PortalViewManagerDeps {
 }
 
 const hardenedSessions = new WeakSet<object>();
-
-async function createDefaultElectronPortalView(
-  partition: string,
-  preloadPath: string,
-): Promise<PortalViewAdapter> {
-  const electronMod = await import('electron');
-  const view = new electronMod.WebContentsView({
-    webPreferences: {
-      partition,
-      preload: preloadPath,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      devTools: false,
-      spellcheck: false,
-      disableDialogs: false,
-    },
-  });
-  return view as unknown as PortalViewAdapter;
-}
 
 /** Administra pestanas WebContentsView aisladas por RUC, z-order guard, memoria, popups y will-download. */
 export class PortalViewManager {
@@ -199,6 +171,17 @@ export class PortalViewManager {
       }
     }
     tab.isAttached = false;
+  }
+
+  private safeCloseView(tab: PortalTabRecord): void {
+    if (tab.view && !this.isViewDestroyed(tab.view)) {
+      try {
+        tab.view.webContents.close?.();
+      } catch {
+        // Ignore already closed webContents during teardown
+      }
+    }
+    tab.view = null;
   }
 
   private buildNavigationState(tab: PortalTabRecord): PortalNavigationStateDto {
@@ -266,8 +249,12 @@ export class PortalViewManager {
   }
 
   private async mountTabView(tab: PortalTabRecord, targetUrl: string): Promise<void> {
-    const factory = this.deps.createPortalView ?? createDefaultElectronPortalView;
-    const view = await factory(tab.partitionId, this.deps.preloadPortalPath);
+    const view = this.deps.createPortalView
+      ? await this.deps.createPortalView(tab.partitionId, this.deps.preloadPortalPath)
+      : await createDefaultElectronPortalView<PortalViewAdapter>(
+          tab.partitionId,
+          this.deps.preloadPortalPath,
+        );
     tab.view = view;
     tab.isHibernated = false;
 
@@ -298,27 +285,13 @@ export class PortalViewManager {
       );
     }
 
-    view.webContents.setWindowOpenHandler(({ url }) => {
-      if (!isAllowedPortalUrl(url, tab.allowedDomains)) {
-        this.deps.onSecurityBlocked?.({ portalCode: tab.portalCode, blockedUrl: url });
-        return { action: 'deny' };
-      }
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          webPreferences: {
-            partition: tab.partitionId,
-            preload: this.deps.preloadPortalPath,
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-            webSecurity: true,
-            devTools: false,
-          },
-        },
-      };
+    attachPortalViewSecurityHooks(view.webContents, {
+      partitionId: tab.partitionId,
+      preloadPortalPath: this.deps.preloadPortalPath,
+      portalCode: tab.portalCode,
+      getAllowedDomains: () => tab.allowedDomains,
+      onSecurityBlocked: this.deps.onSecurityBlocked,
     });
-
     attachPortalNavListeners(view.webContents, {
       onLoadingChange: (loading) => {
         tab.isLoading = loading;
@@ -330,7 +303,6 @@ export class PortalViewManager {
       },
       onStateChanged: () => this.emitNavigationState(tab),
     });
-
     view.webContents.on('before-input-event', (event, input) => {
       const shortcut = mapBeforeInputShortcut(input);
       if (shortcut) {
@@ -338,10 +310,7 @@ export class PortalViewManager {
         this.deps.onPushEvent?.({ type: 'shortcut:triggered', shortcut });
       }
     });
-
-    if (this.isWorkspaceVisible) {
-      this.attachChildView(tab);
-    }
+    if (this.isWorkspaceVisible) this.attachChildView(tab);
     await view.webContents.loadURL(targetUrl);
   }
 
@@ -372,15 +341,19 @@ export class PortalViewManager {
       };
       this.tabs.push(tab);
     } else {
-      const portalChanged =
-        tab.portalCode !== params.portalCode || tab.configuredUrl !== params.url;
+      const urlChanged = tab.configuredUrl !== params.url;
+      const currentLiveUrl =
+        tab.view && !tab.isHibernated && !this.isViewDestroyed(tab.view)
+          ? tab.view.webContents.getURL() || tab.currentUrl
+          : tab.currentUrl;
+      const landedNeutral = isNeutralSunatAuthUrl(currentLiveUrl);
       tab.portalCode = params.portalCode;
       tab.ruc = params.ruc;
       tab.razonSocial = params.razonSocial;
       tab.configuredUrl = params.url;
       tab.allowedDomains = params.allowedDomains;
       tab.lastActiveAtMs = nowMs;
-      if (portalChanged) {
+      if (params.forceReload || urlChanged || landedNeutral) {
         tab.currentUrl = params.url;
         shouldReloadExisting = true;
       }
@@ -432,14 +405,7 @@ export class PortalViewManager {
       }
     }
     this.detachChildView(tab);
-    if (!this.isViewDestroyed(tab.view)) {
-      try {
-        tab.view.webContents.close?.();
-      } catch {
-        // Ignore already closed webContents
-      }
-    }
-    tab.view = null;
+    this.safeCloseView(tab);
     tab.isHibernated = true;
   }
 
@@ -519,14 +485,7 @@ export class PortalViewManager {
         }
       }
       this.detachChildView(removed);
-      if (!this.isViewDestroyed(removed.view)) {
-        try {
-          removed.view.webContents.close?.();
-        } catch {
-          // Ignore already closed webContents
-        }
-      }
-      removed.view = null;
+      this.safeCloseView(removed);
     }
     if (this.activeViewId === viewId) {
       this.activeViewId = null;
@@ -556,14 +515,7 @@ export class PortalViewManager {
   disposeAll(): void {
     for (const tab of this.tabs) {
       this.detachChildView(tab);
-      if (tab.view && !this.isViewDestroyed(tab.view)) {
-        try {
-          tab.view.webContents.close?.();
-        } catch {
-          // Ignore Object has been destroyed during host teardown
-        }
-      }
-      tab.view = null;
+      this.safeCloseView(tab);
       tab.isAttached = false;
     }
     this.tabs.length = 0;

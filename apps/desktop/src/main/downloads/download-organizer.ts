@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   buildCanonicalDownloadPath,
+  buildClientFolderName,
   getLimaDateParts,
   isPathStrictlyInsideRoot,
   resolveCollisionFileName,
@@ -81,6 +82,102 @@ export class DownloadSecurityError extends Error {
 }
 
 const attachedSessions = new WeakSet<object>();
+
+/** Resuelve la ruta raiz canonica <Carpeta_Estudio>\<RUC> - <RAZON SOCIAL> validando anti-traversal. */
+export function resolveClientEvidenceRootDir(params: {
+  rootPath: string;
+  ruc: string | null | undefined;
+  razonSocial: string;
+}): string {
+  const folderName = buildClientFolderName(params.ruc, params.razonSocial);
+  const cleanRoot = params.rootPath.replace(/[\\/]+$/, '');
+  const clientDir = path.join(cleanRoot, folderName);
+  if (!isPathStrictlyInsideRoot(params.rootPath, clientDir)) {
+    throw new DownloadSecurityError(
+      'PATH_TRAVERSAL_BLOCKED',
+      'Ruta de carpeta cliente bloqueada fuera de Carpeta_Estudio.',
+    );
+  }
+  return clientDir;
+}
+
+function collectRelativeFilesAndEmptyDirs(
+  baseDir: string,
+  relPrefix = '',
+): { files: string[]; dirsPostOrder: string[] } {
+  const files: string[] = [];
+  const dirsPostOrder: string[] = [];
+  const current = relPrefix ? path.join(baseDir, relPrefix) : baseDir;
+  for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+    const rel = relPrefix ? path.join(relPrefix, entry.name) : entry.name;
+    if (entry.isDirectory()) {
+      const sub = collectRelativeFilesAndEmptyDirs(baseDir, rel);
+      files.push(...sub.files);
+      dirsPostOrder.push(...sub.dirsPostOrder, path.join(baseDir, rel));
+    } else if (entry.isFile()) {
+      files.push(rel);
+    }
+  }
+  return { files, dirsPostOrder };
+}
+
+/** Limpia o migra de forma segura una carpeta huerfana SIN_RUC - CLIENTE_<id8> cuando el cliente tiene RUC. */
+export function cleanupOrMigrateLegacyClientFolder(params: {
+  rootPath: string;
+  clientId: string;
+  targetDir: string;
+  ruc: string | null | undefined;
+}): { removedLegacyDir: boolean; migratedFiles: number } {
+  const cleanRuc = typeof params.ruc === 'string' ? params.ruc.trim() : '';
+  if (!cleanRuc) {
+    return { removedLegacyDir: false, migratedFiles: 0 };
+  }
+  const legacyFolder = buildClientFolderName(null, `CLIENTE_${params.clientId.slice(0, 8)}`);
+  const cleanRoot = params.rootPath.replace(/[\\/]+$/, '');
+  const legacyDir = path.join(cleanRoot, legacyFolder);
+  if (
+    legacyDir.toLowerCase() === params.targetDir.toLowerCase() ||
+    !isPathStrictlyInsideRoot(params.rootPath, legacyDir) ||
+    !isPathStrictlyInsideRoot(params.rootPath, params.targetDir) ||
+    !fs.existsSync(legacyDir) ||
+    !fs.statSync(legacyDir).isDirectory()
+  ) {
+    return { removedLegacyDir: false, migratedFiles: 0 };
+  }
+
+  const { files, dirsPostOrder } = collectRelativeFilesAndEmptyDirs(legacyDir);
+  if (files.length === 0) {
+    fs.rmSync(legacyDir, { recursive: true, force: true });
+    return { removedLegacyDir: true, migratedFiles: 0 };
+  }
+
+  let migratedFiles = 0;
+  for (const relFile of files) {
+    const src = path.join(legacyDir, relFile);
+    const dst = path.join(params.targetDir, relFile);
+    if (!isPathStrictlyInsideRoot(params.targetDir, dst) || fs.existsSync(dst)) continue;
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    try {
+      fs.renameSync(src, dst);
+    } catch {
+      fs.copyFileSync(src, dst);
+      fs.rmSync(src, { force: true });
+    }
+    migratedFiles += 1;
+  }
+
+  for (const dirPath of dirsPostOrder) {
+    if (fs.existsSync(dirPath) && fs.readdirSync(dirPath).length === 0) {
+      fs.rmdirSync(dirPath);
+    }
+  }
+  const remaining = collectRelativeFilesAndEmptyDirs(legacyDir).files.length;
+  if (remaining === 0) {
+    fs.rmSync(legacyDir, { recursive: true, force: true });
+    return { removedLegacyDir: true, migratedFiles };
+  }
+  return { removedLegacyDir: false, migratedFiles };
+}
 
 /** Valida que no exista path traversal, resuelve carpeta canonica America/Lima, colisiones y ruta .ccpart. */
 export function prepareAtomicDownloadTarget(

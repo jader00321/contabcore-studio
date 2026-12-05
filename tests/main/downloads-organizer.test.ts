@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import https from 'node:https';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   archiveInlinePdf,
@@ -9,9 +10,16 @@ import {
   DownloadSecurityError,
   finalizeAtomicDownload,
   prepareAtomicDownloadTarget,
+  resolveClientEvidenceRootDir,
   type DownloadItemLike,
   type ElectronSessionDownloadLike,
 } from '../../apps/desktop/src/main/downloads/download-organizer';
+import {
+  buildPortalProxyCallbacks,
+  registerPortalIpcHandlers,
+} from '../../apps/desktop/src/main/ipc/portal-ipc';
+import { PortalViewManager } from '../../apps/desktop/src/main/windows/portal-view-manager';
+import { buildCanonicalDownloadPath, buildClientFolderName } from '@contabcore/shared';
 import { createPinnedHttpsAgent } from '../../apps/desktop/src/main/security/tls-pinning-agent';
 import { createEmbeddedServer, type EmbeddedServerHandle } from '../../apps/desktop/src/server';
 import { verifyAuditChain } from '../../apps/desktop/src/server/audit/audit-service';
@@ -288,5 +296,72 @@ describe('F1-S5 Organizador de Descargas will-download, Anti-Traversal, .ccpart 
     expect(items.length).toBe(1);
     expect(items[0]?.file_name).toBe('Constancia_621.pdf');
     expect(verifyAuditChain(server.db).valid).toBe(true);
+  });
+
+  it('resuelve carpeta real RUC - RAZON SOCIAL desde respuesta anidada y limpia o migra SIN_RUC - CLIENTE_<id>', async () => {
+    const ws = createTempWorkspace('f1s5-folder-fix-');
+    handles.push({ ws });
+    const rootPath = ws.resolvePath('Carpeta_Estudio');
+    const cid = '273fc1c0-1111-4111-8111-111111111111';
+    const legacyDir = path.join(rootPath, `SIN_RUC - CLIENTE_${cid.slice(0, 8)}`);
+    fs.mkdirSync(legacyDir, { recursive: true });
+
+    expect(buildClientFolderName('   ', 'EMPRESA DEMO')).toBe('SIN_RUC - EMPRESA DEMO');
+    expect(
+      buildCanonicalDownloadPath({ rootPath, ruc: '', razonSocial: 'DEMO SAC', fileName: 'a.pdf' })
+        .folderClient,
+    ).toBe('SIN_RUC - DEMO SAC');
+    expect(
+      resolveClientEvidenceRootDir({ rootPath, ruc: '10038885010', razonSocial: 'ANCAJIMA ANA' }),
+    ).toContain('10038885010 - ANCAJIMA ANA');
+
+    const proxy = buildPortalProxyCallbacks({
+      requestApi: async () => ({
+        ok: true,
+        status: 200,
+        data: {
+          client: {
+            id: cid,
+            ruc: '10038885010',
+            razon_social: 'ANCAJIMA SOSA DE CORDOVA ANA ELIZABETH',
+          },
+        } as never,
+      }),
+      getServerIdentityPubPem: () => null,
+      onCaptchaDetected: () => {},
+    });
+    const handlers = new Map<string, (e: never, raw: unknown) => Promise<unknown>>();
+    const openedPaths: string[] = [];
+    registerPortalIpcHandlers({
+      ipcMain: { handle: (ch, h) => handlers.set(ch, h as never) },
+      portalManager: new PortalViewManager({
+        hostWindow: { contentView: { addChildView: () => {}, removeChildView: () => {} } },
+        preloadPortalPath: 'preload.js',
+        getDownloadsRootPath: () => rootPath,
+      }),
+      getDownloadsRootPath: () => rootPath,
+      resolveClientMeta: proxy.resolveClientMeta,
+      openFolderInOs: async (dir) => {
+        openedPaths.push(dir);
+        return '';
+      },
+    });
+
+    const folderEmpty = String(
+      await handlers.get('portal:open-client-folder')!({} as never, { clientId: cid }),
+    );
+    expect(folderEmpty).toContain('10038885010 - ANCAJIMA SOSA DE CORDOVA ANA ELIZABETH');
+    expect(openedPaths[0]).toBe(folderEmpty);
+    expect(fs.existsSync(legacyDir)).toBe(false);
+
+    // Si existiera carpeta legacy con descarga previa, migra archivos sin colision y elimina legacy vacia
+    const legacyPdf = path.join(legacyDir, '2026', '11-Noviembre', 'pdt.pdf');
+    fs.mkdirSync(path.dirname(legacyPdf), { recursive: true });
+    fs.writeFileSync(legacyPdf, Buffer.from('PDF'));
+    const folderMigrated = String(
+      await handlers.get('portal:open-client-folder')!({} as never, { clientId: cid }),
+    );
+    expect(fs.existsSync(path.join(folderMigrated, '2026', '11-Noviembre', 'pdt.pdf'))).toBe(true);
+    expect(fs.existsSync(legacyDir)).toBe(false);
   });
 });

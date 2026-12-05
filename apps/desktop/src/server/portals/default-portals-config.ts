@@ -6,8 +6,8 @@ import {
 } from '@contabcore/shared';
 import { buildDefaultPortalConfigs } from './portals-catalog-data';
 
-export const DEFAULT_PORTALS_CONFIG_VERSION = '2026.12.02.1';
-export const LEGACY_BUILTIN_PORTALS_VERSIONS = ['2026.11.29.1'] as const;
+export const DEFAULT_PORTALS_CONFIG_VERSION = '2026.12.05.1';
+export const LEGACY_BUILTIN_PORTALS_VERSIONS = ['2026.11.29.1', '2026.12.02.1'] as const;
 
 function canonicalizeValue(value: unknown): unknown {
   if (Array.isArray(value)) {

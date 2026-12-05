@@ -12,7 +12,9 @@ import {
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import { App } from '../../apps/desktop/src/renderer/App';
+import { TabObligationsEvidences } from '../../apps/desktop/src/renderer/features/clients/TabObligationsEvidences';
 import { useAuthSessionStore } from '../../apps/desktop/src/renderer/hooks/useAuthSessionStore';
+import { useToastStore } from '../../apps/desktop/src/renderer/hooks/useToastStore';
 import {
   useWorkspaceStore,
   type BoardClientItem,
@@ -458,5 +460,53 @@ describe('F1-S7A Pantalla 1 (Tablero 0-9) y Pantalla 2 (Multi-Sesion WebContents
     ).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByTestId('portal-occluded-shield')).toBeNull());
+  });
+
+  it('muestra rail sin recorte con title, estados y Re-inyectar clave en banner, y Toast en error de Abrir Carpeta', async () => {
+    const { activeRuc } = seedSampleClients();
+    useAuthSessionStore.getState().setSessionUser(makeUser('SUPERADMIN', true));
+    const reinjectPortalCredentials = vi.fn(async () => ({
+      ok: true,
+      status: 'AUTHENTICATED' as const,
+    }));
+    const user = userEvent.setup();
+
+    render(
+      <App
+        bridge={createDesktopBridge({ reinjectPortalCredentials })}
+        initialBootstrap={makeBootstrap()}
+      />,
+    );
+    fireEvent.doubleClick(screen.getByTestId(`client-row-${activeRuc}`));
+    const rail = await screen.findByTestId('portal-tools-rail');
+    expect(rail.className).toContain('w-[308px]');
+    const item04 = within(rail).getByTestId('portal-item-SUNAT_SOL_DEUDA_FRACC');
+    const item06 = within(rail).getByTestId('portal-item-SUNAT_SOL_RUC_TRAMITES');
+    expect(item04).toHaveAttribute('title', '[04] Consulta de Deuda / Valores / Fraccionamientos');
+    expect(item06).toHaveAttribute('title', '[06] Suspensión / Reactivación / Modificación RUC');
+    expect(item04.className).toContain('focus-visible:ring-2');
+    expect(item04.querySelector('span')?.className).toContain('line-clamp-2');
+
+    expect(screen.getByTestId('portal-status-active')).toHaveTextContent('Sesión activa');
+    await user.click(screen.getByTestId('portal-banner-reinject-btn'));
+    expect(reinjectPortalCredentials).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    useToastStore.getState().clearToasts();
+    render(
+      <TabObligationsEvidences
+        bridge={createDesktopBridge({
+          openClientFolder: vi.fn(async () => {
+            throw new Error('Permiso denegado');
+          }),
+        })}
+        clientId="11111111-1111-4111-8111-111111111111"
+        campaigns={[]}
+        downloads={[]}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /Abrir Carpeta/i }));
+    await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.tone).toBe('error'));
+    expect(useToastStore.getState().toasts.at(-1)?.title).toContain('No se pudo abrir la carpeta');
   });
 });

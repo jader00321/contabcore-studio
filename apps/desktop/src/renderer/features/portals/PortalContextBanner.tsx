@@ -14,25 +14,70 @@ export interface PortalContextBannerProps {
   onReportRejectedKey: () => void;
   onRetryLoad?: () => void;
   onOpenVault360?: () => void;
+  onReinject?: () => void;
+  reinjectDisabled?: boolean;
 }
 
-/** Franja fija (36 px) fuera de portalViewportRect: sesion aislada, CAPTCHA, clave rechazada/faltante y descarga. */
+/** Franja fija (36 px) fuera de portalViewportRect: sesion aislada, estado, re-inyeccion, CAPTCHA y descarga. */
 export function PortalContextBanner({
   tab,
   onReportRejectedKey,
   onRetryLoad,
   onOpenVault360,
+  onReinject,
+  reinjectDisabled = false,
 }: PortalContextBannerProps) {
+  const showActiveBadge =
+    !tab.isLoading &&
+    !tab.captchaRequired &&
+    !tab.keyRejected &&
+    !tab.missingCredential &&
+    !tab.errorMessage;
+
   return (
     <div
       data-testid="portal-context-banner"
       className="flex min-h-[36px] flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs"
     >
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <span className="tabular-fiscal inline-flex items-center gap-1.5 font-semibold text-slate-800">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" strokeWidth={1.75} />
           <span>Sesión aislada segura · {tab.ruc ? `RUC ${tab.ruc}` : 'Cliente sin RUC'}</span>
         </span>
+
+        {tab.isLoading && (
+          <span
+            data-testid="portal-status-loading"
+            className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700"
+          >
+            <RefreshCw className="h-3 w-3 animate-spin text-brand" strokeWidth={1.75} />
+            <span>Iniciando sesión</span>
+          </span>
+        )}
+
+        {showActiveBadge && (
+          <span
+            data-testid="portal-status-active"
+            className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800"
+          >
+            <ShieldCheck className="h-3 w-3 text-emerald-700" strokeWidth={1.75} />
+            <span>Sesión activa</span>
+          </span>
+        )}
+
+        {onReinject && (
+          <button
+            type="button"
+            data-testid="portal-banner-reinject-btn"
+            disabled={reinjectDisabled || Boolean(tab.isLoading)}
+            onClick={onReinject}
+            title="Recargar formulario si hace falta y re-inyectar credencial sin exponer claves"
+            className="inline-flex items-center gap-1 rounded border border-brand-border bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-text hover:bg-brand-soft-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw className="h-3 w-3" strokeWidth={1.75} />
+            <span>Re-inyectar clave</span>
+          </button>
+        )}
 
         {tab.tempPassExpiresAt && (
           <span className="tabular-fiscal inline-flex items-center gap-1 rounded bg-brand-soft px-2 py-0.5 font-semibold text-brand-text">
@@ -47,7 +92,7 @@ export function PortalContextBanner({
             className="inline-flex items-center gap-1.5 rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-950"
           >
             <ScanEye className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>Complete el CAPTCHA y pulse Ingresar en la página</span>
+            <span>CAPTCHA pendiente: complete la verificación y pulse Ingresar</span>
           </span>
         )}
 

@@ -3,6 +3,7 @@ import type {
   PortalDefinitionConfig,
   PortalLoginStepSchema,
   PortalsConfigManifest,
+  VaultPortalCode,
 } from '@contabcore/shared';
 import type { z } from 'zod';
 import { wipeBuffer } from '../../server/crypto/vault-cipher';
@@ -25,6 +26,8 @@ export interface BlindInjectPayload {
   clientId: string;
   ruc: string | null;
   portalCode: OfficialPortalCode;
+  resolvedVaultCode?: VaultPortalCode | null;
+  dniTitular?: string | null;
   vaultEntryId: string | null;
   usernamePlain: string | null;
   secretBuffer?: Buffer | null;
@@ -50,6 +53,7 @@ export interface BlindAutoLoginResult {
     | 'CAPTCHA_REQUIRED'
     | 'CREDENTIALS_REJECTED'
     | 'FAILED';
+  code?: 'LOGIN_FORM_NOT_FOUND';
   viewId: string;
   clientId: string;
   portalCode: OfficialPortalCode;
@@ -178,6 +182,118 @@ export function buildDomProbeScript(probe: {
   })()`;
 }
 
+const SUNAT_DNI_LOGIN_STEPS: readonly PortalLoginStep[] = [
+  {
+    action: 'CLICK_IF_PRESENT',
+    selectors: ['#btnPorDni', 'button#btnPorDni', "button[data-mode='dni']", "a[data-mode='dni']"],
+  },
+  {
+    action: 'FILL_FIELD',
+    field: 'username',
+    selectors: [
+      '#txtDni',
+      "input[name='txtDni']",
+      "input[name='numDni']",
+      "input[placeholder*='DNI']",
+    ],
+  },
+  {
+    action: 'FILL_SECRET',
+    field: 'password',
+    selectors: [
+      '#txtContrasena',
+      "input[name='txtContrasena']",
+      "input[name='password']",
+      "input[type='password']",
+    ],
+  },
+  {
+    action: 'SUBMIT',
+    selectors: [
+      '#btnAceptar',
+      'button#btnAceptar',
+      "button[type='submit']",
+      "input[type='submit']",
+    ],
+  },
+];
+
+/** Selecciona pasos efectivos RUC/SOL o DNI (4ta Categoria) segun resolvedVaultCode. */
+export function resolveEffectiveLoginSteps(
+  portal: PortalDefinitionConfig,
+  payload: Pick<BlindInjectPayload, 'resolvedVaultCode'>,
+): readonly PortalLoginStep[] {
+  if (payload.resolvedVaultCode === 'SUNAT_DNI' && portal.portalCode.startsWith('SUNAT_')) {
+    return SUNAT_DNI_LOGIN_STEPS;
+  }
+  return portal.loginSteps;
+}
+
+/** Verifica si el mainFrame o un subframe ya monto formulario, CAPTCHA o sesion activa tras redireccion. */
+export async function probePortalDomReadyOnce(
+  webContents: WebContentsLike,
+  portal: PortalDefinitionConfig,
+  payload?: Pick<BlindInjectPayload, 'resolvedVaultCode'>,
+): Promise<boolean> {
+  const effectiveSteps = resolveEffectiveLoginSteps(portal, {
+    resolvedVaultCode: payload?.resolvedVaultCode,
+  });
+  const inputSelectors = effectiveSteps
+    .filter((s) => s.action === 'FILL_FIELD' || s.action === 'FILL_SECRET')
+    .flatMap((s) => s.selectors);
+  const readySelectors = [
+    ...portal.successIndicator.domSelectors,
+    ...portal.captchaSelectors,
+    ...inputSelectors,
+  ];
+  const probeScript = `(() => {
+    const href = String(window.location?.href ?? '');
+    const urlOk = ${JSON.stringify(portal.successIndicator.urlContains)}.some((s) => href.includes(s));
+    if (urlOk) return true;
+    return ${JSON.stringify(readySelectors)}.some((s) => Boolean(document.querySelector(s)));
+  })()`;
+  const sub = webContents.mainFrame.framesInSubtree;
+  const frames = (sub && sub.length > 0 ? sub : [webContents.mainFrame]).filter((f) => !f.detached);
+  for (const frame of frames) {
+    try {
+      const ready = await frame.executeJavaScript(probeScript, false);
+      if (ready === true) return true;
+    } catch {
+      // Frame navegando o destruido durante redireccion OAuth2
+    }
+  }
+  return false;
+}
+
+/** Espera de forma acotada hasta 4500 ms que termine la redireccion OAuth2 o el montaje del iframe login. */
+export async function waitForPortalDomReady(
+  webContents: WebContentsLike,
+  portal: PortalDefinitionConfig,
+  options?: {
+    resolvedVaultCode?: VaultPortalCode | null;
+    pollIntervalMs?: number;
+    timeoutMs?: number;
+  },
+): Promise<boolean> {
+  const pollMs = Math.max(0, options?.pollIntervalMs ?? 150);
+  const timeoutMs = Math.max(0, options?.timeoutMs ?? 4500);
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    const ready = await probePortalDomReadyOnce(webContents, portal, {
+      resolvedVaultCode: options?.resolvedVaultCode,
+    });
+    if (ready) return true;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return false;
+    const waitSlice = Math.min(pollMs, remaining);
+    if (waitSlice > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitSlice));
+    } else {
+      return false;
+    }
+  }
+}
+
 async function probeFrameState(
   frame: WebFrameLike,
   portal: PortalDefinitionConfig,
@@ -207,21 +323,31 @@ async function runStepInFrame(
   step: PortalLoginStep,
   payload: BlindInjectPayload,
   secretBuf: Buffer | null,
-): Promise<void> {
+): Promise<boolean> {
   if (step.action === 'CLICK_IF_PRESENT' || step.action === 'SUBMIT') {
     await frame.executeJavaScript(buildClickActionScript(step.selectors, false), true);
-    return;
+    return false;
   }
   if (step.action === 'FILL_FIELD') {
-    const val = step.field === 'ruc' ? (payload.ruc ?? '') : (payload.usernamePlain ?? '');
-    if (!val) return;
-    await frame.executeJavaScript(buildFieldInjectionScript(step.selectors, val, false), true);
-    return;
+    const val =
+      step.field === 'ruc'
+        ? (payload.ruc ?? '')
+        : payload.resolvedVaultCode === 'SUNAT_DNI'
+          ? payload.usernamePlain?.trim() || payload.dniTitular?.trim() || ''
+          : (payload.usernamePlain ?? '');
+    if (!val) return false;
+    const matched = await frame.executeJavaScript(
+      buildFieldInjectionScript(step.selectors, val, false),
+      true,
+    );
+    return matched === true;
   }
   if (step.action === 'FILL_SECRET' && secretBuf && secretBuf.length > 0) {
     const code = buildFieldInjectionScript(step.selectors, secretBuf.toString('utf8'), true);
-    await frame.executeJavaScript(code, true);
+    const matched = await frame.executeJavaScript(code, true);
+    return matched === true;
   }
+  return false;
 }
 
 /**
@@ -282,10 +408,12 @@ export async function executeBlindAutoLogin(
       };
     }
 
+    const effectiveSteps = resolveEffectiveLoginSteps(portal, deps.payload);
     let captchaDetected: string | null = preTargetState.captchaSel;
     let submitted = false;
+    let filledCount = 0;
 
-    for (const step of portal.loginSteps) {
+    for (const step of effectiveSteps) {
       if (step.action === 'SUBMIT') {
         const checkBeforeSubmit = await probeFrameState(targetFrame, portal);
         captchaDetected = captchaDetected ?? checkBeforeSubmit.captchaSel;
@@ -307,7 +435,9 @@ export async function executeBlindAutoLogin(
         }
         submitted = true;
       }
-      await runStepInFrame(targetFrame, step, deps.payload, secretBuf);
+      if (await runStepInFrame(targetFrame, step, deps.payload, secretBuf)) {
+        filledCount += 1;
+      }
     }
 
     wipeBuffer(secretBuf);
@@ -345,6 +475,29 @@ export async function executeBlindAutoLogin(
         frameUrl: targetFrame.url,
         errorText: postState.errorText,
         message: 'Credencial rechazada por portal; reintento automatico bloqueado.',
+      };
+    }
+
+    const hadFillSteps = effectiveSteps.some(
+      (s) => s.action === 'FILL_FIELD' || s.action === 'FILL_SECRET',
+    );
+    if (
+      hadFillSteps &&
+      filledCount === 0 &&
+      !postState.isLoggedIn &&
+      !postState.captchaSel &&
+      !captchaDetected &&
+      !postState.errorText
+    ) {
+      return {
+        status: 'FAILED',
+        code: 'LOGIN_FORM_NOT_FOUND',
+        viewId: deps.viewId,
+        clientId: deps.payload.clientId,
+        portalCode: deps.payload.portalCode,
+        frameUrl: targetFrame.url,
+        message:
+          'No se detecto formulario de ingreso en la pagina actual del portal. Use Re-inyectar clave.',
       };
     }
 
