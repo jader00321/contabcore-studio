@@ -56,6 +56,12 @@ export function ClientHeaderControls({
             Ficha Integral 360
           </p>
           <h2 className="truncate text-sm font-bold text-slate-900">{client.razonSocial}</h2>
+          {client.nombreComercial &&
+            client.nombreComercial.trim() !== client.razonSocial.trim() && (
+              <p className="truncate text-[11px] font-medium text-slate-600">
+                Nombre comercial: {client.nombreComercial}
+              </p>
+            )}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-700">
             <span className="tabular-fiscal inline-flex items-center gap-1 font-semibold">
               RUC: {client.ruc ?? 'SIN RUC'}

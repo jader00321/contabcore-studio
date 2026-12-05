@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
@@ -14,6 +15,10 @@ import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWo
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import { formatUiErrorMessage } from '../../services/error-messages';
+import {
+  formatVaultUsernameDisplay,
+  resolveOfficialPortalForVaultEntry,
+} from '../../services/ui-labels';
 import { resolveVaultHeaderDisplay } from './BlindActionRow';
 import { TempPassCountdownBadge } from './TempPassCountdownBadge';
 import { VaultHealthBadge } from './VaultHealthBadge';
@@ -29,6 +34,7 @@ export interface MemorySecretRevealRowProps {
   isContingencyOffline?: boolean;
   onPassExpired?: (passId: string) => void;
   onAuthError?: (message: string) => void;
+  onLaunchBlind?: (entry: VaultEntryMetadata) => void;
   onEdit?: (entry: VaultEntryMetadata) => void;
   onRehabilitate?: (entry: VaultEntryMetadata) => void;
   onDelete?: (entry: VaultEntryMetadata) => void;
@@ -44,17 +50,26 @@ export function MemorySecretRevealRow({
   isContingencyOffline = false,
   onPassExpired,
   onAuthError,
+  onLaunchBlind,
   onEdit,
   onRehabilitate,
   onDelete,
 }: MemorySecretRevealRowProps) {
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
   const [loadingReveal, setLoadingReveal] = useState(false);
+  const [userCopied, setUserCopied] = useState(false);
   const [copyCountdownSec, setCopyCountdownSec] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
   const header = resolveVaultHeaderDisplay(entry.portalCode, entry.label);
   const mutGuard = getMutationGuardProps(isContingencyOffline);
+  const launchTarget = resolveOfficialPortalForVaultEntry(entry.portalCode);
+  const displayedUsername = formatVaultUsernameDisplay(
+    entry.portalCode,
+    entry.usernamePlain,
+    entry.usernameMasked,
+  );
+  const copyableUsername = (entry.usernamePlain ?? entry.usernameMasked ?? '').trim();
   const revealRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wipeRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const copiedActiveRef = useRef(false);
@@ -172,11 +187,30 @@ export function MemorySecretRevealRow({
       </div>
 
       <div className="grid items-center gap-2 text-xs sm:grid-cols-2">
-        <div>
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-slate-500">Usuario: </span>
-          <span className="tabular-fiscal font-semibold text-slate-900">
-            {entry.usernamePlain ?? entry.usernameMasked ?? '---'}
-          </span>
+          <span className="tabular-fiscal font-semibold text-slate-900">{displayedUsername}</span>
+          {copyableUsername && (
+            <button
+              type="button"
+              data-testid={`vault-copy-user-${entry.portalCode}`}
+              aria-label="Copiar usuario"
+              title="Copiar usuario"
+              onClick={() => {
+                void navigator.clipboard?.writeText(copyableUsername).catch(() => undefined);
+                setUserCopied(true);
+                setTimeout(() => setUserCopied(false), 1500);
+              }}
+              className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              {userCopied ? (
+                <Check className="h-3 w-3 text-emerald-700" strokeWidth={1.75} />
+              ) : (
+                <Copy className="h-3 w-3 text-slate-600" strokeWidth={1.75} />
+              )}
+              <span>{userCopied ? 'Copiado' : 'Copiar'}</span>
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <span className="text-slate-500">Clave: </span>
@@ -219,6 +253,26 @@ export function MemorySecretRevealRow({
           )}
           <span>{copyCountdownSec !== null ? 'Copiado' : 'Copiar (30 s)'}</span>
         </button>
+
+        {onLaunchBlind && (
+          <button
+            type="button"
+            disabled={mutGuard.disabled || !launchTarget}
+            title={
+              mutGuard.disabled
+                ? mutGuard.title
+                : !launchTarget
+                  ? 'Portal personalizado sin apertura directa en catálogo'
+                  : 'Abrir portal en Multi-Sesión con esta credencial'
+            }
+            data-testid={`vault-open-portal-${entry.portalCode}`}
+            onClick={() => onLaunchBlind(entry)}
+            className="inline-flex items-center gap-1.5 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Abrir portal</span>
+          </button>
+        )}
 
         {canManage && onEdit && (
           <button

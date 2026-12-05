@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { KeyRound, X } from 'lucide-react';
 import { VAULT_PORTAL_CODES, type VaultPortalCode } from '@contabcore/shared';
 import { ModalDraftFooter } from '../../components/ModalDraftFooter';
@@ -8,10 +9,10 @@ import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import type { VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import { formatUiErrorMessage } from '../../services/error-messages';
-import { VAULT_PORTAL_LABELS } from '../../services/ui-labels';
+import { getVaultUsernameFieldMeta, VAULT_PORTAL_LABELS } from '../../services/ui-labels';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 
-const MODAL_ID = 'vault-entry';
+const MODAL_PREFIX = 'vault-entry';
 
 export interface VaultEntryFormModalProps {
   open: boolean;
@@ -49,6 +50,7 @@ export function VaultEntryFormModal({
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
 
+  const modalId = clientId ? `${MODAL_PREFIX}:${clientId}` : MODAL_PREFIX;
   const firstFreePortal =
     VAULT_PORTAL_CODES.find((code) => !existingCodes.includes(code)) ?? 'SUNAT_SOL';
   const contextKey = `${clientId ?? 'default'}:${mode}:${initialEntry?.id ?? 'new'}`;
@@ -73,7 +75,7 @@ export function VaultEntryFormModal({
     const saved = useModalDraftStore
       .getState()
       .getDraft<{ portalCode?: VaultPortalCode; usernamePlain?: string; label?: string }>(
-        MODAL_ID,
+        modalId,
         contextKey,
       );
     setPortalCode(mode === 'edit' ? basePortal : (saved?.portalCode ?? basePortal));
@@ -81,10 +83,10 @@ export function VaultEntryFormModal({
     setLabel(saved?.label ?? baseLabel);
     setPlaintextSecret('');
     setFormError(null);
-    useModalDraftStore.getState().markModalOpen(MODAL_ID, contextKey);
-    return () => useModalDraftStore.getState().markModalClosed(MODAL_ID);
+    useModalDraftStore.getState().markModalOpen(modalId, contextKey);
+    return () => useModalDraftStore.getState().markModalClosed(modalId);
     // Hydrate once on open/contextKey change without wiping draft on existingCodes identity updates
-  }, [contextKey, open]);
+  }, [contextKey, modalId, open]);
 
   const syncDraft = (nextPortal: VaultPortalCode, nextUser: string, nextLabel: string) => {
     const patch: Record<string, unknown> = {};
@@ -92,9 +94,9 @@ export function VaultEntryFormModal({
     if (nextUser !== baseUsername) patch.usernamePlain = nextUser;
     if (nextLabel !== baseLabel) patch.label = nextLabel;
     if (Object.keys(patch).length > 0) {
-      useModalDraftStore.getState().saveDraft(MODAL_ID, patch, contextKey);
+      useModalDraftStore.getState().saveDraft(modalId, patch, contextKey);
     } else {
-      useModalDraftStore.getState().clearDraft(MODAL_ID);
+      useModalDraftStore.getState().clearDraft(modalId);
     }
   };
 
@@ -104,7 +106,7 @@ export function VaultEntryFormModal({
     setLabel(mode === 'edit' ? baseLabel : '');
     setPlaintextSecret('');
     setFormError(null);
-    useModalDraftStore.getState().clearDraft(MODAL_ID);
+    useModalDraftStore.getState().clearDraft(modalId);
   };
 
   useEffect(() => {
@@ -124,6 +126,7 @@ export function VaultEntryFormModal({
   if (occlusion && !occlusion.isOverlayReady('vault-entry-form-modal')) return null;
 
   const mutGuard = getMutationGuardProps(isContingencyOffline);
+  const userFieldMeta = getVaultUsernameFieldMeta(portalCode);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -142,7 +145,7 @@ export function VaultEntryFormModal({
         usernamePlain: usernamePlain.trim() || null,
         plaintextSecret,
       });
-      useModalDraftStore.getState().clearDraft(MODAL_ID);
+      useModalDraftStore.getState().clearDraft(modalId);
     } catch (err) {
       setFormError(formatUiErrorMessage(err, 'No se pudo guardar la credencial en bóveda.'));
     } finally {
@@ -150,9 +153,10 @@ export function VaultEntryFormModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
+      data-testid="vault-entry-modal-backdrop"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
     >
       <div
@@ -201,7 +205,7 @@ export function VaultEntryFormModal({
           </label>
 
           <label className="block text-xs font-medium text-slate-700">
-            Usuario o Correo de acceso
+            {userFieldMeta.label}
             <input
               type="text"
               data-testid="vault-form-username"
@@ -210,9 +214,12 @@ export function VaultEntryFormModal({
                 setUsernamePlain(e.target.value);
                 syncDraft(portalCode, e.target.value, label);
               }}
-              placeholder="USUARIO_SOL o correo@empresa.pe"
+              placeholder={userFieldMeta.placeholder}
               className={INPUT_CLS}
             />
+            <span className="mt-0.5 block text-[11px] font-normal text-slate-500">
+              {userFieldMeta.helpText}
+            </span>
           </label>
 
           <label className="block text-xs font-medium text-slate-700">
@@ -277,6 +284,7 @@ export function VaultEntryFormModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

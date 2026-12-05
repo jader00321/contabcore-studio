@@ -131,7 +131,7 @@ export function mapClientDetailToBundle(p: ClientDetailApiPayload): {
   return {
     clientPatch: {
       ...baseItem,
-      ...(tags.length ? { tags } : {}),
+      tags,
       availableVaultCodes,
       hasSunatSol: solEntries.length > 0,
       sunatSolHealth,

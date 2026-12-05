@@ -4,6 +4,7 @@ import type { BootstrapResponse } from '@contabcore/shared/contracts/ipc';
 import type { LicenseStatusSnapshot } from '@contabcore/shared/contracts/license';
 import type { ClientLifecycleStatus, TaxRegime, UserRole } from '@contabcore/shared';
 import type { UiTransportMode } from '../services/contingency-guard';
+import { useDrawerDraftStore } from './useDrawerDraftStore';
 import { useModalDraftStore } from './useModalDraftStore';
 
 export type AppRouteId =
@@ -148,6 +149,7 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
     set((s) => {
       if (!user || (s.currentUser !== null && s.currentUser.id !== user.id)) {
         useModalDraftStore.getState().clearAllDrafts();
+        useDrawerDraftStore.getState().clearAllDrafts();
       }
       return {
         currentUser: user,
@@ -163,6 +165,7 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
     set((s) => {
       if (s.currentUser !== null && s.currentUser.id !== user.id) {
         useModalDraftStore.getState().clearAllDrafts();
+        useDrawerDraftStore.getState().clearAllDrafts();
       }
       return {
         bootstrap,
@@ -184,6 +187,7 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
   clearAuthenticatedSession: (requiresLogin = true) =>
     set((s) => {
       useModalDraftStore.getState().clearAllDrafts();
+      useDrawerDraftStore.getState().clearAllDrafts();
       return {
         currentUser: null,
         requiresLogin,
@@ -246,6 +250,7 @@ export const useAuthSessionStore = create<AuthSessionState>((set) => ({
   setPortalsConfigVersion: (portalsConfigVersion) => set({ portalsConfigVersion }),
   resetSessionState: () => {
     useModalDraftStore.getState().clearAllDrafts();
+    useDrawerDraftStore.getState().clearAllDrafts();
     set({
       currentUser: null,
       requiresLogin: false,

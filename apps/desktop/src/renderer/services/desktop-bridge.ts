@@ -1,6 +1,5 @@
 import type {
   AuthUserProfile,
-  ClientTagDto,
   CreateClientRequest,
   TempPassSummary,
 } from '@contabcore/shared/contracts/api';
@@ -338,10 +337,39 @@ export function createDesktopBridge(
         : fb.buildFallbackSaveTemplate(i),
     loadClientsRaw: async () =>
       live() ? tr.request('GET', '/api/v1/clients?limit=500') : { items: [], total: 0 },
-    listTags: async () =>
-      live()
-        ? ((await tr.request<{ items: ClientTagDto[] }>('GET', '/api/v1/tags')).items ?? [])
-        : [],
+    listTags: async () => {
+      if (!live()) return [];
+      const res = await tr.request<{ items: Array<Record<string, unknown>> }>(
+        'GET',
+        '/api/v1/tags',
+      );
+      return (res.items ?? []).map((t) => ({
+        id: String(t.id),
+        name: String(t.name ?? ''),
+        colorHex: String(t.colorHex ?? t.color_hex ?? '#1E40AF'),
+        description: typeof t.description === 'string' ? t.description : null,
+      }));
+    },
+    createTag: async (p) => {
+      if (!live()) {
+        return {
+          id: `tag-${Date.now()}`,
+          name: p.name.trim(),
+          colorHex: p.colorHex ?? '#1E40AF',
+          description: null,
+        };
+      }
+      const raw = await tr.request<Record<string, unknown>>('POST', '/api/v1/tags', {
+        name: p.name.trim(),
+        colorHex: p.colorHex ?? '#1E40AF',
+      });
+      return {
+        id: String(raw.id),
+        name: String(raw.name ?? p.name.trim()),
+        colorHex: String(raw.colorHex ?? raw.color_hex ?? p.colorHex ?? '#1E40AF'),
+        description: typeof raw.description === 'string' ? raw.description : null,
+      };
+    },
     listAssignableUsers: async () =>
       live()
         ? ((

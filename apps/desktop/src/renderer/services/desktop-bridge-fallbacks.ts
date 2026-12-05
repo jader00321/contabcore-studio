@@ -1,10 +1,4 @@
-import type {
-  ClientLifecycleStatus,
-  PlameMode,
-  TaxRegime,
-  TempPassDuration,
-  VaultPortalCode,
-} from '@contabcore/shared';
+import type { ClientLifecycleStatus } from '@contabcore/shared';
 import type {
   AuthUserProfile,
   ClientTagDto,
@@ -46,46 +40,26 @@ import type {
   SelectAndInspectExcelResult,
   WorkbookInspectionResult,
 } from '../features/importer/importer-ui-types';
+import type {
+  BatchLifecycleInput,
+  BatchLifecycleResult,
+  ClientDetailPayloadDto,
+  ClientPairingSubmitInput,
+  ClientPairingSubmitResult,
+  DiscoveredMdnsServerDto,
+  LaunchBlindPortalResultDto,
+  RequestTempPassInput,
+  ResolveTempPassInput,
+  RevealVaultSecretResult,
+  SaveVaultEntryInput,
+  ServerBootstrapInput,
+  ServerBootstrapResult,
+  UpdateClientSummaryPatch,
+  UpdateVaultEntryInput,
+  VaultEntryDto,
+} from './desktop-bridge-types';
 
-export interface ServerBootstrapInput {
-  studioName: string;
-  studioRuc: string | null;
-  commercialBrand: string;
-  brandAccentHex: string;
-  downloadsRootPath: string;
-  fullName: string;
-  username: string;
-  password: string;
-  pin: string;
-  techSupportPassword?: string;
-}
-
-export interface ServerBootstrapResult {
-  bootstrap: BootstrapResponse;
-  adminUser: AuthUserProfile;
-  recoveryKey: string;
-}
-
-export interface ClientPairingSubmitInput {
-  host: string;
-  port: number;
-  pairingCode: string;
-  nodeRole: 'CLIENT_LAN' | 'CLIENT_REMOTE' | 'CLIENT_HYBRID_BOSS';
-}
-
-export interface ClientPairingSubmitResult {
-  pinnedCertSha256: string;
-  bootstrap: BootstrapResponse;
-  user?: AuthUserProfile;
-}
-
-export interface RevealVaultSecretResult {
-  vaultEntryId: string;
-  clientId: string;
-  portalCode?: string;
-  usernamePlain: string | null;
-  secretPlain: string;
-}
+export * from './desktop-bridge-types';
 
 const FALLBACK_FEATURES = Object.fromEntries(
   'lanSync,remoteTailscale,tempAccessPasses,offlineCache,hierarchyWorkflow,googleDriveBackup,lanAutoUpdater,whiteLabelBranding,executiveReports,auditExport,portalHotUpdates'
@@ -376,15 +350,7 @@ export const buildFallbackRestoreCcbak = (
 /** Contrato compartido de DesktopBridge re-exportado por `desktop-bridge.ts`. */
 export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   bootstrapServerStudio: (i: ServerBootstrapInput) => Promise<ServerBootstrapResult>;
-  discoverMdnsServers: () => Promise<
-    Array<{
-      serverName: string;
-      host: string;
-      port: number;
-      transportHint: 'LAN' | 'TAILSCALE';
-      latencyMs: number;
-    }>
-  >;
+  discoverMdnsServers: () => Promise<DiscoveredMdnsServerDto[]>;
   completeClientPairing: (i: ClientPairingSubmitInput) => Promise<ClientPairingSubmitResult>;
   loginWithCredentials: (i: {
     username: string;
@@ -406,14 +372,9 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   testServerConnection: (p: NetworkTestConnectionRequest) => Promise<NetworkTestConnectionResult>;
   restoreFromBackupFile: (p: string, k: string) => Promise<BackupRestoreIpcResult>;
   restoreCcbak: (payload: BackupRestoreIpcRequest) => Promise<BackupRestoreIpcResult>;
-  launchBlindPortal: (p: PortalLaunchBlindRequest & { ruc?: string | null }) => Promise<{
-    viewId: string;
-    partitionId: string;
-    status: 'AUTHENTICATED' | 'ALREADY_AUTHENTICATED' | 'CAPTCHA_REQUIRED' | 'CREDENTIALS_REJECTED';
-    softLimitWarning: boolean;
-    hibernatedViewIds: string[];
-    inlinePdfUrl?: string | null;
-  }>;
+  launchBlindPortal: (
+    p: PortalLaunchBlindRequest & { ruc?: string | null },
+  ) => Promise<LaunchBlindPortalResultDto>;
   reinjectPortalCredentials: (viewId: string) => Promise<{
     ok: boolean;
     status: 'AUTHENTICATED' | 'CAPTCHA_REQUIRED' | 'CREDENTIALS_REJECTED';
@@ -425,21 +386,8 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
     vaultEntryId: string;
     copyToClipboard?: boolean;
   }) => Promise<RevealVaultSecretResult>;
-  saveVaultEntry: (p: {
-    clientId: string;
-    portalCode: VaultPortalCode;
-    label: string;
-    usernamePlain: string | null;
-    plaintextSecret: string;
-  }) => Promise<VaultEntryDto>;
-  updateVaultEntry: (p: {
-    clientId: string;
-    entryId: string;
-    portalCode: VaultPortalCode;
-    label: string;
-    usernamePlain: string | null;
-    plaintextSecret?: string;
-  }) => Promise<VaultEntryDto>;
+  saveVaultEntry: (p: SaveVaultEntryInput) => Promise<VaultEntryDto>;
+  updateVaultEntry: (p: UpdateVaultEntryInput) => Promise<VaultEntryDto>;
   rehabilitateVaultEntry: (p: { vaultEntryId: string; reason?: string }) => Promise<{
     vaultEntryId: string;
     clientId: string;
@@ -449,22 +397,12 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
     clientId: string;
     entryId: string;
   }) => Promise<{ ok: boolean; deletedId: string; clientId: string }>;
-  requestTempPass: (p: {
-    clientId: string;
-    vaultEntryId: string;
-    durationPreset: TempPassDuration;
-    reason: string;
-  }) => Promise<{ id: string; status: 'PENDIENTE' }>;
+  requestTempPass: (p: RequestTempPassInput) => Promise<{ id: string; status: 'PENDIENTE' }>;
   listTempPasses: (f?: {
     status?: TempPassStatus;
     clientId?: string;
   }) => Promise<TempPassSummary[]>;
-  resolveTempPass: (p: {
-    passId: string;
-    decision: 'APROBADO' | 'RECHAZADO';
-    durationPreset?: TempPassDuration;
-    decisionNote?: string;
-  }) => Promise<TempPassSummary>;
+  resolveTempPass: (p: ResolveTempPassInput) => Promise<TempPassSummary>;
   revokeTempPass: (p: { passId: string; note?: string }) => Promise<TempPassSummary>;
   updateClientLifecycle: (p: {
     clientId: string;
@@ -498,6 +436,7 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   saveImportTemplate: (i: SaveImportTemplateInput) => Promise<ImportTemplateRecord>;
   loadClientsRaw: () => Promise<{ items: Record<string, unknown>[]; total: number }>;
   listTags?: () => Promise<ClientTagDto[]>;
+  createTag?: (p: { name: string; colorHex?: string }) => Promise<ClientTagDto>;
   listAssignableUsers?: () => Promise<
     Array<{ id: string; fullName: string; role: string; isActive: boolean }>
   >;
@@ -511,17 +450,7 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
     userId: string;
     replacePrimary?: boolean;
   }) => Promise<{ assignedCount: number; userId: string }>;
-  updateClientsLifecycleBatch?: (p: {
-    clientIds: string[];
-    newStatus: ClientLifecycleStatus;
-    posibleRetorno: boolean;
-    reason: string;
-  }) => Promise<{
-    updatedCount: number;
-    newStatus: ClientLifecycleStatus;
-    posibleRetorno: boolean;
-    updatedClientIds: string[];
-  }>;
+  updateClientsLifecycleBatch?: (p: BatchLifecycleInput) => Promise<BatchLifecycleResult>;
   addTagToClientsBatch?: (p: {
     clientIds: string[];
     tagName: string;
@@ -539,44 +468,4 @@ export interface DesktopBridgeContract extends ContabCoreBridgeApi {
   apiRequest: <T = unknown>(
     p: Parameters<NonNullable<ContabCoreBridgeApi['apiRequest']>>[0],
   ) => Promise<ApiProxyResponse<T>>;
-}
-
-export interface VaultEntryDto {
-  id: string;
-  clientId: string;
-  portalCode: VaultPortalCode;
-  label: string;
-  usernameMasked: string | null;
-  usernamePlain?: string | null;
-  healthStatus: 'OK' | 'RECHAZADA' | 'SIN_VERIFICAR';
-  lastLoginAt: string | null;
-}
-
-export interface UpdateClientSummaryPatch {
-  regimen?: TaxRegime;
-  plameMode?: PlameMode;
-  esPrico?: boolean;
-  sireAfecto?: boolean;
-  sireAfectoDesde?: string | null;
-  acreditacionMypeFecha?: string | null;
-  pdt710Estado?: 'NO_APLICA' | 'PENDIENTE' | 'PRESENTADO' | 'EXONERADO';
-  rentaAnualMonto?: number | null;
-  beneficiarioFinal?: boolean;
-  fraccionamientoInfo?: string | null;
-  dniTitular?: string | null;
-  fechaInicio?: string | null;
-  telefono?: string | null;
-  direccion?: string | null;
-  cuentasBancarias?: string | null;
-}
-
-export interface ClientDetailPayloadDto {
-  client: Record<string, unknown>;
-  notes: Record<string, unknown>[];
-  tags: Record<string, unknown>[];
-  customValues: Record<string, unknown>[];
-  lifecycleHistory: Record<string, unknown>[];
-  vaultEntries: Record<string, unknown>[];
-  downloads: Record<string, unknown>[];
-  passes: TempPassSummary[];
 }

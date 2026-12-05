@@ -4,6 +4,7 @@ import {
   PORTFOLIO_SCOPE_GUIDANCE,
   SECRET_SCOPE_GUIDANCE,
   type ClientLifecycleStatus,
+  type OfficialPortalCode,
   type OfflineCachePolicy,
   type PlameMode,
   type PortfolioScope,
@@ -191,12 +192,34 @@ const PERU_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('es-PE', {
   hour12: false,
 });
 
-/** Formatea una fecha ISO UTC a zona horaria de Perú (America/Lima). */
+const PERU_DATE_ONLY_FORMATTER = new Intl.DateTimeFormat('es-PE', {
+  timeZone: 'America/Lima',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+
+/** Formatea fecha ISO UTC a zona horaria de Perú (America/Lima). */
 export function formatPeruDateTime(isoUtc: string | null | undefined): string {
   if (!isoUtc) return '—';
   const ms = Date.parse(isoUtc);
   if (!Number.isFinite(ms)) return '—';
   return `${PERU_DATE_TIME_FORMATTER.format(new Date(ms))} (Hora Perú)`;
+}
+
+/** Formatea fecha SQLite `YYYY-MM-DD` o ISO UTC en formato peruano `dd/mm/aaaa` sin desfase UTC. */
+export function formatPeruShortDate(
+  isoDate: string | null | undefined,
+  fallback = 'No registrada',
+): string {
+  const raw = (isoDate ?? '').trim();
+  if (!raw) return fallback;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (dateOnly) return `${dateOnly[3]}/${dateOnly[2]}/${dateOnly[1]}`;
+  const ms = Date.parse(raw);
+  if (Number.isFinite(ms)) return PERU_DATE_ONLY_FORMATTER.format(new Date(ms));
+  const prefix = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+  return prefix ? `${prefix[3]}/${prefix[2]}/${prefix[1]}` : raw;
 }
 
 /** Traduce el rol de nodo de red a lenguaje natural de oficina contable. */
@@ -273,6 +296,120 @@ export function formatColorFamilyLabel(family: string): string {
 /** Traduce códigos internos de portal en credenciales a nombres legibles en español. */
 export function formatVaultPortalLabel(portalCode: string): string {
   return (VAULT_PORTAL_LABELS as Readonly<Record<string, string>>)[portalCode] ?? portalCode;
+}
+
+export interface OfficialLaunchTarget {
+  portalCode: OfficialPortalCode;
+  preferAlternative?: boolean;
+  dualChoice?: 'RNP_OSCE' | 'SENCICO';
+}
+
+const VAULT_TO_OFFICIAL_PORTAL: Readonly<Record<VaultPortalCode, OfficialLaunchTarget | null>> = {
+  SUNAT_SOL: { portalCode: 'SUNAT_SOL_BUZON' },
+  SUNAT_DNI: { portalCode: 'SUNAT_SOL_BUZON', preferAlternative: true },
+  AFPNET: { portalCode: 'EXT_AFPNET' },
+  ONP: { portalCode: 'EXT_ONP' },
+  DETRACCIONES_BN: { portalCode: 'EXT_BN_DETRACCIONES' },
+  SUNAFIL: { portalCode: 'EXT_SUNAFIL', preferAlternative: true },
+  RNP_OSCE: { portalCode: 'EXT_RNP_OSCE_SENCICO', dualChoice: 'RNP_OSCE' },
+  SENCICO: { portalCode: 'EXT_RNP_OSCE_SENCICO', dualChoice: 'SENCICO' },
+  EMAIL_CLIENTE: { portalCode: 'EXT_EMAIL_CLIENTE' },
+  CUSTOM: null,
+};
+
+/** Resuelve el portal oficial y opciones de lanzamiento que corresponden a un codigo de boveda. */
+export function resolveOfficialPortalForVaultEntry(
+  portalCode: VaultPortalCode,
+): OfficialLaunchTarget | null {
+  return VAULT_TO_OFFICIAL_PORTAL[portalCode] ?? null;
+}
+
+export interface VaultUsernameFieldMeta {
+  label: string;
+  placeholder: string;
+  optional: boolean;
+  helpText: string;
+}
+
+const VAULT_USERNAME_META: Readonly<Record<VaultPortalCode, VaultUsernameFieldMeta>> = {
+  SUNAT_SOL: {
+    label: 'Usuario SOL',
+    placeholder: 'Ej. JPEREZ20',
+    optional: false,
+    helpText: 'Usuario secundario o principal generado en SUNAT Operaciones en Línea.',
+  },
+  SUNAT_DNI: {
+    label: 'N° de DNI (opcional)',
+    placeholder: '8 dígitos, ej. 40123456',
+    optional: true,
+    helpText: 'Para contribuyentes de 4ta Categoría que ingresan por la pestaña DNI de SUNAT.',
+  },
+  AFPNET: {
+    label: 'Usuario AFPnet',
+    placeholder: 'Usuario asignado en AFPnet',
+    optional: false,
+    helpText: 'Identificador del empleador para presentar planillas AFPnet.',
+  },
+  ONP: {
+    label: 'Usuario / N° Documento ONP',
+    placeholder: 'N° de documento o usuario ONP',
+    optional: false,
+    helpText: 'Acceso al portal Tu Zona Segura ONP.',
+  },
+  DETRACCIONES_BN: {
+    label: 'Usuario / N° Cuenta BN (opcional)',
+    placeholder: 'Ej. usuario o N° cuenta 00-...',
+    optional: true,
+    helpText: 'Usuario del Banco de la Nación o referencia de cuenta de detracciones.',
+  },
+  SUNAFIL: {
+    label: 'Usuario Casilla SUNAFIL (opcional)',
+    placeholder: 'Dejar vacío si usa SSO Clave SOL',
+    optional: true,
+    helpText: 'Si la casilla entra con Clave SOL, puedes dejar este campo vacío.',
+  },
+  RNP_OSCE: {
+    label: 'RUC / Usuario RNP - OSCE',
+    placeholder: 'RUC de 11 dígitos o usuario RNP',
+    optional: false,
+    helpText: 'Identificador para el Registro Nacional de Proveedores (OSCE).',
+  },
+  SENCICO: {
+    label: 'Usuario SENCICO',
+    placeholder: 'RUC o usuario SENCICO',
+    optional: false,
+    helpText: 'Identificador para declaraciones ante SENCICO.',
+  },
+  EMAIL_CLIENTE: {
+    label: 'Correo electrónico del cliente',
+    placeholder: 'Ej. gerencia@empresa.pe',
+    optional: false,
+    helpText: 'Dirección completa del correo web del cliente.',
+  },
+  CUSTOM: {
+    label: 'Usuario o identificador (opcional)',
+    placeholder: 'Usuario, correo o código de acceso',
+    optional: true,
+    helpText: 'Identificador requerido por el portal externo personalizado.',
+  },
+};
+
+/** Devuelve etiqueta, placeholder y ayuda contextual por tipo de portal en bóveda. */
+export function getVaultUsernameFieldMeta(portalCode: VaultPortalCode): VaultUsernameFieldMeta {
+  return VAULT_USERNAME_META[portalCode] ?? VAULT_USERNAME_META.CUSTOM;
+}
+
+/** Formatea el usuario visible de una credencial evitando mostrar `---`. */
+export function formatVaultUsernameDisplay(
+  portalCode: VaultPortalCode,
+  usernamePlain?: string | null,
+  usernameMasked?: string | null,
+): string {
+  const plain = (usernamePlain ?? '').trim();
+  if (plain) return plain;
+  const masked = (usernameMasked ?? '').trim();
+  if (masked) return masked;
+  return VAULT_USERNAME_META[portalCode]?.optional ? 'No requerido' : 'Sin usuario';
 }
 
 /** Formatea conteo de filas en singular/plural correcto en español. */

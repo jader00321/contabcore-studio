@@ -1,22 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Building2, X } from 'lucide-react';
 import type { ClientLifecycleStatus, OfficialPortalCode } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
-import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
+import { useBackdropClose } from '../../components/useBackdropClose';
+import { DRAWER_DRAFT_TTL_MS, useDrawerDraftStore } from '../../hooks/useDrawerDraftStore';
+import { useModalDraftStore } from '../../hooks/useModalDraftStore';
+import { pushToast } from '../../hooks/useToastStore';
+import { useClient360Loader } from '../../hooks/useWorkspaceLoader';
 import {
   createEmptyClient360Bundle,
   getDefaultPortalForClient,
+  useWorkspaceStore,
+  type BoardClientItem,
 } from '../../hooks/useWorkspaceStore';
-import { useClient360Loader } from '../../hooks/useWorkspaceLoader';
-import { pushToast } from '../../hooks/useToastStore';
 import type { DesktopBridge, UpdateClientSummaryPatch } from '../../services/desktop-bridge';
+import { resolveOfficialPortalForVaultEntry } from '../../services/ui-labels';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { ClientHeaderControls } from './ClientHeaderControls';
 import { LifecycleModal } from './LifecycleModal';
 import { TabDynamicFields } from './TabDynamicFields';
 import { TabNotesTimeline } from './TabNotesTimeline';
 import { TabObligationsEvidences } from './TabObligationsEvidences';
-import { TabTaxSummary } from './TabTaxSummary';
+import { TabTaxSummary, type SummarySaveMeta } from './TabTaxSummary';
+import { buildStorePatchesFromSummarySave } from './TaxSummaryReadView';
 import { TabVaultEntries } from './TabVaultEntries';
 
 type DrawerTabId = 'summary' | 'vault' | 'notes' | 'evidences' | 'dynamic';
@@ -28,7 +35,12 @@ export interface ClientDrawer360CoordinatorProps {
   isContingencyOffline: boolean;
   initialTab?: DrawerTabId;
   onClose: () => void;
-  onLaunchPortal: (client: BoardClientItem, portalCode: OfficialPortalCode) => void;
+  onLaunchPortal: (
+    client: BoardClientItem,
+    portalCode: OfficialPortalCode,
+    dualChoice?: 'RNP_OSCE' | 'SENCICO',
+    preferAlternative?: boolean,
+  ) => void;
 }
 
 const TABS: ReadonlyArray<{ id: DrawerTabId; label: string; title: string }> = [
@@ -39,8 +51,12 @@ const TABS: ReadonlyArray<{ id: DrawerTabId; label: string; title: string }> = [
   { id: 'dynamic', label: '5. Dinámicos', title: '5. Campos Dinámicos' },
 ];
 
-/** Coordinador de Pantalla 3 (Drawer Ficha 360° 560 px) protegido por OverlayOcclusionProvider. */
-export function ClientDrawer360Coordinator({
+function resolveInitialDrawerTab(clientId: string, initialTab: DrawerTabId): DrawerTabId {
+  if (initialTab !== 'summary') return initialTab;
+  return useDrawerDraftStore.getState().getClientDraft(clientId)?.activeTab ?? 'summary';
+}
+
+function ClientDrawer360Inner({
   bridge,
   clientId,
   currentUser,
@@ -50,14 +66,41 @@ export function ClientDrawer360Coordinator({
   onLaunchPortal,
 }: ClientDrawer360CoordinatorProps) {
   const occlusion = useOptionalOverlayOcclusion();
-  useClient360Loader(bridge, currentUser.role === 'TECH_SUPPORT' ? null : clientId);
-  const [activeTab, setActiveTab] = useState<DrawerTabId>(initialTab);
+  useClient360Loader(bridge, clientId);
+  const [activeTab, setActiveTab] = useState<DrawerTabId>(() =>
+    resolveInitialDrawerTab(clientId, initialTab),
+  );
+  const [lastPropTab, setLastPropTab] = useState<DrawerTabId>(initialTab);
   const [expanded, setExpanded] = useState(false);
   const [pendingLifecycle, setPendingLifecycle] = useState<ClientLifecycleStatus | null>(null);
 
-  useEffect(() => {
+  if (initialTab !== lastPropTab) {
+    setLastPropTab(initialTab);
     setActiveTab(initialTab);
-  }, [clientId, initialTab]);
+  }
+
+  useEffect(() => {
+    useDrawerDraftStore.getState().markDrawerOpen(clientId);
+    return () => {
+      useDrawerDraftStore.getState().markDrawerClosed(clientId, DRAWER_DRAFT_TTL_MS);
+    };
+  }, [clientId]);
+
+  const handleSelectTab = (tabId: DrawerTabId) => {
+    setActiveTab(tabId);
+    useDrawerDraftStore.getState().saveActiveTab(clientId, tabId);
+  };
+
+  const hasDrawerDraft = useDrawerDraftStore((s) => {
+    const d = s.drafts[clientId]?.data;
+    return Boolean(
+      (d?.summary && Object.keys(d.summary).length > 0) ||
+      (d?.note?.content && d.note.content.trim().length > 0) ||
+      (d?.dynamic && Object.keys(d.dynamic).length > 0),
+    );
+  });
+  const hasVaultDraft = useModalDraftStore((s) => Boolean(s.drafts[`vault-entry:${clientId}`]));
+  const hasAnyUnsavedDraft = hasDrawerDraft || hasVaultDraft;
 
   const clients = useWorkspaceStore((s) => s.clients);
   const client360Loading = useWorkspaceStore((s) => s.client360Loading);
@@ -70,7 +113,6 @@ export function ClientDrawer360Coordinator({
   const upsertTempPass = useWorkspaceStore((s) => s.upsertTempPass);
   const applyTempPassEvent = useWorkspaceStore((s) => s.applyTempPassEvent);
 
-  const isTechSupport = currentUser.role === 'TECH_SUPPORT';
   const hasOcclusion = Boolean(occlusion);
   const occlusionRef = useRef(occlusion);
   occlusionRef.current = occlusion;
@@ -79,7 +121,7 @@ export function ClientDrawer360Coordinator({
 
   useEffect(() => {
     const guard = occlusionRef.current;
-    if (isTechSupport || !guard) return;
+    if (!guard) return;
     void guard.acquireOcclusion({
       id: 'client-360-drawer',
       reason: 'client-360-drawer',
@@ -89,27 +131,51 @@ export function ClientDrawer360Coordinator({
     return () => {
       void occlusionRef.current?.releaseOcclusion('client-360-drawer');
     };
-  }, [clientId, hasOcclusion, isTechSupport]);
+  }, [clientId, hasOcclusion]);
 
   useEffect(() => {
-    if (isTechSupport) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !occlusion) {
-        onClose();
-      }
+      if (e.key === 'Escape' && !occlusion) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isTechSupport, occlusion, onClose]);
+  }, [occlusion, onClose]);
 
-  if (isTechSupport) return null;
+  const backdropProps = useBackdropClose(onClose, !pendingLifecycle, true);
+
   if (occlusion && !occlusion.isOverlayReady('client-360-drawer')) return null;
 
   const client = clients.find((c) => c.id === clientId) ?? null;
   const detail = client360Details[clientId] ?? createEmptyClient360Bundle();
 
-  return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/45">
+  const applySummarySaved = async (patch: UpdateClientSummaryPatch, meta?: SummarySaveMeta) => {
+    if (!client) return;
+    const saved = (await bridge.updateClientSummary(client.id, patch)) as Record<
+      string,
+      unknown
+    > | null;
+    const { clientPatch, detailPatch } = buildStorePatchesFromSummarySave(
+      client,
+      detail,
+      patch,
+      saved,
+      currentUser.id,
+      meta,
+    );
+    updateClientRecord(client.id, clientPatch, detailPatch);
+    pushToast({
+      tone: 'success',
+      title: 'Ficha tributaria actualizada',
+      description: clientPatch.razonSocial ?? client.razonSocial,
+    });
+  };
+
+  return createPortal(
+    <div
+      data-testid="client-360-backdrop"
+      {...backdropProps}
+      className="fixed inset-0 z-40 flex justify-end bg-slate-900/45"
+    >
       <aside
         role="dialog"
         aria-modal="true"
@@ -175,6 +241,16 @@ export function ClientDrawer360Coordinator({
               }}
             />
 
+            {hasAnyUnsavedDraft && (
+              <div
+                data-testid="client-360-unsaved-badge"
+                className="flex items-center justify-between border-b border-amber-200 bg-amber-50 px-4 py-1 text-[11px] font-medium text-amber-900"
+              >
+                <span>Borrador sin guardar (se conserva 5 min al cerrar).</span>
+                <span>Pulsa Guardar en la pestaña activa para persistir.</span>
+              </div>
+            )}
+
             <nav
               role="tablist"
               aria-label="Secciones de Ficha 360"
@@ -190,7 +266,7 @@ export function ClientDrawer360Coordinator({
                     title={tab.title}
                     aria-selected={active}
                     data-testid={`client-360-tab-${tab.id}`}
-                    onClick={() => setActiveTab(tab.id)}
+                    onClick={() => handleSelectTab(tab.id)}
                     className={`whitespace-nowrap rounded-md px-1.5 py-1.5 text-center text-[11px] font-semibold ${
                       active ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'
                     }`}
@@ -204,69 +280,12 @@ export function ClientDrawer360Coordinator({
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               {activeTab === 'summary' && (
                 <TabTaxSummary
+                  bridge={bridge}
                   client={client}
                   detail={detail}
                   userRole={currentUser.role}
                   isContingencyOffline={isContingencyOffline}
-                  onSaveSummary={async (patch: UpdateClientSummaryPatch) => {
-                    await bridge.updateClientSummary(client.id, patch);
-                    const clientPatch: Partial<BoardClientItem> = {
-                      ...(patch.regimen !== undefined ? { regimen: patch.regimen } : {}),
-                      ...(patch.plameMode !== undefined ? { plameMode: patch.plameMode } : {}),
-                      ...(patch.esPrico !== undefined ? { esPrico: patch.esPrico } : {}),
-                      ...(patch.sireAfecto !== undefined ? { sireAfecto: patch.sireAfecto } : {}),
-                      ...(patch.dniTitular !== undefined ? { dniTitular: patch.dniTitular } : {}),
-                      ...(patch.telefono !== undefined ? { telefono: patch.telefono } : {}),
-                    };
-                    if (patch.regimen !== undefined) {
-                      const allowDni = patch.regimen === '4TA';
-                      const solEntries = detail.vaultEntries.filter(
-                        (v) =>
-                          v.portalCode === 'SUNAT_SOL' ||
-                          (allowDni && v.portalCode === 'SUNAT_DNI'),
-                      );
-                      clientPatch.hasSunatSol = solEntries.length > 0;
-                      clientPatch.sunatSolHealth = !clientPatch.hasSunatSol
-                        ? null
-                        : solEntries.some((v) => v.healthStatus === 'RECHAZADA')
-                          ? 'RECHAZADA'
-                          : solEntries.some((v) => v.healthStatus === 'OK')
-                            ? 'OK'
-                            : 'SIN_VERIFICAR';
-                    }
-                    updateClientRecord(client.id, clientPatch, {
-                      ...(patch.sireAfectoDesde !== undefined
-                        ? { sireAfectoDesde: patch.sireAfectoDesde }
-                        : {}),
-                      ...(patch.acreditacionMypeFecha !== undefined
-                        ? { acreditacionMypeFecha: patch.acreditacionMypeFecha }
-                        : {}),
-                      ...(patch.pdt710Estado !== undefined
-                        ? { pdt710Estado: patch.pdt710Estado }
-                        : {}),
-                      ...(patch.rentaAnualMonto !== undefined
-                        ? { rentaAnualMonto: patch.rentaAnualMonto }
-                        : {}),
-                      ...(patch.beneficiarioFinal !== undefined
-                        ? { beneficiarioFinal: patch.beneficiarioFinal }
-                        : {}),
-                      ...(patch.fraccionamientoInfo !== undefined
-                        ? { fraccionamientoInfo: patch.fraccionamientoInfo }
-                        : {}),
-                      ...(patch.fechaInicio !== undefined
-                        ? { fechaInicio: patch.fechaInicio }
-                        : {}),
-                      ...(patch.direccion !== undefined ? { direccion: patch.direccion } : {}),
-                      ...(patch.cuentasBancarias !== undefined
-                        ? { cuentasBancarias: patch.cuentasBancarias }
-                        : {}),
-                    });
-                    pushToast({
-                      tone: 'success',
-                      title: 'Ficha tributaria actualizada',
-                      description: client.razonSocial,
-                    });
-                  }}
+                  onSaveSummary={applySummarySaved}
                 />
               )}
 
@@ -274,15 +293,34 @@ export function ClientDrawer360Coordinator({
                 <TabVaultEntries
                   bridge={bridge}
                   clientId={client.id}
+                  clientRegimen={client.regimen}
                   entries={detail.vaultEntries}
                   currentUser={currentUser}
                   isAssignedClient={Boolean(client.isAssignedToCurrentUser)}
                   isSupervisedClient={Boolean(client.isAssignedToCurrentUser)}
                   tempPassesByVaultEntryId={tempPassesByVaultEntryId}
                   isContingencyOffline={isContingencyOffline}
-                  onLaunchBlind={() =>
-                    onLaunchPortal(client, getDefaultPortalForClient(client.regimen))
-                  }
+                  onLaunchBlind={(entry) => {
+                    if (entry) {
+                      const target = resolveOfficialPortalForVaultEntry(entry.portalCode);
+                      if (!target) {
+                        pushToast({
+                          tone: 'info',
+                          title: 'Portal personalizado',
+                          description: 'Usa Copiar usuario / clave para ingresar manualmente.',
+                        });
+                        return;
+                      }
+                      onLaunchPortal(
+                        client,
+                        target.portalCode,
+                        target.dualChoice,
+                        target.preferAlternative,
+                      );
+                      return;
+                    }
+                    onLaunchPortal(client, getDefaultPortalForClient(client.regimen));
+                  }}
                   onPassSubmitted={upsertTempPass}
                   onPassExpired={(passId) => applyTempPassEvent({ passId, status: 'EXPIRADO' })}
                   onEntriesChanged={(nextEntries) =>
@@ -331,6 +369,7 @@ export function ClientDrawer360Coordinator({
 
               {activeTab === 'dynamic' && (
                 <TabDynamicFields
+                  clientId={client.id}
                   fields={detail.dynamicFields}
                   userRole={currentUser.role}
                   isContingencyOffline={isContingencyOffline}
@@ -393,6 +432,13 @@ export function ClientDrawer360Coordinator({
           </>
         )}
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
+}
+
+/** Coordinador de Pantalla 3 (Drawer Ficha 360° 560 px) renderizado via Portal en document.body. */
+export function ClientDrawer360Coordinator(props: ClientDrawer360CoordinatorProps) {
+  if (props.currentUser.role === 'TECH_SUPPORT') return null;
+  return <ClientDrawer360Inner key={props.clientId} {...props} />;
 }

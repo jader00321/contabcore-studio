@@ -100,6 +100,7 @@ export function VaultAccessController({
         isContingencyOffline={isContingencyOffline}
         onPassExpired={onPassExpired}
         onAuthError={onAuthError}
+        onLaunchBlind={onLaunchBlind}
         onEdit={onEditEntry}
         onRehabilitate={onRehabilitateEntry}
         onDelete={onDeleteEntry}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { FileSpreadsheet, History, MessageSquarePlus } from 'lucide-react';
 import type { UserRole } from '@contabcore/shared';
+import { useDrawerDraftStore } from '../../hooks/useDrawerDraftStore';
 import type { ClientLifecycleHistoryEntry, ClientNoteEntry } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { formatClientStatusLabel, formatNoteTypeLabel } from '../../services/ui-labels';
@@ -16,22 +17,41 @@ export interface TabNotesTimelineProps {
 
 /** Pestana 3 de Ficha 360: Comentarios rescatados Excel (Hoja!Celda), notas y linea de tiempo. */
 export function TabNotesTimeline({
+  clientId,
   notes,
   history,
   userRole,
   isContingencyOffline,
   onAddNote,
 }: TabNotesTimelineProps) {
-  const [content, setContent] = useState('');
-  const [noteType, setNoteType] = useState<'OPERATIONAL' | 'TAX_ALERT'>('OPERATIONAL');
+  const initialNote = useDrawerDraftStore.getState().getClientDraft(clientId)?.note;
+  const [content, setContent] = useState(initialNote?.content ?? '');
+  const [noteType, setNoteType] = useState<'OPERATIONAL' | 'TAX_ALERT'>(
+    initialNote?.noteType === 'TAX_ALERT' ? 'TAX_ALERT' : 'OPERATIONAL',
+  );
 
   const canCompose = userRole !== 'TECH_SUPPORT' && !isContingencyOffline;
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
+  const syncDraft = (nextContent: string, nextType: 'OPERATIONAL' | 'TAX_ALERT') => {
+    if (!nextContent.trim()) {
+      useDrawerDraftStore.getState().clearSectionDraft(clientId, 'note');
+      return;
+    }
+    useDrawerDraftStore
+      .getState()
+      .saveSectionDraft(clientId, 'note', { content: nextContent, noteType: nextType });
+  };
+
+  const submitNote = () => {
     if (!canCompose || content.trim().length === 0) return;
     onAddNote(content.trim(), noteType);
     setContent('');
+    useDrawerDraftStore.getState().clearSectionDraft(clientId, 'note');
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    submitNote();
   };
 
   return (
@@ -50,7 +70,11 @@ export function TabNotesTimeline({
               value={noteType}
               disabled={!canCompose}
               title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
-              onChange={(e) => setNoteType(e.target.value as 'OPERATIONAL' | 'TAX_ALERT')}
+              onChange={(e) => {
+                const nextType = e.target.value as 'OPERATIONAL' | 'TAX_ALERT';
+                setNoteType(nextType);
+                syncDraft(content, nextType);
+              }}
               className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:bg-slate-100"
             >
               <option value="OPERATIONAL">Nota Operativa</option>
@@ -63,7 +87,16 @@ export function TabNotesTimeline({
             disabled={!canCompose}
             title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={(e) => {
+              setContent(e.target.value);
+              syncDraft(e.target.value, noteType);
+            }}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                submitNote();
+              }
+            }}
             placeholder={
               isContingencyOffline
                 ? 'Escritura bloqueada en Modo Contingencia — Solo Lectura'
@@ -71,7 +104,10 @@ export function TabNotesTimeline({
             }
             className="w-full rounded border border-slate-300 bg-white p-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-100"
           />
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500">
+              {canCompose ? 'Atajo: Ctrl+Enter para guardar' : ''}
+            </span>
             <button
               type="submit"
               data-testid="client-note-submit-btn"

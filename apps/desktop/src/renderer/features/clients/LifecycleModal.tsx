@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
 import { useBackdropClose } from '../../components/useBackdropClose';
@@ -58,7 +59,7 @@ export function LifecycleModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
@@ -138,6 +139,7 @@ export function LifecycleModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

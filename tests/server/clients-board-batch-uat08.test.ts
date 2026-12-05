@@ -364,4 +364,48 @@ describe('UAT-08A API Cartera Enriquecida, Asignar RUC, Batch Acciones y RBAC', 
     expect(customVals[0]!.options_json).toBe('["Bajo","Medio","Alto"]');
     expect(customVals[0]!.value_text).toBeNull();
   });
+
+  it('UAT-12B: edita razonSocial, nombreComercial, assignedUserId y tagIds en PATCH /clients/:id con RBAC estricto', async () => {
+    const { req, tokens, userIds } = await bootStudio('cc-uat12b-patch-');
+    const workerId = userIds.ACCOUNTANT_WORKER!;
+
+    const created = await req('POST', '/api/v1/clients', {
+      ruc: mkRuc(88),
+      razonSocial: 'ORIGINAL S.A.C.',
+      lifecycleStatus: 'ACTIVO',
+      regimen: 'RMT',
+    });
+    const clientId = String(created.data.id);
+
+    const tagRes = await req('POST', '/api/v1/tags', { name: 'VIP SUNAT', colorHex: '#0F766E' });
+    expect(tagRes.status).toBe(201);
+    const tagId = String(tagRes.data.id);
+
+    const forbidden = await req(
+      'PATCH',
+      `/api/v1/clients/${clientId}`,
+      { assignedUserId: workerId },
+      tokens.ACCOUNTANT_WORKER,
+    );
+    expect(forbidden.status).toBe(403);
+
+    const okPatch = await req('PATCH', `/api/v1/clients/${clientId}`, {
+      razonSocial: 'RENOMBRADA ESTUDIO S.A.C.',
+      nombreComercial: 'Comercial Renombrada',
+      assignedUserId: workerId,
+      tagIds: [tagId],
+    });
+    expect(okPatch.status).toBe(200);
+    expect(okPatch.data.razon_social).toBe('RENOMBRADA ESTUDIO S.A.C.');
+    expect(okPatch.data.nombre_comercial).toBe('Comercial Renombrada');
+    expect(okPatch.data.assigned_user_id).toBe(workerId);
+    expect(okPatch.data.assigned_user_name).toBe('Nombre worker_a');
+
+    const det = await req('GET', `/api/v1/clients/${clientId}`);
+    expect(det.status).toBe(200);
+    const cli = det.data.client as Record<string, unknown>;
+    expect(cli.assigned_user_id).toBe(workerId);
+    expect(cli.assigned_user_name).toBe('Nombre worker_a');
+    expect((det.data.tags as Array<{ name: string }>).map((t) => t.name)).toEqual(['VIP SUNAT']);
+  });
 });

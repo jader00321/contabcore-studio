@@ -1,18 +1,20 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AlertTriangle, KeyRound, Plus } from 'lucide-react';
-import type { VaultPortalCode } from '@contabcore/shared';
+import type { TaxRegime, VaultPortalCode } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
 import { pushToast } from '../../hooks/useToastStore';
 import { getMutationGuardProps } from '../../services/contingency-guard';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import { formatUiErrorMessage } from '../../services/error-messages';
+import { formatVaultPortalLabel } from '../../services/ui-labels';
 import { VaultAccessController } from '../vault/VaultAccessController';
 import { VaultEntryFormModal } from '../vault/VaultEntryFormModal';
 
 export interface TabVaultEntriesProps {
   bridge: DesktopBridge;
   clientId: string;
+  clientRegimen?: TaxRegime;
   entries: readonly VaultEntryMetadata[];
   currentUser: AuthUserProfile;
   isAssignedClient: boolean;
@@ -25,10 +27,17 @@ export interface TabVaultEntriesProps {
   onEntriesChanged?: (nextEntries: VaultEntryMetadata[]) => void;
 }
 
+function getVaultSortRank(portalCode: VaultPortalCode, is4ta: boolean): number {
+  if (portalCode === 'SUNAT_SOL') return 0;
+  if (is4ta && portalCode === 'SUNAT_DNI') return 1;
+  return 2;
+}
+
 /** Pestana 2 de Ficha 360: Boveda Multi-Portal con CRUD RBAC, rehabilitacion y Acceso Ciego (DOC-05 §5.3). */
 export function TabVaultEntries({
   bridge,
   clientId,
+  clientRegimen,
   entries,
   currentUser,
   isAssignedClient,
@@ -48,6 +57,20 @@ export function TabVaultEntries({
   const canManage = currentUser.role === 'SUPERADMIN' || currentUser.role === 'OPERATIONAL_ADMIN';
   const mutGuard = getMutationGuardProps(isContingencyOffline);
   const existingCodes: VaultPortalCode[] = entries.map((e) => e.portalCode);
+  const is4ta = clientRegimen === '4TA';
+  const sortedEntries = useMemo(
+    () =>
+      [...entries].sort((a, b) => {
+        const rankDiff =
+          getVaultSortRank(a.portalCode, is4ta) - getVaultSortRank(b.portalCode, is4ta);
+        if (rankDiff !== 0) return rankDiff;
+        return formatVaultPortalLabel(a.portalCode).localeCompare(
+          formatVaultPortalLabel(b.portalCode),
+          'es',
+        );
+      }),
+    [entries, is4ta],
+  );
 
   const handleSubmitForm = async (payload: {
     portalCode: VaultPortalCode;
@@ -163,7 +186,7 @@ export function TabVaultEntries({
           </p>
         </div>
       ) : (
-        entries.map((entry) => (
+        sortedEntries.map((entry) => (
           <VaultAccessController
             key={entry.id}
             bridge={bridge}

@@ -310,11 +310,16 @@ describe('UAT-10C Popovers Exclusivos, Backdrop Seguro y Borradores 5 Min Zero-T
     const { unmount: unmountVault } = render(<VaultEntryFormModal {...vaultProps} />);
     setVal('vault-form-username', 'USU_SOL');
     setVal('vault-form-secret', 'SecretoBoveda1');
-    expect(useModalDraftStore.getState().getDraft('vault-entry')).toEqual({
+    expect(useModalDraftStore.getState().getDraft('vault-entry:cli-1')).toEqual({
       usernamePlain: 'USU_SOL',
     });
     expect(dumpDrafts()).not.toContain('SecretoBoveda1');
     unmountVault();
+    const { unmount: unmountVault2 } = render(
+      <VaultEntryFormModal {...vaultProps} clientId="cli-2" />,
+    );
+    expect((byId('vault-form-username') as HTMLInputElement).value).toBe('');
+    unmountVault2();
 
     const inspProps = {
       user: { ...WORKER_ALL, isActive: true, hasPin: true, pinLocked: false },

@@ -11,6 +11,7 @@ import { extractErrorCode, formatUiErrorMessage } from '../../services/error-mes
 import { formatUserRoleLabel } from '../../services/ui-labels';
 import { useActivePopoverStore } from '../../hooks/useActivePopoverStore';
 import { useAuthSessionStore } from '../../hooks/useAuthSessionStore';
+import { useDrawerDraftStore } from '../../hooks/useDrawerDraftStore';
 import { hasActiveImportDraft, useImportWizardStore } from '../../hooks/useImportWizardStore';
 import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import {
@@ -136,6 +137,7 @@ function AppShellInner({
     if (prevUserIdRef.current !== currentUser.id) {
       prevUserIdRef.current = currentUser.id;
       useModalDraftStore.getState().clearAllDrafts();
+      useDrawerDraftStore.getState().clearAllDrafts();
       useActivePopoverStore.getState().closePopover();
     }
   }, [currentUser.id]);
@@ -182,6 +184,7 @@ function AppShellInner({
       },
       portalCode?: OfficialPortalCode,
       dualChoice?: 'RNP_OSCE' | 'SENCICO',
+      preferAlternative?: boolean,
     ) => {
       const targetPortal = portalCode ?? getDefaultPortalForClient(client.regimen);
       const tab = openPortalTab({
@@ -202,6 +205,7 @@ function AppShellInner({
           clientId: client.id,
           portalCode: targetPortal,
           ...(dualChoice ? { dualChoice } : {}),
+          ...(preferAlternative ? { preferAlternative } : {}),
           ruc: client.ruc,
         });
         updatePortalTab(tab.id, {
@@ -286,6 +290,7 @@ function AppShellInner({
         />
 
         <main
+          data-shell-scroll="true"
           className={
             isWorkspaceRoute
               ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0'
@@ -377,7 +382,9 @@ function AppShellInner({
           isContingencyOffline={isContingencyOffline}
           initialTab={drawerInitialTab}
           onClose={() => setSelectedClientIdFor360(null)}
-          onLaunchPortal={(c, code) => void handleLaunchClientPortal(c, code)}
+          onLaunchPortal={(c, code, dual, preferAlt) =>
+            void handleLaunchClientPortal(c, code, dual, preferAlt)
+          }
         />
       )}
 

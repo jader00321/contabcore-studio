@@ -1,7 +1,10 @@
 import { AlertTriangle, Clock3, EyeOff, KeyRound, Lock } from 'lucide-react';
 import type { ActiveTempPassRecord, VaultEntryMetadata } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
-import { formatVaultPortalLabel } from '../../services/ui-labels';
+import {
+  formatVaultPortalLabel,
+  resolveOfficialPortalForVaultEntry,
+} from '../../services/ui-labels';
 import { VaultHealthBadge } from './VaultHealthBadge';
 
 export function resolveVaultHeaderDisplay(
@@ -49,6 +52,7 @@ export function BlindActionRow({
 }: BlindActionRowProps) {
   const isPending = pendingPass?.status === 'PENDIENTE';
   const header = resolveVaultHeaderDisplay(entry.portalCode, entry.label);
+  const canLaunchOfficial = Boolean(resolveOfficialPortalForVaultEntry(entry.portalCode));
 
   return (
     <div
@@ -98,8 +102,14 @@ export function BlindActionRow({
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <button
           type="button"
-          disabled={isContingencyOffline}
-          title={isContingencyOffline ? OFFLINE_READONLY_TOOLTIP : 'Abrir portal en Acceso Ciego'}
+          disabled={isContingencyOffline || !canLaunchOfficial}
+          title={
+            isContingencyOffline
+              ? OFFLINE_READONLY_TOOLTIP
+              : !canLaunchOfficial
+                ? 'Portal personalizado sin apertura directa en catálogo'
+                : 'Abrir portal en Acceso Ciego'
+          }
           data-testid="vault-blind-launch-btn"
           onClick={() => onLaunchBlind(entry)}
           className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"

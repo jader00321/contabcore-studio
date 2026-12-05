@@ -140,7 +140,9 @@ describe('F2-S2 Modo Contingencia Offline Read-Only UI y Banner', () => {
 
     fireEvent.click(screen.getByTestId(`client-360-btn-${RUC_VALIDO}`));
     const drawer = await screen.findByTestId('client-360-drawer');
-    expect(within(drawer).getByText('COMERCIAL GRAU EIRL')).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole('heading', { name: 'COMERCIAL GRAU EIRL' }),
+    ).toBeInTheDocument();
     expectOfflineGuarded('client-lifecycle-select');
     expectOfflineGuarded('client-posible-retorno-checkbox');
     expectOfflineGuarded('client-edit-summary-btn');

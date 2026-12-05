@@ -44,6 +44,8 @@ export const PatchClientSchema = z.object({
   fechaInicio: optStr,
   cuentasBancarias: optStr,
   activateFromTramite: z.boolean().optional(),
+  assignedUserId: z.string().uuid().nullable().optional(),
+  tagIds: z.array(z.string().uuid()).optional(),
 });
 
 export const AssignClientsSchema = z.object({
@@ -292,6 +294,34 @@ export function applyClientPatchTx(
       nowIso,
       nextSyncSeq(db),
     );
+  }
+  if (d.assignedUserId !== undefined) {
+    if (d.assignedUserId === null) {
+      db.prepare(
+        "UPDATE client_assignments SET is_active=0, revoked_at=?, sync_seq=? WHERE client_id=? AND assignment_role='PRIMARY_ACCOUNTANT' AND is_active=1",
+      ).run(nowIso, nextSyncSeq(db), id);
+    } else {
+      executeClientsAssign(
+        db,
+        actorUserId,
+        {
+          clientIds: [id],
+          userId: d.assignedUserId,
+          assignmentRole: 'PRIMARY_ACCOUNTANT',
+          replacePrimary: true,
+        },
+        nowIso,
+      );
+    }
+  }
+  if (d.tagIds !== undefined) {
+    db.prepare('DELETE FROM client_tag_links WHERE client_id = ?').run(id);
+    const insTag = db.prepare(
+      'INSERT OR IGNORE INTO client_tag_links (client_id, tag_id, assigned_at, assigned_by) SELECT ?, id, ?, ? FROM client_tags WHERE id = ?',
+    );
+    for (const tagId of Array.from(new Set(d.tagIds))) {
+      insTag.run(id, nowIso, actorUserId, tagId);
+    }
   }
 }
 

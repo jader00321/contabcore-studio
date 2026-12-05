@@ -201,7 +201,7 @@ describe('F1-S7B Matriz de Visibilidad por Rol, Boveda, Ficha 360 y Z-Order Guar
       secretPlain: TEST_SECRET,
     }));
 
-    const { container } = render(
+    render(
       <App
         bridge={createDesktopBridge({ revealVaultSecret })}
         initialBootstrap={makeBootstrap()}
@@ -215,7 +215,7 @@ describe('F1-S7B Matriz de Visibilidad por Rol, Boveda, Ficha 360 y Z-Order Guar
     expect(screen.getByTestId('vault-request-pass-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('vault-reveal-secret-btn')).toBeNull();
     expect(screen.queryByTestId('vault-copy-secret-btn')).toBeNull();
-    expect(container.innerHTML).not.toContain(TEST_SECRET);
+    expect(document.body.innerHTML).not.toContain(TEST_SECRET);
     expect(revealVaultSecret).not.toHaveBeenCalled();
 
     // Se aprueba Pase Temporal (pass:resolved) -> monta contador, Revelar y Copiar
@@ -235,7 +235,7 @@ describe('F1-S7B Matriz de Visibilidad por Rol, Boveda, Ficha 360 y Z-Order Guar
     expect(screen.getByTestId('vault-copy-secret-btn')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('vault-reveal-secret-btn'));
-    await waitFor(() => expect(container.innerHTML).toContain(TEST_SECRET));
+    await waitFor(() => expect(document.body.innerHTML).toContain(TEST_SECRET));
 
     // Expira por reloj (< 1s) -> desaparecen botones y secreto del DOM inmediatamente
     act(() => {
@@ -244,7 +244,7 @@ describe('F1-S7B Matriz de Visibilidad por Rol, Boveda, Ficha 360 y Z-Order Guar
     expect(screen.queryByTestId('vault-reveal-secret-btn')).toBeNull();
     expect(screen.queryByTestId('vault-copy-secret-btn')).toBeNull();
     expect(screen.queryByTestId('vault-pass-countdown')).toBeNull();
-    expect(container.innerHTML).not.toContain(TEST_SECRET);
+    expect(document.body.innerHTML).not.toContain(TEST_SECRET);
 
     // Re-habilitar y probar revocacion instantanea (pass:revoked)
     act(() => {
@@ -280,7 +280,7 @@ describe('F1-S7B Matriz de Visibilidad por Rol, Boveda, Ficha 360 y Z-Order Guar
     // 1. SUPERADMIN: revela y auto-enmascara a los 30s; copia con banner 30s y autolimpieza
     useAuthSessionStore.getState().setSessionUser(makeProfile('SUPERADMIN'));
     useWorkspaceStore.getState().setSelectedClientIdFor360(CLIENT_ID);
-    const { container } = render(
+    render(
       <App
         bridge={createDesktopBridge({ revealVaultSecret })}
         initialBootstrap={makeBootstrap()}
@@ -290,7 +290,7 @@ describe('F1-S7B Matriz de Visibilidad por Rol, Boveda, Ficha 360 y Z-Order Guar
     fireEvent.click(screen.getByTestId('client-360-tab-vault'));
 
     fireEvent.click(screen.getByTestId('vault-reveal-secret-btn'));
-    await waitFor(() => expect(container.innerHTML).toContain(TEST_SECRET));
+    await waitFor(() => expect(document.body.innerHTML).toContain(TEST_SECRET));
     fireEvent.click(screen.getByTestId('vault-copy-secret-btn'));
     expect(await screen.findByTestId('vault-clipboard-wipe-banner')).toHaveTextContent('30 s');
     expect(writeTextMock).toHaveBeenCalledWith(TEST_SECRET);
@@ -298,7 +298,7 @@ describe('F1-S7B Matriz de Visibilidad por Rol, Boveda, Ficha 360 y Z-Order Guar
     act(() => {
       vi.advanceTimersByTime(30_000);
     });
-    expect(container.innerHTML).not.toContain(TEST_SECRET);
+    expect(document.body.innerHTML).not.toContain(TEST_SECRET);
     expect(screen.queryByTestId('vault-clipboard-wipe-banner')).toBeNull();
     expect(writeTextMock).toHaveBeenLastCalledWith('');
 
