@@ -131,26 +131,26 @@ export function TopBar(p: TopBarProps) {
         >
           <Building2 className="h-4 w-4" strokeWidth={1.75} />
         </div>
-        <span className="truncate text-sm font-bold text-slate-900">{brand}</span>
+        <span className="max-w-[200px] truncate text-sm font-bold text-slate-900">{brand}</span>
       </div>
       <button
         type="button"
         data-testid="topbar-omnisearch-trigger"
         onClick={p.onOpenOmniSearch}
-        className="flex h-9 w-full max-w-md items-center justify-between rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs text-slate-600 hover:bg-white"
+        className="flex h-9 min-w-0 flex-1 max-w-md items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs text-slate-600 hover:bg-white"
       >
-        <span className="inline-flex items-center gap-2 truncate">
+        <span className="inline-flex min-w-0 items-center gap-2 truncate">
           <Search className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           <span className="truncate">Buscar RUC, Empresa, DNI o Comando...</span>
         </span>
-        <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px]">
+        <kbd className="shrink-0 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px]">
           Ctrl+K
         </kbd>
       </button>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 xl:gap-2">
         <div
           data-testid="topbar-transport-badge"
-          className={`tabular-fiscal inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${badgeClass}`}
+          className={`tabular-fiscal inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${badgeClass}`}
         >
           {offline && (
             <>
@@ -183,7 +183,7 @@ export function TopBar(p: TopBarProps) {
               type="button"
               data-testid="topbar-server-1click-btn"
               onClick={p.onToggleServerPopover}
-              className="tabular-fiscal inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              className="tabular-fiscal inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100"
             >
               <Server className="h-3.5 w-3.5 text-emerald-700" />
               <span>
@@ -260,7 +260,7 @@ export function TopBar(p: TopBarProps) {
           type="button"
           data-testid="topbar-pin-lock-btn"
           onClick={p.onLockPin}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50"
         >
           <Lock className="h-3.5 w-3.5" />
           <span>PIN</span>
@@ -268,10 +268,15 @@ export function TopBar(p: TopBarProps) {
         <div
           data-testid="topbar-user-role-pill"
           title={`${p.currentUser.fullName} · ${formatUserRoleLabel(p.currentUser.role)}`}
-          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${roleCls}`}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${roleCls}`}
         >
           <RoleIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="max-w-28 truncate">{p.currentUser.fullName}</span>
+          <span
+            data-testid="topbar-user-fullname"
+            className="max-w-[200px] truncate whitespace-nowrap"
+          >
+            {p.currentUser.fullName}
+          </span>
         </div>
       </div>
     </header>

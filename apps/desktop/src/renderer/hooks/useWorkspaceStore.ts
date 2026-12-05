@@ -101,6 +101,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       filters: {
         ...s.filters,
         ...patch,
+        regimen: patch.activeTab === 'RENTA_4TA' ? 'ALL' : (patch.regimen ?? s.filters.regimen),
         posibleRetornoOnly:
           patch.activeTab && patch.activeTab !== 'SUSPENDIDOS'
             ? false

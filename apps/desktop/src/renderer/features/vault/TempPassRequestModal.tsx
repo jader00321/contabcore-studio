@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, KeyRound, X } from 'lucide-react';
 import { TEMP_PASS_DURATIONS, type TempPassDuration } from '@contabcore/shared';
 import { useBackdropClose } from '../../components/useBackdropClose';
@@ -106,7 +107,7 @@ export function TempPassRequestModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
@@ -116,7 +117,7 @@ export function TempPassRequestModal({
         aria-modal="true"
         aria-label={`Solicitar Pase Temporal para ${entryLabel}`}
         data-testid="temp-pass-request-modal"
-        className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-5 shadow-xl"
+        className="animate-modal-enter w-full max-w-md rounded-xl border border-slate-300 bg-white p-5 shadow-xl"
       >
         <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
           <h3 className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -213,6 +214,7 @@ export function TempPassRequestModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

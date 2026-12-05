@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AppWindow, Flag, KeyRound, LayoutGrid, Search, ShieldCheck, X } from 'lucide-react';
 import type { OfficialPortalCode } from '@contabcore/shared';
 import type { AuthUserProfile } from '@contabcore/shared/contracts/api';
@@ -374,75 +375,80 @@ export function MultiSessionCoordinator({
         />
       </div>
 
-      {showRailModal && (
-        <div
-          {...railBackdropProps}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-        >
+      {showRailModal &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-5 shadow-xl"
+            {...railBackdropProps}
+            data-testid="portal-rail-modal-backdrop"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
           >
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
-                {railModal === 'pass' ? (
-                  <>
-                    <KeyRound className="h-4 w-4 text-brand" /> Solicitar Pase Temporal
-                  </>
-                ) : railModal === 'issue' ? (
-                  <>
-                    <Flag className="h-4 w-4 text-red-700" /> Reportar Clave Inválida / Hallazgo
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="h-4 w-4 text-slate-800" /> Bóveda en Memoria (Ficha 360)
-                  </>
-                )}
-              </h3>
-              <button type="button" onClick={closeRailModal} aria-label="Cerrar diálogo">
-                <X className="h-4 w-4 text-slate-500" />
-              </button>
-            </div>
+            <div
+              role="dialog"
+              aria-modal="true"
+              data-testid="portal-rail-modal"
+              className="animate-modal-enter w-full max-w-md rounded-xl border border-slate-300 bg-white p-5 shadow-xl"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
+                  {railModal === 'pass' ? (
+                    <>
+                      <KeyRound className="h-4 w-4 text-brand" /> Solicitar Pase Temporal
+                    </>
+                  ) : railModal === 'issue' ? (
+                    <>
+                      <Flag className="h-4 w-4 text-red-700" /> Reportar Clave Inválida / Hallazgo
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="h-4 w-4 text-slate-800" /> Bóveda en Memoria (Ficha
+                      360)
+                    </>
+                  )}
+                </h3>
+                <button type="button" onClick={closeRailModal} aria-label="Cerrar diálogo">
+                  <X className="h-4 w-4 text-slate-500" />
+                </button>
+              </div>
 
-            {railModal === 'memory-vault' ? (
-              <p className="text-xs text-slate-700">
-                El descifrado efímero en memoria de <strong>{activeTab.razonSocial}</strong> se
-                gestiona en la Ficha 360 con auditoría obligatoria y autolimpieza a 30 s.
-              </p>
-            ) : (
-              <form onSubmit={handleModalSubmit} className="space-y-3">
-                <label className="block text-xs font-medium text-slate-700">
-                  Motivo (mínimo 5 caracteres)
-                  <textarea
-                    required
-                    minLength={5}
-                    rows={3}
-                    value={modalReason}
-                    onChange={(e) => setModalReason(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 p-2 text-xs text-slate-900"
-                  />
-                </label>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={closeRailModal}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white"
-                  >
-                    Enviar
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+              {railModal === 'memory-vault' ? (
+                <p className="text-xs text-slate-700">
+                  El descifrado efímero en memoria de <strong>{activeTab.razonSocial}</strong> se
+                  gestiona en la Ficha 360 con auditoría obligatoria y autolimpieza a 30 s.
+                </p>
+              ) : (
+                <form onSubmit={handleModalSubmit} className="space-y-3">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Motivo (mínimo 5 caracteres)
+                    <textarea
+                      required
+                      minLength={5}
+                      rows={3}
+                      value={modalReason}
+                      onChange={(e) => setModalReason(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-slate-300 p-2 text-xs text-slate-900"
+                    />
+                  </label>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={closeRailModal}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Enviar
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -12,7 +12,19 @@ import {
 import { createDesktopBridge, type DesktopBridge } from '../../services/desktop-bridge';
 import { formatUiErrorMessage } from '../../services/error-messages';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
+import type { CreateClientExtras } from './create-client-helpers';
 import type { AssignableUserOption } from './DynamicTableBulkBar';
+
+/** Formatea errores de creacion de contribuyente incluyendo duplicidad 409 de RUC. */
+export function formatCreateClientError(err: unknown): string {
+  const code = (err as { code?: string; status?: number } | undefined)?.code;
+  const status = (err as { status?: number } | undefined)?.status;
+  const msg = err instanceof Error ? err.message : '';
+  if (status === 409 || code === 'CLIENT_RUC_DUPLICATE' || /CLIENT_RUC_DUPLICATE/.test(msg)) {
+    return 'Ya existe un contribuyente registrado con ese número de RUC.';
+  }
+  return msg || 'No se pudo registrar el contribuyente.';
+}
 
 /** Controla carga de cronogramas reales SUNAT, asignacion de RUC y acciones masivas de Tablero 0-9. */
 export function useBoardActions(opts: {
@@ -35,76 +47,126 @@ export function useBoardActions(opts: {
   const [assignRucError, setAssignRucError] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
+  const [creatingClient, setCreatingClient] = useState(false);
+  const [createClientError, setCreateClientError] = useState<string | null>(null);
   const [partialVaultWarning, setPartialVaultWarning] = useState<string | null>(null);
   const clearPartialVaultWarning = useCallback(() => setPartialVaultWarning(null), []);
+  const clearCreateClientError = useCallback(() => setCreateClientError(null), []);
 
   const submitCreateClient = useCallback(
     async (
       payload: CreateClientRequest,
       initialSol?: { usernamePlain: string | null; plaintextSecret: string },
-    ): Promise<void> => {
+      extras?: CreateClientExtras,
+    ): Promise<BoardClientItem> => {
+      setCreatingClient(true);
+      setCreateClientError(null);
       setPartialVaultWarning(null);
-      const created = await activeBridge.createClient(payload);
-      let item = mapClientRowToBoardItem(created);
-      let partialSolFailed = false;
-      if (initialSol?.plaintextSecret && payload.ruc) {
-        try {
-          await activeBridge.saveVaultEntry({
-            clientId: item.id,
-            portalCode: 'SUNAT_SOL',
-            label: 'SUNAT SOL',
-            usernamePlain: initialSol.usernamePlain,
-            plaintextSecret: initialSol.plaintextSecret,
-          });
-          item = {
-            ...item,
-            hasSunatSol: true,
-            sunatSolHealth: 'SIN_VERIFICAR',
-            availableVaultCodes: ['SUNAT_SOL'],
-            vaultHealthStatus: 'SIN_VERIFICAR',
-          };
-        } catch (vaultErr) {
-          partialSolFailed = true;
-          const reason = formatUiErrorMessage(
-            vaultErr,
-            'No se pudo cifrar la credencial SOL en bóveda.',
-          );
-          setPartialVaultWarning(
-            `Contribuyente ${item.razonSocial} registrado correctamente, pero la Clave SOL inicial no pudo guardarse (${reason}). Cárguela desde Ficha 360° -> Bóveda.`,
-          );
+      try {
+        const created = await activeBridge.createClient(payload);
+        let item = mapClientRowToBoardItem(created);
+        let partialSolFailed = false;
+        if (initialSol?.plaintextSecret && payload.ruc) {
+          try {
+            await activeBridge.saveVaultEntry({
+              clientId: item.id,
+              portalCode: 'SUNAT_SOL',
+              label: 'SUNAT SOL',
+              usernamePlain: initialSol.usernamePlain,
+              plaintextSecret: initialSol.plaintextSecret,
+            });
+            item = {
+              ...item,
+              hasSunatSol: true,
+              sunatSolHealth: 'SIN_VERIFICAR',
+              availableVaultCodes: ['SUNAT_SOL'],
+              vaultHealthStatus: 'SIN_VERIFICAR',
+            };
+          } catch (vaultErr) {
+            partialSolFailed = true;
+            const reason = formatUiErrorMessage(
+              vaultErr,
+              'No se pudo cifrar la credencial SOL en bóveda.',
+            );
+            setPartialVaultWarning(
+              `Contribuyente ${item.razonSocial} registrado correctamente, pero la Clave SOL inicial no pudo guardarse (${reason}). Cárguela desde Ficha 360° -> Bóveda.`,
+            );
+          }
         }
+        if (extras?.assignedUserId) {
+          try {
+            await activeBridge.assignClientsBatch?.({
+              clientIds: [item.id],
+              userId: extras.assignedUserId,
+              replacePrimary: true,
+            });
+            const label =
+              remoteUsers.find((u) => u.id === extras.assignedUserId)?.fullName ??
+              clients.find((c) => c.assignedUserId === extras.assignedUserId)?.assignedUserName ??
+              null;
+            item = {
+              ...item,
+              assignedUserId: extras.assignedUserId,
+              ...(label ? { assignedUserName: label } : {}),
+            };
+          } catch {
+            // El contribuyente ya fue creado; su responsable puede asignarse en Ficha 360.
+          }
+        }
+        if (extras?.initialTag) {
+          try {
+            const res = await activeBridge.addTagToClientsBatch?.({
+              clientIds: [item.id],
+              tagName: extras.initialTag,
+            });
+            const resolvedTag = res?.tag?.name ?? extras.initialTag.trim();
+            item = {
+              ...item,
+              tags: item.tags.includes(resolvedTag) ? item.tags : [...item.tags, resolvedTag],
+            };
+            setRemoteTags((prev) => (prev.includes(resolvedTag) ? prev : [...prev, resolvedTag]));
+          } catch {
+            // Etiqueta opcional no bloquea el registro principal.
+          }
+        }
+        const latest = useWorkspaceStore.getState().clients;
+        if (!latest.some((c) => c.id === item.id)) {
+          useWorkspaceStore.getState().setClients([...latest, item]);
+        } else {
+          useWorkspaceStore.getState().updateClientRecord(item.id, item);
+        }
+        const nextTab: BoardTabId =
+          item.lifecycleStatus === 'EN_TRAMITE'
+            ? 'EN_TRAMITE'
+            : item.regimen === '4TA' && item.lifecycleStatus === 'ACTIVO'
+              ? 'RENTA_4TA'
+              : item.lifecycleStatus !== 'ACTIVO'
+                ? 'SUSPENDIDOS'
+                : 'ACTIVOS';
+        useWorkspaceStore.getState().patchFilters({ activeTab: nextTab });
+        pushToast(
+          partialSolFailed
+            ? {
+                tone: 'warning',
+                title: 'Contribuyente registrado sin Clave SOL',
+                description: `Registro guardado: ${item.razonSocial}. Cárguela desde Ficha 360°`,
+              }
+            : {
+                tone: 'success',
+                title: 'Contribuyente registrado',
+                description: `Empresa ${item.razonSocial} agregada al tablero`,
+              },
+        );
+        await onClientsMutated?.();
+        return item;
+      } catch (err) {
+        setCreateClientError(formatCreateClientError(err));
+        throw err;
+      } finally {
+        setCreatingClient(false);
       }
-      const latest = useWorkspaceStore.getState().clients;
-      if (!latest.some((c) => c.id === item.id)) {
-        useWorkspaceStore.getState().setClients([...latest, item]);
-      } else {
-        useWorkspaceStore.getState().updateClientRecord(item.id, item);
-      }
-      const nextTab: BoardTabId =
-        item.lifecycleStatus === 'EN_TRAMITE'
-          ? 'EN_TRAMITE'
-          : item.regimen === '4TA' && item.lifecycleStatus === 'ACTIVO'
-            ? 'RENTA_4TA'
-            : item.lifecycleStatus !== 'ACTIVO'
-              ? 'SUSPENDIDOS'
-              : 'ACTIVOS';
-      useWorkspaceStore.getState().patchFilters({ activeTab: nextTab });
-      pushToast(
-        partialSolFailed
-          ? {
-              tone: 'warning',
-              title: 'Contribuyente registrado sin Clave SOL',
-              description: `Registro guardado: ${item.razonSocial}. Cárguela desde Ficha 360°`,
-            }
-          : {
-              tone: 'success',
-              title: 'Contribuyente registrado',
-              description: `Empresa ${item.razonSocial} agregada al tablero`,
-            },
-      );
-      await onClientsMutated?.();
     },
-    [activeBridge, onClientsMutated],
+    [activeBridge, clients, onClientsMutated, remoteUsers],
   );
 
   useEffect(() => {
@@ -349,6 +411,66 @@ export function useBoardActions(opts: {
     [activeBridge, onClientsMutated],
   );
 
+  const quickActivateFromTramite = useCallback(
+    async (client: BoardClientItem): Promise<boolean> => {
+      if (!client.ruc || client.lifecycleStatus !== 'EN_TRAMITE') return false;
+      try {
+        const updated = await (activeBridge.assignClientRuc?.({
+          clientId: client.id,
+          ruc: client.ruc,
+          activateFromTramite: true,
+        }) ?? Promise.resolve<Record<string, unknown>>({ lifecycle_status: 'ACTIVO' }));
+        const nextStatus = ((typeof updated.lifecycle_status === 'string'
+          ? updated.lifecycle_status
+          : null) ?? 'ACTIVO') as ClientLifecycleStatus;
+        useWorkspaceStore.getState().updateClientRecord(client.id, {
+          lifecycleStatus: nextStatus,
+          posibleRetorno: false,
+        });
+        pushToast({
+          tone: 'success',
+          title: 'Contribuyente activado',
+          description: `${client.razonSocial} · RUC ${client.ruc}`,
+        });
+        await onClientsMutated?.();
+        return true;
+      } catch (err) {
+        pushToast({
+          tone: 'error',
+          title: 'No se pudo activar el contribuyente',
+          description: formatUiErrorMessage(err, 'Error al activar desde En Trámite.'),
+        });
+        return false;
+      }
+    },
+    [activeBridge, onClientsMutated],
+  );
+
+  const reactivateClient = useCallback(
+    async (
+      client: BoardClientItem,
+      payload: { newStatus: ClientLifecycleStatus; posibleRetorno: boolean; reason: string },
+    ): Promise<void> => {
+      await activeBridge.updateClientLifecycle({
+        clientId: client.id,
+        newStatus: payload.newStatus,
+        posibleRetorno: payload.posibleRetorno,
+        reason: payload.reason,
+      });
+      useWorkspaceStore.getState().updateClientRecord(client.id, {
+        lifecycleStatus: payload.newStatus,
+        posibleRetorno: payload.posibleRetorno,
+      });
+      pushToast({
+        tone: 'success',
+        title: 'Contribuyente reactivado',
+        description: `${client.razonSocial} pasó a Activo`,
+      });
+      await onClientsMutated?.();
+    },
+    [activeBridge, onClientsMutated],
+  );
+
   return {
     dueDatesByDigit,
     assignableUsers,
@@ -358,12 +480,17 @@ export function useBoardActions(opts: {
     assignRucError,
     bulkBusy,
     bulkError,
+    creatingClient,
+    createClientError,
+    clearCreateClientError,
     partialVaultWarning,
     clearPartialVaultWarning,
     submitCreateClient,
     openAssignRuc,
     closeAssignRuc,
     submitAssignRuc,
+    quickActivateFromTramite,
+    reactivateClient,
     runBulkAssign,
     runBulkLifecycle,
     runBulkAddTag,

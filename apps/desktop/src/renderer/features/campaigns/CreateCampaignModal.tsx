@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CAMPAIGN_TYPES,
   SUNAT_SCHEDULE_TYPES,
@@ -90,7 +91,7 @@ export function CreateCampaignModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
@@ -206,6 +207,7 @@ export function CreateCampaignModal({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,4 +1,4 @@
-import { LayoutGrid, Lock, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
+import { Download, LayoutGrid, Lock, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
 import {
   PLAME_MODES,
   TAX_REGIMES,
@@ -14,6 +14,7 @@ import type {
 import { InfoTip } from '../../components/InfoTip';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import { formatPlameModeLabel, formatTaxRegimeOptionLabel } from '../../services/ui-labels';
+import { hasBoardActiveFilters } from './board-filters';
 
 export interface ResponsibleOption {
   id: string;
@@ -29,7 +30,9 @@ export interface BoardFiltersBarProps {
   availableResponsibles: readonly ResponsibleOption[];
   canCreateClient?: boolean;
   createClientDisabled?: boolean;
+  exportDisabled?: boolean;
   onOpenCreateClient?: () => void;
+  onExportCsv?: () => void;
   onPatchFilters: (patch: Partial<BoardFiltersState>) => void;
   onResetFilters: () => void;
 }
@@ -51,7 +54,9 @@ export function BoardFiltersBar({
   availableResponsibles,
   canCreateClient = false,
   createClientDisabled = false,
+  exportDisabled = false,
   onOpenCreateClient,
+  onExportCsv,
   onPatchFilters,
   onResetFilters,
 }: BoardFiltersBarProps) {
@@ -59,15 +64,7 @@ export function BoardFiltersBar({
   const effectiveOnlyMine = workerRestricted ? true : filters.onlyMyPortfolio;
   const tagOptions = Array.from(new Set(['OMNILIFE', ...availableTags])).sort();
 
-  const hasSecondaryFilters =
-    filters.search.trim().length > 0 ||
-    filters.regimen !== 'ALL' ||
-    filters.plameFilter !== 'ALL' ||
-    filters.sireFilter !== 'ALL' ||
-    filters.tag !== 'ALL' ||
-    filters.responsibleUserId !== 'ALL' ||
-    filters.posibleRetornoOnly ||
-    filters.suspendedSubStatus !== 'ALL';
+  const hasSecondaryFilters = hasBoardActiveFilters(filters);
 
   return (
     <section className="space-y-2.5 rounded-xl border border-slate-300 bg-white p-3">
@@ -164,6 +161,20 @@ export function BoardFiltersBar({
             />
           </div>
 
+          {onExportCsv && (
+            <button
+              type="button"
+              data-testid="board-export-csv-btn"
+              disabled={exportDisabled}
+              title="Exportar directorio operativo filtrado a CSV (sin claves ni secretos)"
+              onClick={onExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5 text-slate-600" strokeWidth={1.75} />
+              <span>Exportar CSV</span>
+            </button>
+          )}
+
           {canCreateClient && onOpenCreateClient && (
             <button
               type="button"
@@ -196,22 +207,24 @@ export function BoardFiltersBar({
           />
         </div>
 
-        <select
-          aria-label="Filtrar por Régimen"
-          data-testid="filter-regimen"
-          value={filters.regimen}
-          onChange={(e) =>
-            onPatchFilters({ regimen: e.target.value as BoardFiltersState['regimen'] })
-          }
-          className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
-        >
-          <option value="ALL">Régimen: Todos</option>
-          {TAX_REGIMES.filter((r) => r !== 'SIN_REGIMEN').map((r) => (
-            <option key={r} value={r}>
-              {formatTaxRegimeOptionLabel(r)}
-            </option>
-          ))}
-        </select>
+        {filters.activeTab !== 'RENTA_4TA' && (
+          <select
+            aria-label="Filtrar por Régimen"
+            data-testid="filter-regimen"
+            value={filters.regimen}
+            onChange={(e) =>
+              onPatchFilters({ regimen: e.target.value as BoardFiltersState['regimen'] })
+            }
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
+          >
+            <option value="ALL">Régimen: Todos</option>
+            {TAX_REGIMES.filter((r) => r !== 'SIN_REGIMEN').map((r) => (
+              <option key={r} value={r}>
+                {formatTaxRegimeOptionLabel(r)}
+              </option>
+            ))}
+          </select>
+        )}
 
         <select
           aria-label="Filtrar por PLAME"
@@ -268,11 +281,29 @@ export function BoardFiltersBar({
           className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
         >
           <option value="ALL">Responsable: Todos</option>
+          <option value="UNASSIGNED">Sin asignar</option>
           {availableResponsibles.map((resp) => (
             <option key={resp.id} value={resp.id}>
               {resp.label}
             </option>
           ))}
+        </select>
+
+        <select
+          aria-label="Filtrar por Clave SOL"
+          data-testid="filter-sol-health"
+          value={filters.solHealthFilter}
+          onChange={(e) =>
+            onPatchFilters({
+              solHealthFilter: e.target.value as BoardFiltersState['solHealthFilter'],
+            })
+          }
+          className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
+        >
+          <option value="ALL">Clave SOL: Todas</option>
+          <option value="READY">Lista</option>
+          <option value="MISSING">Sin clave</option>
+          <option value="REJECTED">Rechazada</option>
         </select>
 
         {filters.activeTab === 'SUSPENDIDOS' && (

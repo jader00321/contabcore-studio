@@ -1,33 +1,38 @@
-import { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  Building2,
-  FileSpreadsheet,
-  Plus,
-  RefreshCw,
-  ShieldAlert,
-  X,
-} from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { AlertTriangle, Building2, FileSpreadsheet, Plus, RefreshCw, X } from 'lucide-react';
 import {
   isWorkerRestrictedPortfolio,
   type OfficialPortalCode,
   type UserRole,
 } from '@contabcore/shared';
 import type { AuthUserProfile, CreateClientRequest } from '@contabcore/shared/contracts/api';
-import { useBackdropClose } from '../../components/useBackdropClose';
 import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import { useWorkspaceStore, type BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
 import type { DesktopBridge } from '../../services/desktop-bridge';
 import type { OperationsBridgeApi } from '../../services/operations-bridge';
+import { LifecycleModal } from '../clients/LifecycleModal';
 import { useOptionalOverlayOcclusion } from '../shell/OverlayOcclusionProvider';
 import { AssignRucModal } from './AssignRucModal';
+import { downloadBoardCsv } from './board-csv-export';
 import { BoardFiltersBar } from './BoardFiltersBar';
-import { countClientsByTab, filterBoardClients } from './board-filters';
+import {
+  countBoardDigits,
+  countClientsByTab,
+  extractBoardResponsibles,
+  filterBoardClients,
+  hasBoardActiveFilters,
+  resolvePresenceConflicts,
+} from './board-filters';
 import { CollisionWarningDialog, type ConflictingPresenceEntry } from './CollisionWarningDialog';
-import { CreateClientModal, type InitialSolCredentials } from './CreateClientModal';
+import {
+  CreateClientModal,
+  type CreateClientExtras,
+  type InitialSolCredentials,
+} from './CreateClientModal';
 import { DigitGroupedList } from './DigitGroupedList';
 import { DynamicClientsTable } from './DynamicClientsTable';
+import { RejectedKeyModal } from './RejectedKeyModal';
 import { useBoardActions } from './useBoardActions';
 
 export interface DailyBoardCoordinatorProps {
@@ -77,6 +82,7 @@ export function DailyBoardCoordinator({
   const clientsLoading = useWorkspaceStore((s) => s.clientsLoading);
   const clientsError = useWorkspaceStore((s) => s.clientsError);
   const filters = useWorkspaceStore((s) => s.filters);
+  const selectedClientIdFor360 = useWorkspaceStore((s) => s.selectedClientIdFor360);
   const patchFilters = useWorkspaceStore((s) => s.patchFilters);
   const resetFilters = useWorkspaceStore((s) => s.resetFilters);
 
@@ -91,9 +97,8 @@ export function DailyBoardCoordinator({
 
   const [pendingCollision, setPendingCollision] = useState<PendingCollision | null>(null);
   const [rejectedKeyClient, setRejectedKeyClient] = useState<BoardClientItem | null>(null);
+  const [reactivateClient, setReactivateClient] = useState<BoardClientItem | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [creatingClient, setCreatingClient] = useState(false);
-  const [createClientError, setCreateClientError] = useState<string | null>(null);
 
   const workerRestricted = isWorkerRestrictedPortfolio(
     currentUser.role,
@@ -111,97 +116,77 @@ export function DailyBoardCoordinator({
     [clients, currentUser.portfolioScope, currentUser.role, filters.onlyMyPortfolio],
   );
 
-  const filteredClients = useMemo(
-    () => filterBoardClients(clients, filters, currentUser.role, currentUser.portfolioScope),
+  const clientsBeforeDigit = useMemo(
+    () =>
+      filterBoardClients(
+        clients,
+        { ...filters, digitFilter: 'ALL' },
+        currentUser.role,
+        currentUser.portfolioScope,
+      ),
     [clients, currentUser.portfolioScope, currentUser.role, filters],
   );
 
-  const availableResponsibles = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const c of clients) {
-      const key = c.assignedUserId ?? c.assignedUserName;
-      if (key && c.assignedUserName) map.set(key, c.assignedUserName);
-    }
-    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
-  }, [clients]);
+  const digitCounts = useMemo(() => countBoardDigits(clientsBeforeDigit), [clientsBeforeDigit]);
+
+  const filteredClients = useMemo(
+    () =>
+      filters.digitFilter === 'ALL'
+        ? clientsBeforeDigit
+        : clientsBeforeDigit.filter((c) => c.ultimoDigito === filters.digitFilter),
+    [clientsBeforeDigit, filters.digitFilter],
+  );
+
+  const hasActiveFilters = hasBoardActiveFilters(filters);
+  const availableResponsibles = useMemo(() => extractBoardResponsibles(clients), [clients]);
+
+  const acquireModalOcclusion = useCallback(
+    (id: string, onEscClose: () => void) => {
+      void occlusion?.acquireOcclusion({ id, reason: id, closeOnEsc: true, onEscClose });
+    },
+    [occlusion],
+  );
 
   const closeCollision = () => {
     setPendingCollision(null);
     void occlusion?.releaseOcclusion('portal-collision-dialog');
   };
-
   const closeRejectedModal = () => {
     setRejectedKeyClient(null);
     void occlusion?.releaseOcclusion('board-rejected-key');
   };
-  const rejectedBackdropProps = useBackdropClose(closeRejectedModal);
-
+  const closeReactivateModal = () => {
+    setReactivateClient(null);
+    void occlusion?.releaseOcclusion('board-reactivate-client');
+  };
   const closeCreateModal = () => {
     setCreateModalOpen(false);
-    setCreateClientError(null);
+    actions.clearCreateClientError();
     void occlusion?.releaseOcclusion('board-create-client');
   };
 
   const openCreateModal = () => {
     if (!isAdminRole(currentUser.role) || isContingencyOffline) return;
-    if (onRegisterFirstClient && clients.length === 0) {
-      onRegisterFirstClient();
-      return;
-    }
-    setCreateClientError(null);
+    if (onRegisterFirstClient && clients.length === 0) return onRegisterFirstClient();
+    actions.clearCreateClientError();
     setCreateModalOpen(true);
-    void occlusion?.acquireOcclusion({
-      id: 'board-create-client',
-      reason: 'board-create-client',
-      closeOnEsc: true,
-      onEscClose: closeCreateModal,
-    });
+    acquireModalOcclusion('board-create-client', closeCreateModal);
   };
 
   const handleSubmitNewClient = async (
     payload: CreateClientRequest,
     initialSol?: InitialSolCredentials,
+    extras?: CreateClientExtras,
   ): Promise<boolean> => {
-    setCreatingClient(true);
-    setCreateClientError(null);
     try {
-      await actions.submitCreateClient(payload, initialSol);
+      const createdItem = await actions.submitCreateClient(payload, initialSol, extras);
       useModalDraftStore.getState().clearDraft('create-client');
       closeCreateModal();
+      if (extras?.open360AfterSave) onOpenClient360(createdItem);
       return true;
-    } catch (err) {
-      const code = (err as { code?: string; status?: number } | undefined)?.code;
-      const status = (err as { status?: number } | undefined)?.status;
-      const msg = err instanceof Error ? err.message : '';
-      if (status === 409 || code === 'CLIENT_RUC_DUPLICATE' || /CLIENT_RUC_DUPLICATE/.test(msg)) {
-        setCreateClientError('Ya existe un contribuyente registrado con ese número de RUC.');
-      } else {
-        setCreateClientError(msg || 'No se pudo registrar el contribuyente.');
-      }
+    } catch {
       return false;
-    } finally {
-      setCreatingClient(false);
     }
-  };
-
-  const openCollisionPrompt = (
-    client: BoardClientItem,
-    portalCode: OfficialPortalCode,
-    conflictingUsers: ConflictingPresenceEntry[],
-    dualChoice?: 'RNP_OSCE' | 'SENCICO',
-  ) => {
-    setPendingCollision({
-      client,
-      portalCode,
-      conflictingUsers,
-      ...(dualChoice ? { dualChoice } : {}),
-    });
-    void occlusion?.acquireOcclusion({
-      id: 'portal-collision-dialog',
-      reason: 'portal-collision-dialog',
-      closeOnEsc: true,
-      onEscClose: closeCollision,
-    });
   };
 
   const handleRequestLaunch = (
@@ -209,72 +194,25 @@ export function DailyBoardCoordinator({
     portalCode: OfficialPortalCode,
     dualChoice?: 'RNP_OSCE' | 'SENCICO',
   ) => {
-    if (client.activePresence && client.activePresence.userId !== currentUser.id) {
-      openCollisionPrompt(
-        client,
-        portalCode,
-        [
-          {
-            userId: client.activePresence.userId,
-            userDisplayName: client.activePresence.userFullName,
-            portalCode: client.activePresence.portalCode,
-            startedAt: client.activePresence.startedAt ?? null,
-          },
-        ],
-        dualChoice,
-      );
-      return;
-    }
-    if (operationsBridge) {
-      void operationsBridge
-        .getActivePresence({ clientId: client.id, portalCode })
-        .then((res) => {
-          const conflicts: ConflictingPresenceEntry[] =
-            res.collision?.collisionDetected && res.collision.conflictingUsers.length > 0
-              ? res.collision.conflictingUsers.map((u) => ({
-                  userId: u.userId,
-                  userDisplayName: u.userDisplayName,
-                  portalCode,
-                  startedAt: u.startedAt,
-                }))
-              : res.items
-                  .filter((s) => s.userId !== currentUser.id && s.clientId === client.id)
-                  .map((s) => ({
-                    userId: s.userId,
-                    userDisplayName: s.userDisplayName,
-                    portalCode: s.portalCode,
-                    startedAt: s.startedAt,
-                  }));
-          if (conflicts.length > 0) {
-            openCollisionPrompt(client, portalCode, conflicts, dualChoice);
-            return;
-          }
-          onLaunchClientPortal(client, portalCode, dualChoice);
-        })
-        .catch(() => onLaunchClientPortal(client, portalCode, dualChoice));
-      return;
-    }
-    onLaunchClientPortal(client, portalCode, dualChoice);
-  };
-
-  const handleOpenRejectedAlert = (client: BoardClientItem) => {
-    setRejectedKeyClient(client);
-    void occlusion?.acquireOcclusion({
-      id: 'board-rejected-key',
-      reason: 'board-rejected-key',
-      closeOnEsc: true,
-      onEscClose: closeRejectedModal,
-    });
+    void resolvePresenceConflicts(client, portalCode, currentUser.id, operationsBridge).then(
+      (conflicts) => {
+        if (conflicts.length > 0) {
+          setPendingCollision({
+            client,
+            portalCode,
+            conflictingUsers: conflicts,
+            ...(dualChoice ? { dualChoice } : {}),
+          });
+          acquireModalOcclusion('portal-collision-dialog', closeCollision);
+          return;
+        }
+        onLaunchClientPortal(client, portalCode, dualChoice);
+      },
+    );
   };
 
   const canRegister = isAdminRole(currentUser.role) && !isContingencyOffline;
-  const showCollisionDialog =
-    Boolean(pendingCollision) &&
-    (!occlusion || occlusion.isOverlayReady('portal-collision-dialog'));
-  const showRejectedDialog =
-    Boolean(rejectedKeyClient) && (!occlusion || occlusion.isOverlayReady('board-rejected-key'));
-  const showCreateDialog =
-    createModalOpen && (!occlusion || occlusion.isOverlayReady('board-create-client'));
+  const ready = (id: string) => !occlusion || occlusion.isOverlayReady(id);
 
   return (
     <div data-testid="daily-board-screen" className="space-y-3 pb-8">
@@ -287,7 +225,9 @@ export function DailyBoardCoordinator({
         availableResponsibles={availableResponsibles}
         canCreateClient={isAdminRole(currentUser.role) && clients.length > 0}
         createClientDisabled={!canRegister}
+        exportDisabled={filteredClients.length === 0}
         onOpenCreateClient={openCreateModal}
+        onExportCsv={() => downloadBoardCsv(filteredClients, filters.activeTab)}
         onPatchFilters={patchFilters}
         onResetFilters={() => resetFilters(workerRestricted)}
       />
@@ -423,10 +363,23 @@ export function DailyBoardCoordinator({
             userRole={currentUser.role}
             isContingencyOffline={isContingencyOffline}
             showDniColumn={filters.activeTab === 'RENTA_4TA'}
+            digitFilter={filters.digitFilter}
+            hasActiveFilters={hasActiveFilters}
+            digitCounts={digitCounts}
+            activeClientIdFor360={selectedClientIdFor360}
+            onChangeDigitFilter={(digitFilter) => patchFilters({ digitFilter })}
             onLaunchPortal={handleRequestLaunch}
             onOpenClient360={onOpenClient360}
-            onReportRejectedKey={handleOpenRejectedAlert}
+            onReportRejectedKey={(c) => {
+              setRejectedKeyClient(c);
+              acquireModalOcclusion('board-rejected-key', closeRejectedModal);
+            }}
             onAssignRuc={actions.openAssignRuc}
+            onQuickActivate={(c) => void actions.quickActivateFromTramite(c)}
+            onQuickReactivate={(c) => {
+              setReactivateClient(c);
+              acquireModalOcclusion('board-reactivate-client', closeReactivateModal);
+            }}
             onNavigateToCampaigns={onNavigateToCampaigns}
           />
         ) : (
@@ -435,14 +388,23 @@ export function DailyBoardCoordinator({
             userRole={currentUser.role}
             isContingencyOffline={isContingencyOffline}
             showDniColumn={filters.activeTab === 'RENTA_4TA'}
+            activeClientIdFor360={selectedClientIdFor360}
             assignableUsers={actions.assignableUsers}
             availableTags={actions.allTags}
             bulkBusy={actions.bulkBusy}
             bulkError={actions.bulkError}
             onLaunchPortal={handleRequestLaunch}
             onOpenClient360={onOpenClient360}
-            onReportRejectedKey={handleOpenRejectedAlert}
+            onReportRejectedKey={(c) => {
+              setRejectedKeyClient(c);
+              acquireModalOcclusion('board-rejected-key', closeRejectedModal);
+            }}
             onAssignRuc={actions.openAssignRuc}
+            onQuickActivate={(c) => void actions.quickActivateFromTramite(c)}
+            onQuickReactivate={(c) => {
+              setReactivateClient(c);
+              acquireModalOcclusion('board-reactivate-client', closeReactivateModal);
+            }}
             onBulkAssign={actions.runBulkAssign}
             onBulkLifecycle={actions.runBulkLifecycle}
             onBulkAddTag={actions.runBulkAddTag}
@@ -457,7 +419,7 @@ export function DailyBoardCoordinator({
         <span className="tabular-fiscal">Mostrando {filteredClients.length} contribuyentes</span>
       </footer>
 
-      {showCollisionDialog && pendingCollision && (
+      {pendingCollision && ready('portal-collision-dialog') && (
         <CollisionWarningDialog
           clientName={pendingCollision.client.razonSocial}
           clientRuc={pendingCollision.client.ruc}
@@ -472,53 +434,38 @@ export function DailyBoardCoordinator({
         />
       )}
 
-      {showRejectedDialog && rejectedKeyClient && (
-        <div
-          {...rejectedBackdropProps}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-red-300 bg-white p-5 shadow-xl"
-          >
-            <div className="mb-3 flex items-center gap-2 text-red-900">
-              <ShieldAlert className="h-5 w-5 shrink-0" strokeWidth={1.75} />
-              <h3 className="text-sm font-bold">Credencial Rechazada por Portal</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              La credencial de <strong>{rejectedKeyClient.razonSocial}</strong> fue rechazada en el
-              último intento. Se bloquea el reintento ciego repetitivo para evitar bloqueo en SUNAT.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeRejectedModal}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
-              >
-                Cerrar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const target = rejectedKeyClient;
-                  closeRejectedModal();
-                  onOpenClient360(target);
-                }}
-                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
-              >
-                Ir a Ficha 360 / Actualizar Clave
-              </button>
-            </div>
-          </div>
-        </div>
+      {rejectedKeyClient && ready('board-rejected-key') && (
+        <RejectedKeyModal
+          client={rejectedKeyClient}
+          onClose={closeRejectedModal}
+          onOpenClient360={onOpenClient360}
+        />
       )}
 
-      {showCreateDialog && (
+      {reactivateClient && ready('board-reactivate-client') && (
+        <LifecycleModal
+          open
+          userRole={currentUser.role}
+          clientName={reactivateClient.razonSocial}
+          currentStatus={reactivateClient.lifecycleStatus}
+          targetStatus="ACTIVO"
+          initialPosibleRetorno={false}
+          initialReason="Reactivación de actividades ante SUNAT"
+          onCancel={closeReactivateModal}
+          onConfirm={async (payload) => {
+            await actions.reactivateClient(reactivateClient, payload);
+            closeReactivateModal();
+          }}
+        />
+      )}
+
+      {createModalOpen && ready('board-create-client') && (
         <CreateClientModal
           isOffline={isContingencyOffline}
-          busy={creatingClient}
-          errorMessage={createClientError}
+          busy={actions.creatingClient}
+          errorMessage={actions.createClientError}
+          assignableUsers={actions.assignableUsers}
+          availableTags={actions.allTags}
           onSubmit={handleSubmitNewClient}
           onCancel={closeCreateModal}
         />

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, CalendarCheck2, Save, X } from 'lucide-react';
 import {
   SUNAT_SCHEDULE_TYPES,
@@ -114,7 +115,7 @@ export function SunatScheduleEditorModal({
     setStatusNote(`Guardados ${validEntries.length} vencimientos (${fiscalYear} ${scheduleType}).`);
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
@@ -296,6 +297,7 @@ export function SunatScheduleEditorModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

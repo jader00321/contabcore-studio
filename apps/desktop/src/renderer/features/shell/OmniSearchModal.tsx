@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Building2, CornerDownLeft, Search, X } from 'lucide-react';
 import type { UserRole } from '@contabcore/shared';
 import { useBackdropClose } from '../../components/useBackdropClose';
@@ -107,10 +108,11 @@ export function OmniSearchModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 pt-20"
+      data-testid="omni-search-backdrop"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
       onKeyDown={handleKeyDown}
     >
       <div
@@ -118,7 +120,7 @@ export function OmniSearchModal({
         aria-modal="true"
         aria-label="Buscador Universal Omni-Search"
         data-testid="omni-search-modal"
-        className="w-full max-w-[640px] rounded-xl border border-slate-300 bg-white shadow-xl"
+        className="animate-modal-enter w-full max-w-[640px] rounded-xl border border-slate-300 bg-white shadow-xl"
       >
         <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
           <Search className="h-4 w-4 text-slate-500" strokeWidth={1.75} />
@@ -182,6 +184,7 @@ export function OmniSearchModal({
           <span>Esc: Cerrar</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

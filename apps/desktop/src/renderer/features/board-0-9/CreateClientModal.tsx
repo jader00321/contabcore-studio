@@ -1,27 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  AlertTriangle,
-  Building2,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  KeyRound,
-  Plus,
-  X,
-} from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, Building2, CheckCircle2, PanelRightOpen, Plus, X } from 'lucide-react';
 import {
   CLIENT_LIFECYCLE_STATUSES,
   PLAME_MODES,
   TAX_REGIMES,
-  computeRucCheckDigit,
-  isValidRucMod11,
   type ClientLifecycleStatus,
   type PlameMode,
   type TaxRegime,
 } from '@contabcore/shared';
 import type { CreateClientRequest } from '@contabcore/shared/contracts/api';
 import { ModalDraftFooter } from '../../components/ModalDraftFooter';
-import { PasswordInput } from '../../components/PasswordInput';
 import { useBackdropClose } from '../../components/useBackdropClose';
 import { useModalDraftStore } from '../../hooks/useModalDraftStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
@@ -30,91 +19,59 @@ import {
   formatPlameModeLabel,
   formatTaxRegimeOptionLabel,
 } from '../../services/ui-labels';
+import {
+  CREATE_CLIENT_MODAL_ID,
+  DEFAULT_CREATE_CLIENT_DRAFT,
+  computeCreateRucInsights,
+  extractDniFromNaturalRuc,
+  syncCreateClientDraft,
+  validateAndBuildCreatePayload,
+  type CreateClientDraft,
+  type CreateClientExtras,
+  type InitialSolCredentials,
+} from './create-client-helpers';
+import { CreateClientExtraFields } from './CreateClientExtraFields';
+import type { AssignableUserOption } from './DynamicTableBulkBar';
 
-export interface InitialSolCredentials {
-  usernamePlain: string | null;
-  plaintextSecret: string;
-}
+export type { CreateClientExtras, InitialSolCredentials };
 
 export interface CreateClientModalProps {
   isOffline: boolean;
   busy: boolean;
   errorMessage: string | null;
+  assignableUsers?: readonly AssignableUserOption[];
+  availableTags?: readonly string[];
   onSubmit: (
     payload: CreateClientRequest,
     initialSolCredentials?: InitialSolCredentials,
+    extras?: CreateClientExtras,
   ) => Promise<boolean | void>;
   onCancel: () => void;
 }
 
-interface CreateClientDraft {
-  enTramite: boolean;
-  ruc: string;
-  razonSocial: string;
-  nombreComercial: string;
-  dniTitular: string;
-  regimen: TaxRegime;
-  lifecycleStatus: ClientLifecycleStatus;
-  posibleRetorno: boolean;
-  plameMode: PlameMode;
-  sireAfecto: boolean;
-  esPrico: boolean;
-  telefono: string;
-  direccion: string;
-  solOpen: boolean;
-  solUsername: string;
-}
-
-const MODAL_ID = 'create-client';
-
-const DEFAULT_DRAFT: CreateClientDraft = {
-  enTramite: false,
-  ruc: '',
-  razonSocial: '',
-  nombreComercial: '',
-  dniTitular: '',
-  regimen: 'RMT',
-  lifecycleStatus: 'ACTIVO',
-  posibleRetorno: false,
-  plameMode: 'NO',
-  sireAfecto: false,
-  esPrico: false,
-  telefono: '',
-  direccion: '',
-  solOpen: false,
-  solUsername: '',
-};
-
-function syncCreateClientDraft(next: CreateClientDraft) {
-  const dirty = (Object.keys(DEFAULT_DRAFT) as Array<keyof CreateClientDraft>).some(
-    (k) => next[k] !== DEFAULT_DRAFT[k],
-  );
-  if (dirty) {
-    useModalDraftStore.getState().saveDraft(MODAL_ID, next as unknown as Record<string, unknown>);
-  } else {
-    useModalDraftStore.getState().clearDraft(MODAL_ID);
-  }
-}
-
-/** Modal de alta manual de contribuyente con borrador 5 min Zero-Trust (excluye solSecret). */
+/** Modal de alta manual de contribuyente en portal con borrador 5 min Zero-Trust (excluye solSecret). */
 export function CreateClientModal({
   isOffline,
   busy,
   errorMessage,
+  assignableUsers = [],
+  availableTags = [],
   onSubmit,
   onCancel,
 }: CreateClientModalProps) {
   const [form, setForm] = useState<CreateClientDraft>(() => {
-    const saved = useModalDraftStore.getState().getDraft<Partial<CreateClientDraft>>(MODAL_ID);
-    return saved ? { ...DEFAULT_DRAFT, ...saved } : DEFAULT_DRAFT;
+    const saved = useModalDraftStore
+      .getState()
+      .getDraft<Partial<CreateClientDraft>>(CREATE_CLIENT_MODAL_ID);
+    return saved ? { ...DEFAULT_CREATE_CLIENT_DRAFT, ...saved } : DEFAULT_CREATE_CLIENT_DRAFT;
   });
   const [solSecret, setSolSecret] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   const backdropProps = useBackdropClose(onCancel, !busy);
 
   useEffect(() => {
-    useModalDraftStore.getState().markModalOpen(MODAL_ID);
-    return () => useModalDraftStore.getState().markModalClosed(MODAL_ID);
+    useModalDraftStore.getState().markModalOpen(CREATE_CLIENT_MODAL_ID);
+    return () => useModalDraftStore.getState().markModalClosed(CREATE_CLIENT_MODAL_ID);
   }, []);
 
   const patchForm = (patch: Partial<CreateClientDraft>) => {
@@ -126,20 +83,15 @@ export function CreateClientModal({
   };
 
   const handleClearForm = () => {
-    setForm(DEFAULT_DRAFT);
+    setForm(DEFAULT_CREATE_CLIENT_DRAFT);
     setSolSecret('');
     setLocalError(null);
-    useModalDraftStore.getState().clearDraft(MODAL_ID);
+    useModalDraftStore.getState().clearDraft(CREATE_CLIENT_MODAL_ID);
   };
 
-  const rucValid = form.enTramite ? true : isValidRucMod11(form.ruc);
-  const expectedDigit =
-    !form.enTramite && form.ruc.length >= 10 && /^\d{10,11}$/.test(form.ruc)
-      ? computeRucCheckDigit(form.ruc.slice(0, 10))
-      : null;
-  const dniValid = form.dniTitular.trim() === '' || /^\d{8}$/.test(form.dniTitular.trim());
-  const canSubmit =
-    !isOffline && !busy && rucValid && form.razonSocial.trim().length > 0 && dniValid;
+  const { rucValid, derivedNaturalDni, showUseDerivedDniBtn, statusText, canSave } =
+    computeCreateRucInsights(form);
+  const canSubmit = !isOffline && !busy && canSave;
 
   const handleToggleTramite = (checked: boolean) => {
     setLocalError(null);
@@ -161,64 +113,37 @@ export function CreateClientModal({
     }
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submitForm = async (open360AfterSave: boolean) => {
     if (isOffline || busy) return;
-    if (!form.enTramite && !isValidRucMod11(form.ruc)) {
-      return setLocalError('Ingrese un RUC válido de 11 dígitos (Módulo 11 SUNAT).');
-    }
-    if (!form.razonSocial.trim()) {
-      return setLocalError('Ingrese la Razón Social o Apellidos y Nombres.');
-    }
-    if (form.dniTitular.trim() && !/^\d{8}$/.test(form.dniTitular.trim())) {
-      return setLocalError('El DNI del titular debe tener exactamente 8 dígitos.');
-    }
-    const cleanSolUser = form.solUsername.trim();
-    const cleanSolSecret = solSecret.trim();
-    if (
-      !form.enTramite &&
-      (cleanSolUser.length > 0 || cleanSolSecret.length > 0) &&
-      !cleanSolSecret
-    ) {
-      return setLocalError(
-        'Ingrese la Clave SOL inicial o limpie el Usuario SOL antes de guardar.',
-      );
+    const built = validateAndBuildCreatePayload(form, solSecret, open360AfterSave);
+    if ('error' in built) {
+      setLocalError(built.error);
+      return;
     }
     setLocalError(null);
-    const effectiveStatus: ClientLifecycleStatus = form.enTramite
-      ? 'EN_TRAMITE'
-      : form.lifecycleStatus;
-    const initialSol: InitialSolCredentials | undefined =
-      !form.enTramite && cleanSolSecret
-        ? { usernamePlain: cleanSolUser || null, plaintextSecret: cleanSolSecret }
-        : undefined;
+    const hasExtras = Boolean(
+      built.extras.assignedUserId || built.extras.initialTag || built.extras.open360AfterSave,
+    );
     const result = await onSubmit(
-      {
-        ruc: form.enTramite ? null : form.ruc.trim(),
-        razonSocial: form.razonSocial.trim(),
-        nombreComercial: form.nombreComercial.trim() || null,
-        dniTitular: form.dniTitular.trim() || null,
-        lifecycleStatus: effectiveStatus,
-        posibleRetorno: effectiveStatus === 'SUSPENDIDO_TEMPORAL' ? form.posibleRetorno : false,
-        regimen: form.regimen,
-        plameMode: form.plameMode,
-        sireAfecto: form.sireAfecto,
-        esPrico: form.esPrico,
-        telefono: form.telefono.trim() || null,
-        direccion: form.direccion.trim() || null,
-      },
-      initialSol,
+      built.payload,
+      built.initialSol,
+      hasExtras ? built.extras : undefined,
     );
     if (result !== false) {
-      useModalDraftStore.getState().clearDraft(MODAL_ID);
+      useModalDraftStore.getState().clearDraft(CREATE_CLIENT_MODAL_ID);
     }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await submitForm(false);
   };
 
   const displayError = localError ?? errorMessage;
   const clsField =
     'mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-brand focus:outline-none';
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
@@ -281,7 +206,12 @@ export function CreateClientModal({
                 value={form.ruc}
                 onChange={(e) => {
                   setLocalError(null);
-                  patchForm({ ruc: e.target.value.replace(/\D/g, '').slice(0, 11) });
+                  const nextRuc = e.target.value.replace(/\D/g, '').slice(0, 11);
+                  const autoDni = extractDniFromNaturalRuc(nextRuc);
+                  patchForm({
+                    ruc: nextRuc,
+                    ...(autoDni && form.dniTitular.trim() === '' ? { dniTitular: autoDni } : {}),
+                  });
                 }}
                 placeholder={
                   form.enTramite ? 'Se asignará al finalizar trámite' : 'Ej. 20100070970'
@@ -295,38 +225,43 @@ export function CreateClientModal({
                 className={`mt-1 inline-flex items-center gap-1 text-[11px] font-medium ${rucValid ? 'text-emerald-700' : 'text-red-700'}`}
               >
                 {rucValid ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5" /> RUC válido SUNAT (Dígito {form.ruc[10]}
-                    )
-                  </>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <>
-                    <AlertTriangle className="h-3.5 w-3.5" />{' '}
-                    {form.ruc.length < 11
-                      ? `${form.ruc.length}/11 dígitos`
-                      : `Dígito verificador inválido (esperado: ${expectedDigit})`}
-                  </>
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 )}
+                <span>{statusText}</span>
               </span>
             )}
           </div>
 
-          <label className="block font-medium text-slate-700">
-            DNI del Titular (opcional)
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={8}
-              data-testid="create-client-dni-input"
-              value={form.dniTitular}
-              onChange={(e) => {
-                setLocalError(null);
-                patchForm({ dniTitular: e.target.value.replace(/\D/g, '').slice(0, 8) });
-              }}
-              placeholder="8 dígitos numéricos"
-              className={`tabular-fiscal ${clsField}`}
-            />
-          </label>
+          <div>
+            <label className="block font-medium text-slate-700">
+              DNI del Titular (opcional)
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={8}
+                data-testid="create-client-dni-input"
+                value={form.dniTitular}
+                onChange={(e) => {
+                  setLocalError(null);
+                  patchForm({ dniTitular: e.target.value.replace(/\D/g, '').slice(0, 8) });
+                }}
+                placeholder="8 dígitos numéricos"
+                className={`tabular-fiscal ${clsField}`}
+              />
+            </label>
+            {showUseDerivedDniBtn && derivedNaturalDni && (
+              <button
+                type="button"
+                data-testid="create-client-use-ruc-dni-btn"
+                onClick={() => patchForm({ dniTitular: derivedNaturalDni })}
+                className="mt-1 text-[11px] font-semibold text-brand hover:underline"
+              >
+                Usar DNI {derivedNaturalDni}
+              </button>
+            )}
+          </div>
 
           <label className="block font-medium text-slate-700 sm:col-span-2">
             Razón Social / Apellidos y Nombres
@@ -371,28 +306,38 @@ export function CreateClientModal({
             </select>
           </label>
 
-          <label className="block font-medium text-slate-700">
-            Estado Inicial
-            <select
-              data-testid="create-client-status-select"
-              disabled={form.enTramite}
-              value={form.enTramite ? 'EN_TRAMITE' : form.lifecycleStatus}
-              onChange={(e) => {
-                const next = e.target.value as ClientLifecycleStatus;
-                patchForm({
-                  lifecycleStatus: next,
-                  ...(next !== 'SUSPENDIDO_TEMPORAL' ? { posibleRetorno: false } : {}),
-                });
-              }}
-              className={`${clsField} disabled:bg-slate-100`}
-            >
-              {CLIENT_LIFECYCLE_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {formatClientStatusLabel(st)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div>
+            <label className="block font-medium text-slate-700">
+              Estado Inicial
+              <select
+                data-testid="create-client-status-select"
+                disabled={form.enTramite}
+                value={form.enTramite ? 'EN_TRAMITE' : form.lifecycleStatus}
+                onChange={(e) => {
+                  const next = e.target.value as ClientLifecycleStatus;
+                  patchForm({
+                    lifecycleStatus: next,
+                    ...(next !== 'SUSPENDIDO_TEMPORAL' ? { posibleRetorno: false } : {}),
+                  });
+                }}
+                className={`${clsField} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600`}
+              >
+                {CLIENT_LIFECYCLE_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {formatClientStatusLabel(st)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {form.enTramite && (
+              <span
+                data-testid="create-client-status-locked-hint"
+                className="mt-1 block text-[11px] font-medium text-amber-800"
+              >
+                Bloqueado en En Trámite mientras esté marcado sin RUC.
+              </span>
+            )}
+          </div>
 
           <label className="block font-medium text-slate-700">
             Modalidad PLAME
@@ -434,100 +379,25 @@ export function CreateClientModal({
           </label>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
-            <input
-              type="checkbox"
-              data-testid="create-client-sire-checkbox"
-              checked={form.sireAfecto}
-              onChange={(e) => patchForm({ sireAfecto: e.target.checked })}
-              className="h-3.5 w-3.5 accent-brand"
-            />
-            SIRE Afecto
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
-            <input
-              type="checkbox"
-              data-testid="create-client-prico-checkbox"
-              checked={form.esPrico}
-              onChange={(e) => patchForm({ esPrico: e.target.checked })}
-              className="h-3.5 w-3.5 accent-brand"
-            />
-            PRICO
-          </label>
-          {!form.enTramite && form.lifecycleStatus === 'SUSPENDIDO_TEMPORAL' && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-amber-900">
-              <input
-                type="checkbox"
-                data-testid="create-client-retorno-checkbox"
-                checked={form.posibleRetorno}
-                onChange={(e) => patchForm({ posibleRetorno: e.target.checked })}
-                className="h-3.5 w-3.5 accent-brand"
-              />
-              Posible Retorno
-            </label>
-          )}
-        </div>
-
-        {!form.enTramite && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-2.5">
-            <button
-              type="button"
-              data-testid="create-client-sol-toggle"
-              aria-expanded={form.solOpen}
-              onClick={() => patchForm({ solOpen: !form.solOpen })}
-              className="flex w-full items-center justify-between text-left font-semibold text-slate-800 hover:text-brand"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <KeyRound className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
-                Credenciales SUNAT SOL iniciales (opcional)
-              </span>
-              {form.solOpen ? (
-                <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
-              )}
-            </button>
-            {form.solOpen && (
-              <div className="mt-2.5 grid gap-3 border-t border-slate-200 pt-2.5 sm:grid-cols-2">
-                <label className="block font-medium text-slate-700">
-                  Usuario SOL (opcional)
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    data-testid="create-client-sol-username"
-                    value={form.solUsername}
-                    onChange={(e) => {
-                      setLocalError(null);
-                      patchForm({ solUsername: e.target.value });
-                    }}
-                    placeholder="Ej. MODDATOS o USUARIO1"
-                    className={`tabular-fiscal ${clsField}`}
-                  />
-                </label>
-                <label className="block font-medium text-slate-700">
-                  Clave SOL inicial
-                  <PasswordInput
-                    testId="create-client-sol-secret"
-                    toggleTestId="create-client-sol-secret-toggle"
-                    autoComplete="new-password"
-                    value={solSecret}
-                    onChange={(e) => {
-                      setLocalError(null);
-                      setSolSecret(e.target.value);
-                    }}
-                    placeholder="Se cifrará al guardar"
-                    inputClassName="tabular-fiscal w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 pr-9 text-xs text-slate-900 focus:border-brand focus:outline-none"
-                  />
-                </label>
-              </div>
-            )}
-          </div>
-        )}
+        <CreateClientExtraFields
+          form={form}
+          solSecret={solSecret}
+          assignableUsers={assignableUsers}
+          availableTags={availableTags}
+          fieldClassName={clsField}
+          onPatchForm={(patch) => {
+            setLocalError(null);
+            patchForm(patch);
+          }}
+          onChangeSolSecret={(val) => {
+            setLocalError(null);
+            setSolSecret(val);
+          }}
+        />
 
         <ModalDraftFooter onClear={handleClearForm} disabled={busy} />
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex flex-wrap justify-end gap-2 pt-1">
           <button
             type="button"
             data-testid="create-client-cancel-btn"
@@ -535,6 +405,17 @@ export function CreateClientModal({
             className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={!canSubmit}
+            title={isOffline ? OFFLINE_READONLY_TOOLTIP : undefined}
+            data-testid="create-client-save-open-360-btn"
+            onClick={() => void submitForm(true)}
+            className="cc-btn-press inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-brand-soft px-3.5 py-2 text-xs font-semibold text-brand-text hover:bg-brand/15 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <PanelRightOpen className="h-3.5 w-3.5" />
+            Guardar y Abrir 360°
           </button>
           <button
             type="submit"
@@ -548,6 +429,7 @@ export function CreateClientModal({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

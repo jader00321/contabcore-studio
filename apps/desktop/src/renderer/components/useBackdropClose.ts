@@ -10,7 +10,9 @@ export interface BackdropCloseProps {
 export function forwardBackdropWheelToMain(e: WheelEvent<HTMLElement>): void {
   if (e.target !== e.currentTarget) return;
   if (e.deltaY === 0 && e.deltaX === 0) return;
-  const scrollTarget = document.querySelector<HTMLElement>('main[data-shell-scroll="true"]');
+  const scrollTarget =
+    document.querySelector<HTMLElement>('main[data-shell-scroll="true"]') ??
+    document.querySelector<HTMLElement>('main');
   if (!scrollTarget) return;
   if (typeof scrollTarget.scrollBy === 'function') {
     scrollTarget.scrollBy({ top: e.deltaY, left: e.deltaX, behavior: 'auto' });

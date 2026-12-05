@@ -65,7 +65,7 @@ export function DynamicTableBulkBar({
   return (
     <div
       data-testid="dynamic-bulk-bar"
-      className="space-y-2 border-b border-brand-border bg-brand-soft px-3 py-2 text-xs text-brand-text"
+      className="sticky bottom-4 z-20 mx-3 my-3 space-y-2 rounded-lg border border-brand-border bg-brand-soft px-3 py-2 text-xs text-brand-text shadow-lg"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold">

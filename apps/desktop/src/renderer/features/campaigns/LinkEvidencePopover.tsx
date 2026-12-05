@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, FolderDown, MinusCircle, X } from 'lucide-react';
 import type { CampaignItemDto, UserRole } from '@contabcore/shared';
 import { useBackdropClose } from '../../components/useBackdropClose';
@@ -54,7 +55,7 @@ export function LinkEvidencePopover({
     });
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
@@ -206,6 +207,7 @@ export function LinkEvidencePopover({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

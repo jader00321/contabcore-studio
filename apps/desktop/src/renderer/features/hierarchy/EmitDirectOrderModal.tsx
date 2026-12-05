@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Megaphone, X } from 'lucide-react';
 import {
   DIRECT_ORDER_PRIORITIES,
@@ -136,7 +137,7 @@ export function EmitDirectOrderModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
@@ -363,6 +364,7 @@ export function EmitDirectOrderModal({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

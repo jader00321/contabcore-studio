@@ -86,7 +86,9 @@ describe('F3-S4 Responsivo Anti-Overflow (1280x720, 1366x768, 1920x1080) y Cero 
       const adminBridge = createAdminBridge();
 
       for (const spec of KEY_ROUTES) {
-        useAuthSessionStore.getState().setSessionUser(mkUser('u-boss', 'J. Mendoza', 'SUPERADMIN'));
+        useAuthSessionStore
+          .getState()
+          .setSessionUser(mkUser('u-boss', 'Julio Vasquez Demo', 'SUPERADMIN'));
         useAuthSessionStore.setState({
           sidebarCollapsed: collapseSidebar,
           activeRoute: spec.route,
@@ -125,7 +127,15 @@ describe('F3-S4 Responsivo Anti-Overflow (1280x720, 1366x768, 1920x1080) y Cero 
           expect(stageEl).not.toHaveClass('h-full');
         }
 
-        expect(screen.getByTestId('topbar-omnisearch-trigger')).toBeVisible();
+        const searchTrigger = screen.getByTestId('topbar-omnisearch-trigger');
+        expect(searchTrigger).toBeVisible();
+        expect(searchTrigger).toHaveClass('min-w-0', 'flex-1', 'max-w-md');
+        const userPill = screen.getByTestId('topbar-user-role-pill');
+        expect(userPill).toHaveClass('whitespace-nowrap');
+        expect(userPill).toHaveTextContent('Julio Vasquez Demo');
+        const userFullName = screen.getByTestId('topbar-user-fullname');
+        expect(userFullName).toHaveClass('max-w-[200px]', 'whitespace-nowrap');
+        expect(userFullName).not.toHaveClass('max-w-28');
         const activeNavBtn = screen.getByTestId(`sidebar-nav-${spec.route}`);
         expect(activeNavBtn).toBeVisible();
         expect(activeNavBtn).toHaveClass('bg-brand');

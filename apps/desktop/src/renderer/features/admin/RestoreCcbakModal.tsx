@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, KeyRound, ShieldCheck } from 'lucide-react';
 import type { RestoreCcbakMode } from '@contabcore/shared/contracts/ipc';
 import { ModalDraftFooter } from '../../components/ModalDraftFooter';
@@ -108,7 +109,7 @@ export function RestoreCcbakModal({
 
   const visibleError = localError ?? errorMessage ?? null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -301,6 +302,7 @@ export function RestoreCcbakModal({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

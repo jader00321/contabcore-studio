@@ -151,24 +151,27 @@ describe('UAT-08A Bloque A: Cronogramas Reales, Renta 4ta, PLAME + AFP, Salud SO
     vi.restoreAllMocks();
   });
 
-  it('usa fechas reales SUNAT (o Sin cronograma cargado + enlace Campañas), oculta fechas en Suspendidos, limpia Renta 4ta y traduce PLAME + AFP', async () => {
+  it('usa fechas reales SUNAT (o aviso único sin cronograma + enlace Campañas), oculta fechas en Suspendidos, limpia Renta 4ta y traduce PLAME + AFP', async () => {
     const { ruc0, ruc4ta, rucSusp, rucBaja } = seedBoardData();
     const digit0 = Number(ruc0[10]);
     const periodYm = useWorkspaceStore.getState().filters.periodYm;
     useAuthSessionStore.getState().setSessionUser(makeUser('SUPERADMIN'));
-    const getSchedulesByYear = vi.fn(async () => [
-      {
-        id: 's1',
-        fiscalYear: Number(periodYm.slice(0, 4)),
-        periodYm,
-        scheduleType: 'GENERAL' as const,
-        ultimoDigito: digit0,
-        dueDate: '2027-01-15',
-        updatedBy: null,
-        updatedAt: '2026-12-01T00:00:00Z',
-        syncSeq: 1,
-      },
-    ]);
+    const getSchedulesByYear = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([
+        {
+          id: 's1',
+          fiscalYear: Number(periodYm.slice(0, 4)),
+          periodYm,
+          scheduleType: 'GENERAL' as const,
+          ultimoDigito: digit0,
+          dueDate: '2027-01-15',
+          updatedBy: null,
+          updatedAt: '2026-12-01T00:00:00Z',
+          syncSeq: 1,
+        },
+      ]);
     const opsBridge = createOperationsBridge({ getSchedulesByYear });
     const user = userEvent.setup();
 
@@ -183,13 +186,10 @@ describe('UAT-08A Bloque A: Cronogramas Reales, Renta 4ta, PLAME + AFP, Salud SO
     expect(screen.getByTestId('board-activos-guidance')).toHaveTextContent(
       'Activos reúne la totalidad de contribuyentes activos del estudio',
     );
-    expect(await screen.findByTestId(`digit-due-date-${digit0}`)).toHaveTextContent(
-      'Vence: 15-Ene-2027',
+    expect(await screen.findByTestId('board-no-schedule-banner')).toHaveTextContent(
+      'Sin cronograma SUNAT cargado',
     );
-    const otherDigit = (digit0 + 1) % 10;
-    expect(screen.getByTestId(`digit-no-schedule-${otherDigit}`)).toHaveTextContent(
-      'Sin cronograma cargado',
-    );
+    expect(screen.queryByTestId(`digit-no-schedule-${(digit0 + 1) % 10}`)).toBeNull();
     expect(screen.getByTestId(`client-row-${ruc0}`)).toHaveTextContent('PLAME + AFP');
     expect(screen.getByTestId(`client-row-${ruc0}`)).not.toHaveTextContent('PLAME_AFP');
 
@@ -203,10 +203,13 @@ describe('UAT-08A Bloque A: Cronogramas Reales, Renta 4ta, PLAME + AFP, Salud SO
       'Clave SOL guardada y lista',
     );
 
-    // Enlace hacia Campanas y Semaforo cuando falta cronograma
-    await user.click(screen.getByTestId(`digit-go-campaigns-${otherDigit}`));
+    // Enlace único superior hacia Campanas y Semaforo cuando falta cronograma
+    await user.click(screen.getByTestId('board-no-schedule-go-campaigns'));
     expect(await screen.findByTestId('campaigns-board-screen')).toBeInTheDocument();
     await user.click(screen.getByTestId('sidebar-nav-board'));
+    expect(await screen.findByTestId(`digit-due-date-${digit0}`)).toHaveTextContent(
+      'Vence: 15-Ene-2027',
+    );
 
     // Renta 4ta sin guion suelto ---
     await user.click(screen.getByTestId('board-tab-4ta'));

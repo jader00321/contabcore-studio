@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Users } from 'lucide-react';
 import { useBackdropClose } from '../../components/useBackdropClose';
 
@@ -47,7 +48,7 @@ export function CollisionWarningDialog({
   const activePortal = primary?.portalCode ?? portalCode;
   const elapsedLabel = formatElapsedMinutes(primary?.startedAt);
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
@@ -57,7 +58,7 @@ export function CollisionWarningDialog({
         aria-modal="true"
         aria-labelledby="collision-dialog-title"
         data-testid="portal-collision-dialog"
-        className="w-full max-w-md rounded-xl border border-amber-300 bg-white p-5 shadow-2xl"
+        className="animate-modal-enter w-full max-w-md rounded-xl border border-amber-300 bg-white p-5 shadow-2xl"
       >
         <div className="mb-3 flex items-center gap-2 text-amber-900">
           <Users className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -103,6 +104,7 @@ export function CollisionWarningDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

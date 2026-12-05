@@ -56,6 +56,8 @@ export interface BoardFiltersState {
   sireFilter: 'ALL' | 'SIRE_ONLY' | 'NON_SIRE';
   tag: string;
   responsibleUserId: string;
+  digitFilter: number | 'ALL';
+  solHealthFilter: 'ALL' | 'READY' | 'MISSING' | 'REJECTED';
   viewMode: BoardViewMode;
   periodYm: string;
 }
@@ -130,6 +132,8 @@ export const createInitialBoardFilters = (): BoardFiltersState => ({
   sireFilter: 'ALL',
   tag: 'ALL',
   responsibleUserId: 'ALL',
+  digitFilter: 'ALL',
+  solHealthFilter: 'ALL',
   viewMode: 'GROUPS_0_9',
   periodYm: getLimaDateParts(new Date()).periodYm,
 });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import type { ClientLifecycleStatus, UserRole } from '@contabcore/shared';
@@ -11,6 +11,8 @@ export interface LifecycleModalProps {
   currentStatus: ClientLifecycleStatus;
   targetStatus: ClientLifecycleStatus;
   initialPosibleRetorno: boolean;
+  initialReason?: string;
+  clientName?: string;
   onCancel: () => void;
   onConfirm: (payload: {
     newStatus: ClientLifecycleStatus;
@@ -26,15 +28,23 @@ export function LifecycleModal({
   currentStatus,
   targetStatus,
   initialPosibleRetorno,
+  initialReason = '',
+  clientName,
   onCancel,
   onConfirm,
 }: LifecycleModalProps) {
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(initialReason);
   const [posibleRetorno, setPosibleRetorno] = useState(
     targetStatus === 'SUSPENDIDO_TEMPORAL' ? initialPosibleRetorno : false,
   );
   const [submitting, setSubmitting] = useState(false);
   const backdropProps = useBackdropClose(onCancel, !submitting);
+
+  useEffect(() => {
+    if (!open) return;
+    setReason(initialReason);
+    setPosibleRetorno(targetStatus === 'SUSPENDIDO_TEMPORAL' ? initialPosibleRetorno : false);
+  }, [initialPosibleRetorno, initialReason, open, targetStatus]);
 
   if (!open) return null;
 
@@ -68,7 +78,7 @@ export function LifecycleModal({
         role="dialog"
         aria-modal="true"
         data-testid="client-lifecycle-modal"
-        className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-5 shadow-xl"
+        className="animate-modal-enter w-full max-w-md rounded-xl border border-slate-300 bg-white p-5 shadow-xl"
       >
         <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
           <h3 className="text-sm font-bold text-slate-900">Confirmar Cambio de Ciclo de Vida</h3>
@@ -78,6 +88,7 @@ export function LifecycleModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+          {clientName && <p className="truncate font-semibold text-slate-800">{clientName}</p>}
           <p className="rounded bg-slate-100 px-3 py-2 font-medium text-slate-800">
             Transición: <strong>{formatClientStatusLabel(currentStatus)}</strong> a{' '}
             <strong>{formatClientStatusLabel(targetStatus)}</strong>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, IdCard, X } from 'lucide-react';
 import { computeRucCheckDigit, isValidRucMod11 } from '@contabcore/shared';
 import { ModalDraftFooter } from '../../components/ModalDraftFooter';
@@ -109,7 +110,7 @@ export function AssignRucModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
@@ -235,6 +236,7 @@ export function AssignRucModal({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

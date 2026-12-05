@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { BookOpen, CheckCircle2, HelpCircle, ShieldAlert, X } from 'lucide-react';
 import {
   OFFLINE_CACHE_POLICIES,
@@ -226,7 +227,7 @@ export function UserRoleGuideModal({ onClose }: { onClose: () => void }) {
       'md:grid-cols-3',
     ],
   ] as const;
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -297,6 +298,7 @@ export function UserRoleGuideModal({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

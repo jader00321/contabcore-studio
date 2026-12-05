@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Users, X } from 'lucide-react';
 import { useBackdropClose } from '../../components/useBackdropClose';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
@@ -73,7 +74,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
     });
   };
 
-  return (
+  return createPortal(
     <div
       {...backdropProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
@@ -83,7 +84,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
         aria-modal="true"
         data-testid="hierarchy-bulk-assign-modal"
         onSubmit={handleSubmit}
-        className="w-full max-w-lg space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-2xl"
+        className="animate-modal-enter w-full max-w-lg space-y-3 rounded-xl border border-slate-300 bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
           <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -228,6 +229,7 @@ export function BulkPortfolioAssignModal(p: BulkPortfolioAssignModalProps) {
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

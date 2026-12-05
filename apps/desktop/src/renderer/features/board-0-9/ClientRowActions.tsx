@@ -1,21 +1,21 @@
 import { useEffect, useId, useRef } from 'react';
 import {
+  CheckCircle2,
   ChevronDown,
   ExternalLink,
   IdCard,
   PanelRightOpen,
+  RotateCcw,
   ShieldAlert,
   Users,
 } from 'lucide-react';
-import {
-  OFFICIAL_PORTALS_CATALOG,
-  type OfficialPortalCode,
-  type UserRole,
-} from '@contabcore/shared';
+import type { OfficialPortalCode, UserRole } from '@contabcore/shared';
 import { useActivePopoverStore } from '../../hooks/useActivePopoverStore';
 import type { BoardClientItem } from '../../hooks/useWorkspaceStore';
 import { getDefaultPortalForClient } from '../../hooks/useWorkspaceStore';
 import { OFFLINE_READONLY_TOOLTIP } from '../../services/contingency-guard';
+import { resolveSolHealthMeta } from './board-filters';
+import { PortalLaunchMenu } from './PortalLaunchMenu';
 
 export interface ClientRowActionsProps {
   client: BoardClientItem;
@@ -29,57 +29,11 @@ export interface ClientRowActionsProps {
   onOpenClient360: (client: BoardClientItem) => void;
   onReportRejectedKey: (client: BoardClientItem) => void;
   onAssignRuc?: (client: BoardClientItem) => void;
+  onQuickActivate?: (client: BoardClientItem) => void;
+  onQuickReactivate?: (client: BoardClientItem) => void;
 }
 
-function resolveSolHealthMeta(client: BoardClientItem): { colorCls: string; title: string } {
-  if (!client.ruc) {
-    return {
-      colorCls: 'bg-slate-300',
-      title: 'Sin RUC asignado: registre el RUC para habilitar portales SUNAT',
-    };
-  }
-  const rejected =
-    client.sunatSolHealth === 'RECHAZADA' ||
-    (client.sunatSolHealth === undefined && client.vaultHealthStatus === 'RECHAZADA');
-  if (rejected) {
-    return {
-      colorCls: 'bg-red-600',
-      title: 'Clave SOL rechazada por SUNAT: actualice en Ficha 360°',
-    };
-  }
-  const hasCode =
-    client.regimen === '4TA'
-      ? Boolean(client.availableVaultCodes?.some((c) => c === 'SUNAT_SOL' || c === 'SUNAT_DNI'))
-      : Boolean(client.availableVaultCodes?.includes('SUNAT_SOL'));
-  const ready =
-    client.hasSunatSol === true ||
-    hasCode ||
-    (client.hasSunatSol === undefined && client.vaultHealthStatus === 'OK');
-  if (ready) {
-    return { colorCls: 'bg-emerald-600', title: 'Clave SOL guardada y lista' };
-  }
-  return { colorCls: 'bg-amber-400', title: 'Sin Clave SOL registrada en bóveda' };
-}
-
-const PORTAL_MENU_SECTIONS: ReadonlyArray<{
-  key: string;
-  label: string;
-  match: (category: (typeof OFFICIAL_PORTALS_CATALOG)[number]['category']) => boolean;
-}> = [
-  { key: 'SOL', label: 'SUNAT SOL', match: (cat) => cat === 'SUNAT_SOL' },
-  {
-    key: 'NP',
-    label: 'Nueva Plataforma SUNAT',
-    match: (cat) => cat === 'SUNAT_NUEVA_PLATAFORMA',
-  },
-  {
-    key: 'EXT',
-    label: 'Portales Externos',
-    match: (cat) => cat === 'EXTERNO' || cat === 'CONSULTA_PUBLICA',
-  },
-];
-
-/** Acciones rapidas por fila: presencia, salud SOL, alerta RECHAZADA, Asignar RUC, menu 18 portales y Ficha 360. */
+/** Acciones rapidas por fila: presencia, salud SOL, Activar/Reactivar, menu 18 portales y Ficha 360. */
 export function ClientRowActions({
   client,
   userRole,
@@ -88,6 +42,8 @@ export function ClientRowActions({
   onOpenClient360,
   onReportRejectedKey,
   onAssignRuc,
+  onQuickActivate,
+  onQuickReactivate,
 }: ClientRowActionsProps) {
   const reactId = useId();
   const popoverId = `row-portals-menu:${client.id}:${reactId}`;
@@ -167,12 +123,50 @@ export function ClientRowActions({
           }
           data-testid={`client-assign-ruc-btn-${rowSuffix}`}
           onClick={() => onAssignRuc(client)}
-          className="inline-flex items-center gap-1 rounded border border-brand-border bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-text hover:bg-brand/15 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-brand-border bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-text hover:bg-brand/15 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <IdCard className="h-3 w-3 shrink-0" strokeWidth={1.75} />
           <span>Asignar RUC</span>
         </button>
       )}
+
+      {hasRuc && client.lifecycleStatus === 'EN_TRAMITE' && canManageClients && onQuickActivate && (
+        <button
+          type="button"
+          disabled={isContingencyOffline}
+          title={
+            isContingencyOffline
+              ? OFFLINE_READONLY_TOOLTIP
+              : 'Activar contribuyente con RUC y mover a Activos'
+          }
+          data-testid={`client-activate-btn-${rowSuffix}`}
+          onClick={() => onQuickActivate(client)}
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <CheckCircle2 className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+          <span>Activar</span>
+        </button>
+      )}
+
+      {client.lifecycleStatus === 'SUSPENDIDO_TEMPORAL' &&
+        canManageClients &&
+        onQuickReactivate && (
+          <button
+            type="button"
+            disabled={isContingencyOffline}
+            title={
+              isContingencyOffline
+                ? OFFLINE_READONLY_TOOLTIP
+                : 'Reactivar contribuyente ante SUNAT con motivo auditado'
+            }
+            data-testid={`client-reactivate-btn-${rowSuffix}`}
+            onClick={() => onQuickReactivate(client)}
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RotateCcw className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+            <span>Reactivar</span>
+          </button>
+        )}
 
       <span
         data-testid={`client-sol-health-${rowSuffix}`}
@@ -241,78 +235,13 @@ export function ClientRowActions({
       </button>
 
       {menuOpen && (
-        <div
-          ref={menuRef}
-          role="menu"
-          aria-label={`Portales para ${client.razonSocial}`}
-          className="animate-popover-enter absolute right-0 top-7 z-30 max-h-72 w-72 overflow-y-auto rounded-lg border border-slate-300 bg-white p-1.5 text-left shadow-xl"
-        >
-          {PORTAL_MENU_SECTIONS.map((section) => {
-            const sectionPortals = OFFICIAL_PORTALS_CATALOG.filter((portal) =>
-              section.match(portal.category),
-            );
-            if (sectionPortals.length === 0) return null;
-            return (
-              <div
-                key={section.key}
-                className="border-t border-slate-100 pt-1 first:border-t-0 first:pt-0"
-              >
-                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  {section.label}
-                </div>
-                {sectionPortals.map((portal) =>
-                  portal.portalCode === 'EXT_RNP_OSCE_SENCICO' ? (
-                    <div
-                      key={portal.portalCode}
-                      className="flex items-center justify-between rounded px-2 py-1 text-[11px] text-slate-800 hover:bg-slate-50"
-                    >
-                      <span className="truncate font-medium">
-                        [{String(portal.sortOrder).padStart(2, '0')}] RNP / SENCICO
-                      </span>
-                      <span className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            closePopover(popoverId);
-                            onLaunchPortal(client, portal.portalCode, 'RNP_OSCE');
-                          }}
-                          className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-soft"
-                        >
-                          RNP / OSCE
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            closePopover(popoverId);
-                            onLaunchPortal(client, portal.portalCode, 'SENCICO');
-                          }}
-                          className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 hover:bg-teal-50"
-                        >
-                          SENCICO
-                        </button>
-                      </span>
-                    </div>
-                  ) : (
-                    <button
-                      key={portal.portalCode}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        closePopover(popoverId);
-                        onLaunchPortal(client, portal.portalCode);
-                      }}
-                      className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] text-slate-800 hover:bg-brand-soft"
-                    >
-                      <span className="truncate">
-                        [{String(portal.sortOrder).padStart(2, '0')}] {portal.displayName}
-                      </span>
-                    </button>
-                  ),
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <PortalLaunchMenu
+          client={client}
+          menuRef={menuRef}
+          triggerRef={triggerRef}
+          onClose={() => closePopover(popoverId)}
+          onLaunchPortal={onLaunchPortal}
+        />
       )}
     </div>
   );

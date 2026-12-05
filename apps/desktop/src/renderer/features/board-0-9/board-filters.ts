@@ -1,10 +1,178 @@
-import {
-  isWorkerRestrictedPortfolio,
-  type ClientLifecycleStatus,
-  type PortfolioScope,
-  type UserRole,
-} from '@contabcore/shared';
+import type { OfficialPortalCode, PortfolioScope, UserRole } from '@contabcore/shared';
+import { isWorkerRestrictedPortfolio, type ClientLifecycleStatus } from '@contabcore/shared';
+import { pushToast } from '../../hooks/useToastStore';
 import type { BoardClientItem, BoardFiltersState, BoardTabId } from '../../hooks/useWorkspaceStore';
+import type { OperationsBridgeApi } from '../../services/operations-bridge';
+
+export type SolHealthFilterKey = 'READY' | 'MISSING' | 'REJECTED';
+
+export interface SolHealthMeta {
+  key: SolHealthFilterKey | 'NO_RUC';
+  colorCls: string;
+  title: string;
+  label: string;
+}
+
+/** Resuelve el estado consolidado de Clave SOL (o DNI en 4TA) alineado con UI, filtros y CSV. */
+export function resolveClientSolHealthKey(client: BoardClientItem): SolHealthFilterKey | 'NO_RUC' {
+  if (!client.ruc || !client.ruc.trim()) return 'NO_RUC';
+  const rejected =
+    client.sunatSolHealth === 'RECHAZADA' ||
+    (client.sunatSolHealth === undefined && client.vaultHealthStatus === 'RECHAZADA');
+  if (rejected) return 'REJECTED';
+  const hasCode =
+    client.regimen === '4TA'
+      ? Boolean(client.availableVaultCodes?.some((c) => c === 'SUNAT_SOL' || c === 'SUNAT_DNI'))
+      : Boolean(client.availableVaultCodes?.includes('SUNAT_SOL'));
+  const ready =
+    client.hasSunatSol === true ||
+    hasCode ||
+    (client.hasSunatSol === undefined && client.vaultHealthStatus === 'OK');
+  return ready ? 'READY' : 'MISSING';
+}
+
+export function resolveSolHealthMeta(client: BoardClientItem): SolHealthMeta {
+  const key = resolveClientSolHealthKey(client);
+  if (key === 'NO_RUC') {
+    return {
+      key,
+      colorCls: 'bg-slate-300',
+      label: 'Sin RUC',
+      title: 'Sin RUC asignado: registre el RUC para habilitar portales SUNAT',
+    };
+  }
+  if (key === 'REJECTED') {
+    return {
+      key,
+      colorCls: 'bg-red-600',
+      label: 'Rechazada',
+      title: 'Clave SOL rechazada por SUNAT: actualice en Ficha 360°',
+    };
+  }
+  if (key === 'READY') {
+    return {
+      key,
+      colorCls: 'bg-emerald-600',
+      label: 'Lista',
+      title: 'Clave SOL guardada y lista',
+    };
+  }
+  return {
+    key,
+    colorCls: 'bg-amber-400',
+    label: 'Sin clave',
+    title: 'Sin Clave SOL registrada en bóveda',
+  };
+}
+
+/** Indica si existe algun filtro secundario activo en el Tablero 0-9. */
+export function hasBoardActiveFilters(filters: BoardFiltersState): boolean {
+  return (
+    filters.search.trim().length > 0 ||
+    filters.regimen !== 'ALL' ||
+    filters.plameFilter !== 'ALL' ||
+    filters.sireFilter !== 'ALL' ||
+    filters.tag !== 'ALL' ||
+    filters.responsibleUserId !== 'ALL' ||
+    filters.digitFilter !== 'ALL' ||
+    filters.solHealthFilter !== 'ALL' ||
+    filters.posibleRetornoOnly ||
+    filters.suspendedSubStatus !== 'ALL'
+  );
+}
+
+/** Calcula conteo de empresas por digito 0..9 para la barra de salto rapido. */
+export function countBoardDigits(clients: readonly BoardClientItem[]): Record<number, number> {
+  const counts: Record<number, number> = {
+    0: 0,
+    1: 0,
+    2: 0,
+    3: 0,
+    4: 0,
+    5: 0,
+    6: 0,
+    7: 0,
+    8: 0,
+    9: 0,
+  };
+  for (const c of clients) {
+    if (typeof c.ultimoDigito === 'number' && c.ultimoDigito >= 0 && c.ultimoDigito <= 9) {
+      counts[c.ultimoDigito] = (counts[c.ultimoDigito] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
+/** Extrae opciones unicas de responsables presentes en la cartera cargada. */
+export function extractBoardResponsibles(
+  clients: readonly BoardClientItem[],
+): Array<{ id: string; label: string }> {
+  const map = new Map<string, string>();
+  for (const c of clients) {
+    const key = c.assignedUserId ?? c.assignedUserName;
+    if (key && c.assignedUserName) map.set(key, c.assignedUserName);
+  }
+  return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+}
+
+export interface PresenceConflictItem {
+  userId: string;
+  userDisplayName: string;
+  portalCode: string;
+  startedAt: string | null;
+}
+
+/** Consulta colisiones en vivo de otros colegas antes de abrir un portal SUNAT. */
+export async function resolvePresenceConflicts(
+  client: BoardClientItem,
+  portalCode: OfficialPortalCode,
+  currentUserId: string,
+  operationsBridge?: OperationsBridgeApi,
+): Promise<PresenceConflictItem[]> {
+  if (client.activePresence && client.activePresence.userId !== currentUserId) {
+    return [
+      {
+        userId: client.activePresence.userId,
+        userDisplayName: client.activePresence.userFullName,
+        portalCode: client.activePresence.portalCode,
+        startedAt: client.activePresence.startedAt ?? null,
+      },
+    ];
+  }
+  if (!operationsBridge) return [];
+  try {
+    const res = await operationsBridge.getActivePresence({ clientId: client.id, portalCode });
+    if (res.collision?.collisionDetected && res.collision.conflictingUsers.length > 0) {
+      return res.collision.conflictingUsers.map((u) => ({
+        userId: u.userId,
+        userDisplayName: u.userDisplayName,
+        portalCode,
+        startedAt: u.startedAt,
+      }));
+    }
+    return res.items
+      .filter((s) => s.userId !== currentUserId && s.clientId === client.id)
+      .map((s) => ({
+        userId: s.userId,
+        userDisplayName: s.userDisplayName,
+        portalCode: s.portalCode,
+        startedAt: s.startedAt,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/** Copia el RUC al portapapeles y muestra un Toast confirmatorio. */
+export function copyClientRucToClipboard(ruc: string | null, razonSocial?: string): void {
+  if (!ruc) return;
+  void navigator.clipboard?.writeText(ruc).catch(() => undefined);
+  pushToast({
+    tone: 'success',
+    title: 'RUC copiado al portapapeles',
+    description: razonSocial ? `${ruc} · ${razonSocial}` : ruc,
+  });
+}
 
 const MONTH_ABBR = [
   'Ene',
@@ -106,7 +274,20 @@ export function filterBoardClients(
     ) {
       return false;
     }
-    if (filters.regimen !== 'ALL' && c.regimen !== filters.regimen) return false;
+    if (
+      filters.activeTab !== 'RENTA_4TA' &&
+      filters.regimen !== 'ALL' &&
+      c.regimen !== filters.regimen
+    ) {
+      return false;
+    }
+    if (filters.digitFilter !== 'ALL' && c.ultimoDigito !== filters.digitFilter) return false;
+    if (
+      filters.solHealthFilter !== 'ALL' &&
+      resolveClientSolHealthKey(c) !== filters.solHealthFilter
+    ) {
+      return false;
+    }
     if (filters.plameFilter === 'WITH_PLAME' && c.plameMode === 'NO') return false;
     if (
       filters.plameFilter !== 'ALL' &&
@@ -123,7 +304,9 @@ export function filterBoardClients(
     ) {
       return false;
     }
-    if (
+    if (filters.responsibleUserId === 'UNASSIGNED') {
+      if (c.assignedUserId || c.assignedUserName) return false;
+    } else if (
       filters.responsibleUserId !== 'ALL' &&
       (c.assignedUserId ?? c.assignedUserName ?? '') !== filters.responsibleUserId
     ) {

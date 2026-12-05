@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Loader2, ShieldAlert, Unlock, X } from 'lucide-react';
 import { buildLiveRoleGuidance, type RolePolicyValues, type UserRole } from '@contabcore/shared';
 import { ModalDraftFooter } from '../../components/ModalDraftFooter';
@@ -195,7 +196,7 @@ export function UserInspectorEditModal({
     ],
   ] as const;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -395,6 +396,7 @@ export function UserInspectorEditModal({
           </div>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
